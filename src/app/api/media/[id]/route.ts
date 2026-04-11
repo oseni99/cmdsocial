@@ -1,0 +1,50 @@
+import { NextResponse } from "next/server";
+
+import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { getWorkspaceMediaAssetFile } from "@/lib/media/assets";
+import { getMediaStorage } from "@/lib/media/storage";
+
+export const dynamic = "force-dynamic";
+
+type MediaRouteProps = {
+  params: Promise<{ id: string }>;
+};
+
+export async function GET(_request: Request, { params }: MediaRouteProps) {
+  const { id } = await params;
+  const mediaAssetId = Number(id);
+
+  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+    return NextResponse.json({ error: "Invalid media asset id." }, { status: 400 });
+  }
+
+  try {
+    const workspace = await requireDefaultWorkspace();
+    const asset = await getWorkspaceMediaAssetFile({
+      workspaceId: workspace.id,
+      mediaAssetId,
+    });
+
+    if (!asset) {
+      return NextResponse.json({ error: "Media asset not found." }, { status: 404 });
+    }
+
+    const bytes = await getMediaStorage().read(asset.storageKey);
+
+    if (!bytes) {
+      return NextResponse.json({ error: "Stored media file not found." }, { status: 404 });
+    }
+
+    return new NextResponse(new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        "content-type": asset.mimeType,
+        "content-length": String(bytes.byteLength),
+        "cache-control": "no-store",
+        "content-disposition": `inline; filename="${asset.originalFilename ?? `asset-${asset.assetId}`}"`,
+      },
+    });
+  } catch {
+    return NextResponse.json({ error: "Media preview unavailable." }, { status: 503 });
+  }
+}

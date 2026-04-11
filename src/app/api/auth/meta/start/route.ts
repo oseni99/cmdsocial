@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from "next/server";
+
+import {
+  MetaOAuthError,
+  createMetaAuthorizationRequest,
+  getMetaConnectionsReturnUrl,
+} from "@/lib/connections/meta-oauth";
+
+function createConnectionsRedirect(
+  feedback: "success" | "error",
+  message: string,
+) {
+  const redirectUrl = new URL(getMetaConnectionsReturnUrl());
+
+  redirectUrl.searchParams.set("feedback", feedback);
+  redirectUrl.searchParams.set("message", message);
+
+  return NextResponse.redirect(redirectUrl);
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const authorizationRequest = createMetaAuthorizationRequest(request.url);
+    return NextResponse.redirect(authorizationRequest.authorizeUrl);
+  } catch (error) {
+    const message =
+      error instanceof MetaOAuthError
+        ? error.message
+        : "The Meta connect flow could not be started. Check the app configuration and try again.";
+
+    return createConnectionsRedirect("error", message);
+  }
+}

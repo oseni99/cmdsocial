@@ -1,0 +1,2778 @@
+"use server";
+
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { getDb } from "@/lib/db/client";
+import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import {
+  addContentMediaAssetToVariantSelection,
+  attachUploadedImageToContent,
+  attachUploadedImageToVariant,
+  moveContentMediaAttachment,
+  moveVariantMediaAttachment,
+  removeContentMediaAttachment,
+  removeVariantMediaAttachment,
+} from "@/lib/media/assets";
+import { getActionErrorMessage, rethrowRedirectError } from "@/lib/navigation/action-redirects";
+import {
+  BLOCKING_X_DUPLICATE_PUBLICATION_STATUSES,
+  getBlockingXCrossAccountConflicts,
+} from "@/lib/publishing/x-conflicts";
+import {
+  connectedAccounts,
+  contentItems,
+  contentMedia,
+  mediaAssets,
+  publicationMedia,
+  publications,
+  variantPreferredAccounts,
+  variantMedia,
+  variants,
+} from "@/lib/db/schema";
+import {
+  getPlatformMediaSelectionLimit,
+  getValidatedVariantStatus,
+  getVariantValidationIssues,
+  type VariantValidationAttachment,
+} from "@/lib/content/variant-validation";
+import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
+import {
+  buildPublicationMediaSnapshotRows,
+  type PublicationMediaSnapshotSource,
+  type SnapshotMediaMode,
+} from "@/lib/content/publication-media-snapshots";
+import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
+import { backfillMissingMediaMetadata } from "@/lib/media/media-metadata";
+import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+
+type FeedbackKind = "success" | "error";
+const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads"] as const;
+
+type EditablePlatform = (typeof EDITABLE_PLATFORMS)[number];
+type ContentStage = "idea" | "draft" | "ready";
+type VariantStatus = "draft" | "ready" | "invalid";
+type VariantMediaMode = "inherit" | "none" | "custom";
+type SelectableConnectedAccount = {
+  id: number;
+  platform: string;
+  accountLabel: string;
+  status: string;
+};
+
+type ContentRedirectOptions = {
+  feedback?: FeedbackKind;
+  message?: string;
+  form?: "content" | "variant" | "schedule" | "scheduleAll" | "media";
+  platform?: EditablePlatform;
+};
+
+type AutosaveContentResult =
+  | {
+      status: "success";
+      savedAt: string;
+    }
+  | {
+      status: "error";
+      message: string;
+    };
+
+type AutosaveVariantResult =
+  | {
+      status: "success";
+      savedAt: string;
+      variantId: number;
+      validationIssues: string[];
+    }
+  | {
+      status: "error";
+      message: string;
+    };
+
+type PublicationInsertInput = {
+  variantId: number;
+  connectedAccountId: number;
+  titleSnapshot: string | null;
+  bodySnapshot: string;
+  scheduledFor: Date;
+  nextRetryAt?: Date | null;
+  status: "scheduled";
+};
+
+type VariantMediaSnapshotSource = PublicationMediaSnapshotSource & {
+  variantId: number;
+};
+
+function readText(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function readNumberList(formData: FormData, key: string) {
+  return Array.from(
+    new Set(
+      formData
+        .getAll(key)
+        .map((value) => (typeof value === "string" ? Number(value) : Number.NaN))
+        .filter((value) => Number.isInteger(value) && value > 0),
+    ),
+  );
+}
+
+function readTextList(formData: FormData, key: string) {
+  return Array.from(
+    new Set(
+      formData
+        .getAll(key)
+        .map((value) => (typeof value === "string" ? value.trim() : ""))
+        .filter(Boolean),
+    ),
+  );
+}
+
+function parseTags(raw: string) {
+  return raw
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
+function isVariantMediaMode(value: string): value is VariantMediaMode {
+  return value === "inherit" || value === "none" || value === "custom";
+}
+
+function buildContentPath(contentItemId: number, options: ContentRedirectOptions = {}) {
+  const searchParams = new URLSearchParams();
+
+  if (options.feedback) {
+    searchParams.set("feedback", options.feedback);
+  }
+
+  if (options.message) {
+    searchParams.set("message", options.message);
+  }
+
+  if (options.form) {
+    searchParams.set("form", options.form);
+  }
+
+  if (options.platform) {
+    searchParams.set("platform", options.platform);
+  }
+
+  const query = searchParams.toString();
+  return query ? `/content/${contentItemId}?${query}` : `/content/${contentItemId}`;
+}
+
+function buildContentListPath(options?: { feedback?: FeedbackKind; message?: string }) {
+  const searchParams = new URLSearchParams();
+
+  if (options?.feedback) {
+    searchParams.set("feedback", options.feedback);
+  }
+
+  if (options?.message) {
+    searchParams.set("message", options.message);
+  }
+
+  const query = searchParams.toString();
+
+  return query ? `/content?${query}` : "/content";
+}
+
+async function ensureContentItemInWorkspace(contentItemId: number) {
+  const workspace = await requireDefaultWorkspace();
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      id: contentItems.id,
+      workspaceId: contentItems.workspaceId,
+      title: contentItems.title,
+      body: contentItems.body,
+      stage: contentItems.stage,
+      archivedAt: contentItems.archivedAt,
+    })
+    .from(contentItems)
+    .where(
+      and(
+        eq(contentItems.id, contentItemId),
+        eq(contentItems.workspaceId, workspace.id),
+      ),
+    )
+    .limit(1);
+
+  return {
+    workspace,
+    contentItem: rows[0] ?? null,
+  };
+}
+
+async function getVariantAttachments(variantId: number): Promise<VariantValidationAttachment[]> {
+  const db = getDb();
+  const attachmentRows = await db
+    .select({
+      mediaAssetId: mediaAssets.id,
+      kind: mediaAssets.kind,
+      storageKey: mediaAssets.storageKey,
+      originalFilename: mediaAssets.originalFilename,
+      mimeType: mediaAssets.mimeType,
+      byteSize: mediaAssets.byteSize,
+      width: mediaAssets.width,
+      height: mediaAssets.height,
+      durationSeconds: mediaAssets.durationSeconds,
+    })
+    .from(variantMedia)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, variantMedia.mediaAssetId))
+    .where(eq(variantMedia.variantId, variantId))
+    .orderBy(asc(variantMedia.sortOrder));
+
+  return backfillMissingMediaMetadata(attachmentRows);
+}
+
+async function getContentAttachments(contentItemId: number): Promise<VariantValidationAttachment[]> {
+  const db = getDb();
+  const attachmentRows = await db
+    .select({
+      mediaAssetId: mediaAssets.id,
+      kind: mediaAssets.kind,
+      storageKey: mediaAssets.storageKey,
+      originalFilename: mediaAssets.originalFilename,
+      mimeType: mediaAssets.mimeType,
+      byteSize: mediaAssets.byteSize,
+      width: mediaAssets.width,
+      height: mediaAssets.height,
+      durationSeconds: mediaAssets.durationSeconds,
+    })
+    .from(contentMedia)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, contentMedia.mediaAssetId))
+    .where(eq(contentMedia.contentItemId, contentItemId))
+    .orderBy(asc(contentMedia.sortOrder));
+
+  return backfillMissingMediaMetadata(attachmentRows);
+}
+
+async function getEffectiveVariantAttachments(params: {
+  variantId: number;
+  contentItemId: number;
+  mediaMode?: VariantMediaMode;
+}) {
+  const mediaMode =
+    params.mediaMode ??
+    (
+      await getDb()
+        .select({
+          mediaMode: variants.mediaMode,
+        })
+        .from(variants)
+        .where(eq(variants.id, params.variantId))
+        .limit(1)
+    )[0]?.mediaMode ??
+    "inherit";
+
+  if (mediaMode === "none") {
+    return [] as VariantValidationAttachment[];
+  }
+
+  if (mediaMode === "custom") {
+    return getVariantAttachments(params.variantId);
+  }
+
+  return getContentAttachments(params.contentItemId);
+}
+
+async function refreshVariantValidationForExistingVariant(params: {
+  variantId: number;
+  contentItemId: number;
+  platform: EditablePlatform;
+  body: string;
+}) {
+  const attachments = await getEffectiveVariantAttachments({
+    variantId: params.variantId,
+    contentItemId: params.contentItemId,
+  });
+  const db = getDb();
+  const variantRows = await db
+    .select({
+      status: variants.status,
+    })
+    .from(variants)
+    .where(eq(variants.id, params.variantId))
+    .limit(1);
+  const currentStatus = variantRows[0]?.status ?? "draft";
+  const validationIssues = getVariantValidationIssues({
+    platform: params.platform,
+    body: params.body,
+    attachmentCount: attachments.length,
+    attachmentKinds: attachments.map((attachment) => attachment.kind),
+    attachmentMetadata: attachments,
+  });
+  const persistedStatus = getValidatedVariantStatus({
+    requestedStatus: currentStatus === "draft" ? "draft" : "ready",
+    validationIssues,
+  });
+
+  await db
+    .update(variants)
+    .set({
+      status: persistedStatus,
+      validationIssues,
+      updatedAt: new Date(),
+    })
+    .where(eq(variants.id, params.variantId));
+
+  return validationIssues;
+}
+
+async function refreshContentItemVariantValidations(contentItemId: number) {
+  const db = getDb();
+  const variantRows = await db
+    .select({
+      id: variants.id,
+      platform: variants.platform,
+      body: variants.body,
+      status: variants.status,
+    })
+    .from(variants)
+    .where(eq(variants.contentItemId, contentItemId))
+    .orderBy(asc(variants.id));
+
+  for (const variant of variantRows) {
+    if (!EDITABLE_PLATFORMS.includes(variant.platform as EditablePlatform)) {
+      continue;
+    }
+
+    await refreshVariantValidationForExistingVariant({
+      variantId: variant.id,
+      contentItemId,
+      platform: variant.platform as EditablePlatform,
+      body: variant.body,
+    });
+  }
+}
+
+async function getVariantMediaSnapshotSources(variantIds: number[]) {
+  if (variantIds.length === 0) {
+    return new Map<number, VariantMediaSnapshotSource[]>();
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      variantId: variantMedia.variantId,
+      mediaAssetId: mediaAssets.id,
+      kind: mediaAssets.kind,
+      storageKey: mediaAssets.storageKey,
+      originalFilename: mediaAssets.originalFilename,
+      mimeType: mediaAssets.mimeType,
+      byteSize: mediaAssets.byteSize,
+      width: mediaAssets.width,
+      height: mediaAssets.height,
+      durationSeconds: mediaAssets.durationSeconds,
+      metadata: mediaAssets.metadata,
+      sortOrder: variantMedia.sortOrder,
+    })
+    .from(variantMedia)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, variantMedia.mediaAssetId))
+    .where(inArray(variantMedia.variantId, variantIds))
+    .orderBy(asc(variantMedia.variantId), asc(variantMedia.sortOrder));
+
+  const sourcesByVariant = new Map<number, VariantMediaSnapshotSource[]>();
+
+  for (const row of rows) {
+    const existing = sourcesByVariant.get(row.variantId) ?? [];
+    existing.push({
+      variantId: row.variantId,
+      mediaAssetId: row.mediaAssetId,
+      kind: row.kind,
+      storageKey: row.storageKey,
+      originalFilename: row.originalFilename,
+      mimeType: row.mimeType,
+      byteSize: row.byteSize,
+      width: row.width,
+      height: row.height,
+      durationSeconds: row.durationSeconds,
+      metadata: row.metadata ?? {},
+      sortOrder: row.sortOrder,
+    });
+    sourcesByVariant.set(row.variantId, existing);
+  }
+
+  return sourcesByVariant;
+}
+
+async function getContentMediaSnapshotSources(contentItemId: number) {
+  const db = getDb();
+  return db
+    .select({
+      mediaAssetId: mediaAssets.id,
+      kind: mediaAssets.kind,
+      storageKey: mediaAssets.storageKey,
+      originalFilename: mediaAssets.originalFilename,
+      mimeType: mediaAssets.mimeType,
+      byteSize: mediaAssets.byteSize,
+      width: mediaAssets.width,
+      height: mediaAssets.height,
+      durationSeconds: mediaAssets.durationSeconds,
+      metadata: mediaAssets.metadata,
+      sortOrder: contentMedia.sortOrder,
+    })
+    .from(contentMedia)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, contentMedia.mediaAssetId))
+    .where(eq(contentMedia.contentItemId, contentItemId))
+    .orderBy(asc(contentMedia.sortOrder));
+}
+
+export async function getEffectiveAttachmentCountForMediaMode(params: {
+  mediaMode: VariantMediaMode;
+  variantAttachmentCount: number;
+  contentAttachmentCount: number;
+}) {
+  if (params.mediaMode === "none") {
+    return 0;
+  }
+
+  if (params.mediaMode === "custom") {
+    return params.variantAttachmentCount;
+  }
+
+  return params.contentAttachmentCount;
+}
+
+async function createScheduledPublicationsWithMediaSnapshots(params: {
+  workspaceId: number;
+  contentItemId: number;
+  publicationValues: PublicationInsertInput[];
+}) {
+  if (params.publicationValues.length === 0) {
+    return [];
+  }
+
+  const db = getDb();
+  const sourcesByVariant = await getVariantMediaSnapshotSources(
+    Array.from(new Set(params.publicationValues.map((publication) => publication.variantId))),
+  );
+  const variantMediaModeRows = await db
+    .select({
+      id: variants.id,
+      mediaMode: variants.mediaMode,
+    })
+    .from(variants)
+    .where(inArray(variants.id, Array.from(new Set(params.publicationValues.map((publication) => publication.variantId)))))
+    .orderBy(asc(variants.id));
+  const mediaModeByVariantId = new Map<number, VariantMediaMode>(
+    variantMediaModeRows.map((row) => [row.id, row.mediaMode as VariantMediaMode]),
+  );
+  const contentMediaSources = await getContentMediaSnapshotSources(params.contentItemId);
+  const effectiveMediaByVariantId = new Map<number, PublicationMediaSnapshotSource[]>();
+
+  for (const publication of params.publicationValues) {
+    if (effectiveMediaByVariantId.has(publication.variantId)) {
+      continue;
+    }
+
+    const mediaMode = mediaModeByVariantId.get(publication.variantId) ?? "inherit";
+    const effectiveSources =
+      mediaMode === "none"
+        ? []
+        : mediaMode === "custom"
+          ? (sourcesByVariant.get(publication.variantId) ?? [])
+          : contentMediaSources;
+
+    effectiveMediaByVariantId.set(publication.variantId, effectiveSources);
+  }
+
+  const publicationValuesWithLeadTime = params.publicationValues.map((publication) => ({
+    ...publication,
+    nextRetryAt: getInitialPublicationAttemptAt({
+      scheduledFor: publication.scheduledFor,
+      mediaKinds: (effectiveMediaByVariantId.get(publication.variantId) ?? []).map(
+        (media) => media.kind,
+      ),
+    }),
+  }));
+
+  return db.transaction(async (tx) => {
+    const createdPublications = await tx
+      .insert(publications)
+      .values(publicationValuesWithLeadTime)
+      .returning({
+        id: publications.id,
+        variantId: publications.variantId,
+      });
+
+    const publicationMediaValues = buildPublicationMediaSnapshotRows({
+      publications: createdPublications,
+      mediaModeByVariantId: mediaModeByVariantId as Map<number, SnapshotMediaMode>,
+      sourcesByVariant,
+      contentMediaSources,
+    });
+
+    if (publicationMediaValues.length > 0) {
+      await tx.insert(publicationMedia).values(publicationMediaValues);
+    }
+
+    return createdPublications;
+  });
+}
+
+async function getVariantBody(variantId: number) {
+  const db = getDb();
+  const variantRows = await db
+    .select({
+      body: variants.body,
+    })
+    .from(variants)
+    .where(eq(variants.id, variantId))
+    .limit(1);
+
+  return variantRows[0]?.body ?? null;
+}
+
+function revalidateContentPaths(contentItemId: number) {
+  revalidatePath(`/content/${contentItemId}`);
+  revalidatePath("/content");
+  revalidatePath("/queue");
+}
+
+function getPlatformLabel(platform: EditablePlatform) {
+  switch (platform) {
+    case "x":
+      return "X";
+    case "linkedin":
+      return "LinkedIn";
+    case "instagram":
+      return "Instagram";
+    case "facebook":
+      return "Facebook";
+    case "threads":
+      return "Threads";
+  }
+}
+
+function isEditablePlatform(platform: string): platform is EditablePlatform {
+  return EDITABLE_PLATFORMS.includes(platform as EditablePlatform);
+}
+
+function assertXSingleAccountScheduling(params: {
+  platform: EditablePlatform;
+  connectedAccountIds: number[];
+  contentItemId: number;
+  form: "schedule" | "scheduleAll";
+}) {
+  if (params.platform !== "x" || params.connectedAccountIds.length <= 1) {
+    return;
+  }
+
+  redirect(
+    buildContentPath(params.contentItemId, {
+      feedback: "error",
+      message:
+        params.form === "schedule"
+          ? "This app blocks sending the same X version to multiple X accounts because X may reject identical cross-account posts under its automation and spam rules. Choose one X account or make distinct X versions."
+          : "This app blocks Schedule all from sending the same X version to multiple X accounts because X may reject identical cross-account posts under its automation and spam rules. Keep one X account selected or make distinct X versions.",
+      form: params.form,
+      platform: params.platform,
+    }),
+  );
+}
+
+async function assertXBodyNotQueuedAcrossAccounts(params: {
+  workspaceId: number;
+  platform: EditablePlatform;
+  body: string;
+  connectedAccountIds: number[];
+  contentItemId: number;
+  form: "schedule" | "scheduleAll";
+}) {
+  if (params.platform !== "x") {
+    return;
+  }
+
+  const db = getDb();
+  const conflictingRows = await db
+    .select({
+      connectedAccountId: connectedAccounts.id,
+      accountLabel: connectedAccounts.userLabel,
+      publicationStatus: publications.status,
+    })
+    .from(publications)
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .where(
+      and(
+        eq(connectedAccounts.workspaceId, params.workspaceId),
+        eq(connectedAccounts.platform, "x"),
+        eq(publications.bodySnapshot, params.body),
+        inArray(publications.status, BLOCKING_X_DUPLICATE_PUBLICATION_STATUSES),
+      ),
+    );
+
+  const conflicts = getBlockingXCrossAccountConflicts(
+    conflictingRows,
+    params.connectedAccountIds,
+  );
+
+  if (conflicts.length === 0) {
+    return;
+  }
+
+  const conflictLabels = Array.from(new Set(conflicts.map((row) => row.accountLabel)));
+
+  redirect(
+    buildContentPath(params.contentItemId, {
+      feedback: "error",
+      message: `This exact X post is already queued through ${conflictLabels.join(", ")}. Wait for that run to finish or make a distinct X version before sending it through another X account.`,
+      form: params.form,
+      platform: "x",
+    }),
+  );
+}
+
+async function validateSelectableConnectedAccounts(params: {
+  connectedAccountIds: number[];
+  workspaceId: number;
+  platform: EditablePlatform;
+}): Promise<SelectableConnectedAccount[]> {
+  const uniqueConnectedAccountIds = Array.from(new Set(params.connectedAccountIds));
+
+  if (uniqueConnectedAccountIds.length === 0) {
+    return [];
+  }
+
+  const db = getDb();
+  const accountRows = await db
+    .select({
+      id: connectedAccounts.id,
+      platform: connectedAccounts.platform,
+      accountLabel: connectedAccounts.userLabel,
+      status: connectedAccounts.status,
+    })
+    .from(connectedAccounts)
+    .where(
+      and(
+        inArray(connectedAccounts.id, uniqueConnectedAccountIds),
+        eq(connectedAccounts.workspaceId, params.workspaceId),
+        eq(connectedAccounts.platform, params.platform),
+        ne(connectedAccounts.status, "disconnected"),
+      ),
+    );
+
+  if (accountRows.length !== uniqueConnectedAccountIds.length) {
+    throw new Error("preferred_accounts_invalid");
+  }
+
+  const rowsById = new Map(accountRows.map((row) => [row.id, row]));
+  const orderedAccountRows: SelectableConnectedAccount[] = [];
+
+  for (const id of uniqueConnectedAccountIds) {
+    const account = rowsById.get(id);
+
+    if (!account) {
+      throw new Error("preferred_accounts_invalid");
+    }
+
+    orderedAccountRows.push(account);
+  }
+
+  return orderedAccountRows;
+}
+
+async function savePlatformVariant(params: {
+  contentItemId: number;
+  platform: EditablePlatform;
+  requestedStatus: VariantStatus;
+  body: string;
+  variantId: number | null;
+  workspaceId: number;
+  preferredConnectedAccountIds?: number[];
+}) {
+  const db = getDb();
+  const existingVariantRows = await db
+    .select({
+      id: variants.id,
+      platform: variants.platform,
+    })
+    .from(variants)
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .where(
+      and(
+        eq(contentItems.workspaceId, params.workspaceId),
+        eq(contentItems.id, params.contentItemId),
+        eq(variants.platform, params.platform),
+      ),
+    )
+    .orderBy(asc(variants.id))
+    .limit(1);
+
+  const existingVariant = existingVariantRows[0] ?? null;
+
+  const attachmentCount = existingVariant
+    ? (
+        await getEffectiveVariantAttachments({
+          variantId: existingVariant.id,
+          contentItemId: params.contentItemId,
+        })
+      ).length
+    : (await getContentAttachments(params.contentItemId)).length;
+  const attachmentMetadata = existingVariant
+    ? await getEffectiveVariantAttachments({
+        variantId: existingVariant.id,
+        contentItemId: params.contentItemId,
+      })
+    : await getContentAttachments(params.contentItemId);
+  const validationIssues = getVariantValidationIssues({
+    platform: params.platform,
+    body: params.body,
+    attachmentCount,
+    attachmentKinds: attachmentMetadata.map((attachment) => attachment.kind),
+    attachmentMetadata,
+  });
+  const persistedStatus = getValidatedVariantStatus({
+    requestedStatus: params.requestedStatus,
+    validationIssues,
+  });
+
+  if (params.variantId && existingVariant && existingVariant.id !== params.variantId) {
+    throw new Error("variant_platform_mismatch");
+  }
+
+  const preferredConnectedAccounts =
+    params.preferredConnectedAccountIds === undefined
+      ? undefined
+      : await validateSelectableConnectedAccounts({
+          connectedAccountIds: params.preferredConnectedAccountIds,
+          workspaceId: params.workspaceId,
+          platform: params.platform,
+        });
+
+  if (existingVariant) {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(variants)
+        .set({
+          title: null,
+          body: params.body,
+          status: persistedStatus,
+          validationIssues,
+          updatedAt: new Date(),
+        })
+        .where(eq(variants.id, existingVariant.id));
+
+      if (preferredConnectedAccounts !== undefined) {
+        await tx
+          .delete(variantPreferredAccounts)
+          .where(eq(variantPreferredAccounts.variantId, existingVariant.id));
+
+        if (preferredConnectedAccounts.length > 0) {
+          await tx.insert(variantPreferredAccounts).values(
+            preferredConnectedAccounts.map((account) => ({
+              variantId: existingVariant.id,
+              connectedAccountId: account.id,
+            })),
+          );
+        }
+      }
+    });
+
+    return {
+      id: existingVariant.id,
+      platform: params.platform,
+      preferredConnectedAccountIds:
+        preferredConnectedAccounts?.map((account) => account.id) ?? [],
+      status: persistedStatus,
+      validationIssues,
+    };
+  }
+
+  const createdVariantRows = await db.transaction(async (tx) => {
+    const insertedRows = await tx
+      .insert(variants)
+      .values({
+        contentItemId: params.contentItemId,
+        platform: params.platform,
+        title: null,
+        body: params.body,
+        status: persistedStatus,
+        validationIssues,
+      })
+      .returning({
+        id: variants.id,
+        platform: variants.platform,
+        status: variants.status,
+        validationIssues: variants.validationIssues,
+      });
+
+    const createdVariant = insertedRows[0];
+
+    if (preferredConnectedAccounts && preferredConnectedAccounts.length > 0) {
+      await tx.insert(variantPreferredAccounts).values(
+        preferredConnectedAccounts.map((account) => ({
+          variantId: createdVariant.id,
+          connectedAccountId: account.id,
+        })),
+      );
+    }
+
+    return insertedRows;
+  });
+
+  return createdVariantRows[0];
+}
+
+export async function updateContentItem(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const body = readText(formData, "body");
+  const tags = parseTags(readText(formData, "tags"));
+  const notes = readText(formData, "notes");
+  const stage = readText(formData, "stage") as ContentStage;
+
+  if (!contentItemId) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!body) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Base content needs a body before it can be saved.",
+        form: "content",
+      }),
+    );
+  }
+
+  if (!["idea", "draft", "ready"].includes(stage)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid content stage before saving.",
+        form: "content",
+      }),
+    );
+  }
+
+  const { contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const db = getDb();
+
+  await db
+    .update(contentItems)
+    .set({
+      title: null,
+      body,
+      tags,
+      notes: notes || null,
+      stage,
+      updatedAt: new Date(),
+    })
+    .where(eq(contentItems.id, contentItemId));
+
+  revalidatePath(`/content/${contentItemId}`);
+  revalidatePath("/ideas");
+  revalidateContentPaths(contentItemId);
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message: "Content item updated.",
+    }),
+  );
+}
+
+export async function autosaveContentItem(input: {
+  contentItemId: number;
+  body: string;
+  notes: string;
+  stage: ContentStage;
+}): Promise<AutosaveContentResult> {
+  const contentItemId = input.contentItemId;
+  const body = input.body.trim();
+  const notes = input.notes.trim();
+  const stage = input.stage;
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    return {
+      status: "error",
+      message: "That content item could not be found for autosave.",
+    };
+  }
+
+  if (!body) {
+    return {
+      status: "error",
+      message: "Base content needs a body before it can be saved.",
+    };
+  }
+
+  if (!["idea", "draft", "ready"].includes(stage)) {
+    return {
+      status: "error",
+      message: "Choose a valid content stage before saving.",
+    };
+  }
+
+  const { contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    return {
+      status: "error",
+      message: "That content item is no longer available.",
+    };
+  }
+
+  const db = getDb();
+  const savedAt = new Date();
+
+  await db
+    .update(contentItems)
+    .set({
+      title: null,
+      body,
+      notes: notes || null,
+      stage,
+      updatedAt: savedAt,
+    })
+    .where(eq(contentItems.id, contentItemId));
+
+  revalidatePath(`/content/${contentItemId}`);
+  revalidatePath("/ideas");
+  revalidateContentPaths(contentItemId);
+
+  return {
+    status: "success",
+    savedAt: savedAt.toISOString(),
+  };
+}
+
+export async function autosaveVariant(input: {
+  contentItemId: number;
+  variantId: number | null;
+  platform: EditablePlatform;
+  body: string;
+  preferredConnectedAccountIds: number[];
+}): Promise<AutosaveVariantResult> {
+  const contentItemId = input.contentItemId;
+  const variantId = input.variantId;
+  const platform = input.platform;
+  const body = input.body.trim();
+  const preferredConnectedAccountIds = Array.from(
+    new Set(
+      input.preferredConnectedAccountIds.filter(
+        (value) => Number.isInteger(value) && value > 0,
+      ),
+    ),
+  );
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    return {
+      status: "error",
+      message: "That content item could not be found for autosave.",
+    };
+  }
+
+  if (!isEditablePlatform(platform)) {
+    return {
+      status: "error",
+      message: "Choose a valid platform before saving a variant.",
+    };
+  }
+
+  if (!body) {
+    return {
+      status: "error",
+      message: "Variant body is required before it can be saved.",
+    };
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    return {
+      status: "error",
+      message: "That content item is no longer available.",
+    };
+  }
+
+  try {
+    const savedVariant = await savePlatformVariant({
+      contentItemId,
+      platform,
+      requestedStatus: "ready",
+      body,
+      variantId,
+      workspaceId: workspace.id,
+      preferredConnectedAccountIds,
+    });
+    const savedAt = new Date().toISOString();
+
+    revalidateContentPaths(contentItemId);
+
+    return {
+      status: "success",
+      savedAt,
+      variantId: savedVariant.id,
+      validationIssues: savedVariant.validationIssues,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message === "variant_platform_mismatch") {
+      return {
+        status: "error",
+        message: "That variant no longer matches the selected platform.",
+      };
+    }
+
+    return {
+      status: "error",
+      message: "That variant could not be autosaved.",
+    };
+  }
+}
+
+export async function uploadContentImage(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const uploadedFile = formData.get("image");
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!(uploadedFile instanceof File)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose an image file before uploading.",
+        form: "media",
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const uploadResult = await attachUploadedImageToContent({
+      workspaceId: workspace.id,
+      contentItemId,
+      file: uploadedFile,
+    });
+
+    await refreshContentItemVariantValidations(contentItemId);
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: `${formatMediaFeedbackFilename(
+          uploadResult.originalFilename,
+          "Media",
+        )} added to source media. Platforms without their own override will use it by default.`,
+        form: "media",
+      }),
+    );
+  } catch (error) {
+    rethrowRedirectError(error);
+
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : "That image could not be uploaded right now. Try again.";
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+      }),
+    );
+  }
+}
+
+export async function removeContentImage(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid attachment before removing media.",
+        form: "media",
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const removal = await removeContentMediaAttachment({
+      workspaceId: workspace.id,
+      contentItemId,
+      mediaAssetId,
+    });
+
+    await refreshContentItemVariantValidations(contentItemId);
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: removal.assetDeleted
+          ? "Source media removed and its stored file cleaned up."
+          : "Source media removed. The asset is still used by a platform override.",
+        form: "media",
+      }),
+    );
+  } catch (error) {
+    rethrowRedirectError(error);
+
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : "That attachment could not be removed right now. Try again.";
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+      }),
+    );
+  }
+}
+
+export async function moveContentImage(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+  const direction = readText(formData, "direction");
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  const moveDirection = direction === "up" ? "up" : "down";
+
+  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid attachment before reordering media.",
+        form: "media",
+      }),
+    );
+  }
+
+  if (!["up", "down"].includes(direction)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid direction before reordering media.",
+        form: "media",
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const moveResult = await moveContentMediaAttachment({
+      workspaceId: workspace.id,
+      contentItemId,
+      mediaAssetId,
+      direction: moveDirection,
+    });
+
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: moveResult.moved
+          ? `Source media moved ${moveDirection}.`
+          : "Source media is already at that edge.",
+        form: "media",
+      }),
+    );
+  } catch (error) {
+    rethrowRedirectError(error);
+
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : "That attachment could not be reordered right now. Try again.";
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+      }),
+    );
+  }
+}
+
+export async function setVariantMediaMode(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const platform = readText(formData, "platform");
+  const mediaMode = readText(formData, "mediaMode");
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before changing media behavior.",
+        form: "media",
+      }),
+    );
+  }
+
+  if (!isVariantMediaMode(mediaMode)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid media mode before updating this platform.",
+        form: "media",
+        platform,
+      }),
+    );
+  }
+
+  const { contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const db = getDb();
+  const existingVariantRows = await db
+    .select({
+      id: variants.id,
+      body: variants.body,
+      status: variants.status,
+    })
+    .from(variants)
+    .where(
+      and(
+        eq(variants.contentItemId, contentItemId),
+        eq(variants.platform, platform),
+      ),
+    )
+    .orderBy(asc(variants.id))
+    .limit(1);
+
+  const existingVariant = existingVariantRows[0] ?? null;
+  const attachmentCount =
+    mediaMode === "none"
+      ? 0
+      : existingVariant
+        ? (
+            await getEffectiveVariantAttachments({
+              variantId: existingVariant.id,
+              contentItemId,
+              mediaMode,
+            })
+          ).length
+        : mediaMode === "custom"
+          ? 0
+          : (await getContentAttachments(contentItemId)).length;
+  const attachmentMetadata =
+    mediaMode === "none"
+      ? []
+      : existingVariant
+        ? await getEffectiveVariantAttachments({
+            variantId: existingVariant.id,
+            contentItemId,
+            mediaMode,
+          })
+        : mediaMode === "custom"
+          ? []
+          : await getContentAttachments(contentItemId);
+  const body = existingVariant?.body ?? contentItem.body;
+  const validationIssues = getVariantValidationIssues({
+    platform,
+    body,
+    attachmentCount,
+    attachmentKinds: attachmentMetadata.map((attachment) => attachment.kind),
+    attachmentMetadata,
+  });
+
+  if (existingVariant) {
+    const persistedStatus = getValidatedVariantStatus({
+      requestedStatus: existingVariant.status === "draft" ? "draft" : "ready",
+      validationIssues,
+    });
+
+    await db
+      .update(variants)
+      .set({
+        mediaMode,
+        status: persistedStatus,
+        validationIssues,
+        updatedAt: new Date(),
+      })
+      .where(eq(variants.id, existingVariant.id));
+  } else if (mediaMode === "none" || mediaMode === "custom") {
+    await db.insert(variants).values({
+      contentItemId,
+      platform,
+      title: null,
+      body,
+      status: "draft",
+      mediaMode,
+      validationIssues,
+    });
+  }
+
+  revalidateContentPaths(contentItemId);
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message:
+        mediaMode === "none"
+          ? `${getPlatformLabel(platform)} will now skip source media until you switch it back or choose custom media.`
+          : mediaMode === "custom"
+            ? `${getPlatformLabel(platform)} will now use only its custom media selection. Until you choose specific images for this platform, it will publish without media.`
+            : `${getPlatformLabel(platform)} will now use source media by default unless you switch to custom media or skip it.`,
+      form: "media",
+      platform,
+    }),
+  );
+}
+
+export async function addSourceImageToVariantSelection(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const platform = readText(formData, "platform");
+  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before selecting custom media.",
+        form: "media",
+      }),
+    );
+  }
+
+  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid source image before adding it to this platform.",
+        form: "media",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const db = getDb();
+    const existingVariantRows = await db
+      .select({
+        id: variants.id,
+      })
+      .from(variants)
+      .where(
+        and(
+          eq(variants.contentItemId, contentItemId),
+          eq(variants.platform, platform),
+        ),
+      )
+      .orderBy(asc(variants.id))
+      .limit(1);
+
+    const existingVariant = existingVariantRows[0] ?? null;
+    const mediaSelectionLimit = getPlatformMediaSelectionLimit(platform);
+
+    if (existingVariant && mediaSelectionLimit !== null && mediaSelectionLimit > 0) {
+      const selectionRows = await db
+        .select({
+          mediaAssetId: variantMedia.mediaAssetId,
+        })
+        .from(variantMedia)
+        .where(eq(variantMedia.variantId, existingVariant.id))
+        .orderBy(asc(variantMedia.sortOrder));
+
+      const alreadySelected = selectionRows.some((row) => row.mediaAssetId === mediaAssetId);
+
+      if (!alreadySelected && selectionRows.length >= mediaSelectionLimit) {
+        redirect(
+          buildContentPath(contentItemId, {
+            feedback: "error",
+            message: `${getPlatformLabel(platform)} can only keep ${mediaSelectionLimit} selected images right now. Remove one before adding another.`,
+            form: "media",
+            platform,
+          }),
+        );
+      }
+    }
+
+    const selectionResult = await addContentMediaAssetToVariantSelection({
+      workspaceId: workspace.id,
+      contentItemId,
+      platform,
+      mediaAssetId,
+    });
+
+    await getDb()
+      .update(variants)
+      .set({
+        mediaMode: "custom",
+        updatedAt: new Date(),
+      })
+      .where(eq(variants.id, selectionResult.variantId));
+
+    const variantBody = await getVariantBody(selectionResult.variantId);
+
+    if (variantBody) {
+      await refreshVariantValidationForExistingVariant({
+        variantId: selectionResult.variantId,
+        contentItemId,
+        platform,
+        body: variantBody,
+      });
+    }
+
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: selectionResult.alreadySelected
+          ? `${formatMediaFeedbackFilename(
+              selectionResult.originalFilename,
+              "That media item",
+            )} is already in the ${getPlatformLabel(platform)} custom selection.`
+          : `${formatMediaFeedbackFilename(
+              selectionResult.originalFilename,
+              "Media",
+            )} added to the ${getPlatformLabel(platform)} custom selection.`,
+        form: "media",
+        platform,
+      }),
+    );
+  } catch (error) {
+    rethrowRedirectError(error);
+
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : "That source image could not be added to this platform right now. Try again.";
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+        platform,
+      }),
+    );
+  }
+}
+
+export async function uploadVariantImage(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const platform = readText(formData, "platform");
+  const uploadedFile = formData.get("image");
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before uploading media.",
+        form: "media",
+      }),
+    );
+  }
+
+  if (!(uploadedFile instanceof File)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose an image file before uploading.",
+        form: "media",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const uploadResult = await attachUploadedImageToVariant({
+      workspaceId: workspace.id,
+      contentItemId,
+      platform,
+      file: uploadedFile,
+    });
+    const variantBody = await getVariantBody(uploadResult.variantId);
+
+    if (variantBody) {
+      await refreshVariantValidationForExistingVariant({
+        variantId: uploadResult.variantId,
+        contentItemId,
+        platform,
+        body: variantBody,
+      });
+    }
+
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: `${formatMediaFeedbackFilename(
+          uploadResult.originalFilename,
+          "Media",
+        )} stored on ${getPlatformLabel(platform)} for this variant.`,
+        form: "media",
+        platform,
+      }),
+    );
+  } catch (error) {
+    const message = getActionErrorMessage(
+      error,
+      "That image could not be uploaded right now. Try again.",
+    );
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+        platform,
+      }),
+    );
+  }
+}
+
+export async function removeVariantImage(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const platform = readText(formData, "platform");
+  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before removing media.",
+        form: "media",
+      }),
+    );
+  }
+
+  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid attachment before removing media.",
+        form: "media",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const removal = await removeVariantMediaAttachment({
+      workspaceId: workspace.id,
+      contentItemId,
+      platform,
+      mediaAssetId,
+    });
+    const variantBody = await getVariantBody(removal.variantId);
+
+    if (variantBody) {
+      await refreshVariantValidationForExistingVariant({
+        variantId: removal.variantId,
+        contentItemId,
+        platform,
+        body: variantBody,
+      });
+    }
+
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: removal.assetDeleted
+          ? `${getPlatformLabel(platform)} attachment removed and its stored file cleaned up.`
+          : `${getPlatformLabel(platform)} attachment removed. The asset is still used elsewhere.`,
+        form: "media",
+        platform,
+      }),
+    );
+  } catch (error) {
+    const message = getActionErrorMessage(
+      error,
+      "That attachment could not be removed right now. Try again.",
+    );
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+        platform,
+      }),
+    );
+  }
+}
+
+export async function moveVariantImage(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const platform = readText(formData, "platform");
+  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+  const direction = readText(formData, "direction");
+
+  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before reordering media.",
+        form: "media",
+      }),
+    );
+  }
+
+  const moveDirection = direction === "up" ? "up" : "down";
+
+  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid attachment before reordering media.",
+        form: "media",
+        platform,
+      }),
+    );
+  }
+
+  if (!["up", "down"].includes(direction)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid direction before reordering media.",
+        form: "media",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  try {
+    const moveResult = await moveVariantMediaAttachment({
+      workspaceId: workspace.id,
+      contentItemId,
+      platform,
+      mediaAssetId,
+      direction: moveDirection,
+    });
+    const variantBody = await getVariantBody(moveResult.variantId);
+
+    if (variantBody) {
+      await refreshVariantValidationForExistingVariant({
+        variantId: moveResult.variantId,
+        contentItemId,
+        platform,
+        body: variantBody,
+      });
+    }
+
+    revalidateContentPaths(contentItemId);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "success",
+        message: moveResult.moved
+          ? `${getPlatformLabel(platform)} attachment moved ${moveDirection}.`
+          : `${getPlatformLabel(platform)} attachment is already at that edge.`,
+        form: "media",
+        platform,
+      }),
+    );
+  } catch (error) {
+    const message = getActionErrorMessage(
+      error,
+      "That attachment could not be reordered right now. Try again.",
+    );
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message,
+        form: "media",
+        platform,
+      }),
+    );
+  }
+}
+
+export async function setContentItemArchiveState(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const nextState = readText(formData, "archiveState");
+
+  if (!contentItemId || !["archive", "restore"].includes(nextState)) {
+    redirect("/content?feedback=error&message=That%20archive%20change%20could%20not%20be%20applied.");
+  }
+
+  const { contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const db = getDb();
+
+  await db
+    .update(contentItems)
+    .set({
+      archivedAt: nextState === "archive" ? new Date() : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(contentItems.id, contentItemId));
+
+  revalidatePath(`/content/${contentItemId}`);
+  revalidatePath("/ideas");
+  revalidatePath("/content");
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message:
+        nextState === "archive"
+          ? "Content item archived."
+          : "Content item restored.",
+    }),
+  );
+}
+
+export async function deleteContentItem(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+
+  if (!contentItemId) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const db = getDb();
+  const publicationRows = await db
+    .select({
+      id: publications.id,
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .where(
+      and(
+        eq(variants.contentItemId, contentItemId),
+      ),
+    )
+    .limit(1);
+
+  if (publicationRows[0]) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          "This content item already has publishing history, so it cannot be deleted. Archive it instead if you want to remove it from the active workspace.",
+      }),
+    );
+  }
+
+  await db
+    .delete(contentItems)
+    .where(
+      and(
+        eq(contentItems.id, contentItemId),
+        eq(contentItems.workspaceId, workspace.id),
+      ),
+    );
+
+  revalidatePath(`/content/${contentItemId}`);
+  revalidatePath("/content");
+  revalidatePath("/");
+
+  redirect(
+    buildContentListPath({
+      feedback: "success",
+      message: "Content deleted.",
+    }),
+  );
+}
+
+export async function cloneVariantIntoPlatform(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const rawVariantId = readText(formData, "variantId");
+  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const platform = readText(formData, "platform") as EditablePlatform;
+  const sourcePlatform = readText(formData, "sourcePlatform") as EditablePlatform;
+
+  if (!contentItemId) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform) || !isEditablePlatform(sourcePlatform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose valid platforms before cloning a version.",
+        form: "variant",
+        platform: isEditablePlatform(platform) ? platform : undefined,
+      }),
+    );
+  }
+
+  if (platform === sourcePlatform) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a different saved platform version to clone from.",
+        form: "variant",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const db = getDb();
+  const sourceRows = await db
+    .select({
+      id: variants.id,
+      body: variants.body,
+    })
+    .from(variants)
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .where(
+      and(
+        eq(contentItems.workspaceId, workspace.id),
+        eq(contentItems.id, contentItemId),
+        eq(variants.platform, sourcePlatform),
+      ),
+    )
+    .orderBy(asc(variants.id))
+    .limit(1);
+
+  const sourceVariant = sourceRows[0] ?? null;
+
+  if (!sourceVariant) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Save a ${getPlatformLabel(sourcePlatform)} version first before cloning from it.`,
+        form: "variant",
+        platform,
+      }),
+    );
+  }
+
+  try {
+    await savePlatformVariant({
+      contentItemId,
+      platform,
+      requestedStatus: "draft",
+      body: sourceVariant.body,
+      variantId,
+      workspaceId: workspace.id,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "variant_platform_mismatch") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "That platform version changed while you were cloning it. Reload and try again.",
+          form: "variant",
+          platform,
+        }),
+      );
+    }
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "That saved platform version could not be cloned right now.",
+        form: "variant",
+        platform,
+      }),
+    );
+  }
+
+  revalidateContentPaths(contentItemId);
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message: `Copied the ${getPlatformLabel(sourcePlatform)} version into ${getPlatformLabel(platform)} as a draft. Review it before scheduling.`,
+      platform,
+    }),
+  );
+}
+
+export async function upsertVariant(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const rawVariantId = readText(formData, "variantId");
+  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const platform = readText(formData, "platform") as EditablePlatform;
+  const body = readText(formData, "body");
+  const status = readText(formData, "status") as VariantStatus;
+  const preferredConnectedAccountIds = readNumberList(formData, "connectedAccountIds");
+
+  if (!contentItemId) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before saving a variant.",
+        form: "variant",
+      }),
+    );
+  }
+
+  if (!body) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Variant body is required before it can be saved.",
+        form: "variant",
+        platform,
+      }),
+    );
+  }
+
+  if (!["draft", "ready", "invalid"].includes(status)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid variant status before saving.",
+        form: "variant",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  let savedVariant;
+
+  try {
+    savedVariant = await savePlatformVariant({
+      contentItemId,
+      platform,
+      requestedStatus: status,
+      body,
+      variantId,
+      workspaceId: workspace.id,
+      preferredConnectedAccountIds,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "variant_platform_mismatch") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "That variant no longer matches the selected platform.",
+          form: "variant",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "preferred_accounts_invalid") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Choose valid connected accounts for this platform.",
+          form: "variant",
+          platform,
+        }),
+      );
+    }
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "That variant no longer matches the selected platform.",
+        form: "variant",
+        platform,
+      }),
+    );
+  }
+
+  revalidateContentPaths(contentItemId);
+  const platformLabel = getPlatformLabel(platform);
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message:
+        status === "ready" && savedVariant.status === "invalid"
+          ? `${platformLabel} variant saved, but it still has validation issues. Fix them before marking it ready.`
+          : savedVariant.validationIssues.length > 0
+            ? `${platformLabel} variant saved with validation guidance.`
+            : `${platformLabel} variant saved.`,
+      platform,
+    }),
+  );
+}
+
+export async function scheduleVariantPublication(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const rawVariantId = readText(formData, "variantId");
+  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
+  const platform = readText(formData, "platform") as EditablePlatform;
+  const scheduledForInput = readText(formData, "scheduledFor");
+  const body = readText(formData, "body");
+  const status = readText(formData, "status") as VariantStatus;
+
+  if (!contentItemId) {
+    redirect("/queue?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (!isEditablePlatform(platform)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid platform before scheduling a post.",
+        form: "schedule",
+      }),
+    );
+  }
+
+  if (!body) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Variant body is required before a post can be scheduled.",
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  if (!["draft", "ready", "invalid"].includes(status)) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose a valid version state before scheduling.",
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  let savedVariant;
+
+  try {
+    savedVariant = await savePlatformVariant({
+      contentItemId,
+      platform,
+      requestedStatus: status,
+      body,
+      variantId,
+      workspaceId: workspace.id,
+      preferredConnectedAccountIds: connectedAccountIds,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "variant_platform_mismatch") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "That version no longer matches the selected platform.",
+          form: "schedule",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "preferred_accounts_invalid") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Choose valid connected accounts for this platform.",
+          form: "schedule",
+          platform,
+        }),
+      );
+    }
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "That version could not be scheduled from this content item.",
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  revalidateContentPaths(contentItemId);
+  const platformLabel = getPlatformLabel(platform);
+
+  if (connectedAccountIds.length === 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Saved your ${platformLabel} version. Choose at least one connected account for this post.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  assertXSingleAccountScheduling({
+    platform,
+    connectedAccountIds,
+    contentItemId,
+    form: "schedule",
+  });
+
+  if (!scheduledForInput) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Saved your ${platformLabel} version. Choose a publish time before scheduling.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  const scheduledFor = new Date(scheduledForInput);
+
+  if (Number.isNaN(scheduledFor.getTime())) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Saved your ${platformLabel} version. Enter a valid publish time.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  const db = getDb();
+
+  const accountRows = await db
+    .select({
+      id: connectedAccounts.id,
+      platform: connectedAccounts.platform,
+      accountLabel: connectedAccounts.userLabel,
+      status: connectedAccounts.status,
+    })
+    .from(connectedAccounts)
+    .where(
+      and(
+        inArray(connectedAccounts.id, connectedAccountIds),
+        eq(connectedAccounts.workspaceId, workspace.id),
+        eq(connectedAccounts.platform, platform),
+        ne(connectedAccounts.status, "disconnected"),
+      ),
+    );
+
+  if ((savedVariant.validationIssues?.length ?? 0) > 0 || savedVariant.status !== "ready") {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          savedVariant.validationIssues[0] ??
+          "This version still has validation issues. Fix them before scheduling.",
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  if (accountRows.length !== connectedAccountIds.length) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Saved your ${platformLabel} version. One or more selected accounts are no longer available for this platform.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  await assertXBodyNotQueuedAcrossAccounts({
+    workspaceId: workspace.id,
+    platform,
+    body,
+    connectedAccountIds,
+    contentItemId,
+    form: "schedule",
+  });
+
+  try {
+    await createScheduledPublicationsWithMediaSnapshots({
+      workspaceId: workspace.id,
+      contentItemId,
+      publicationValues: connectedAccountIds.map((connectedAccountId) => ({
+        variantId: savedVariant.id,
+        connectedAccountId,
+        titleSnapshot: null,
+        bodySnapshot: body,
+        scheduledFor,
+        status: "scheduled" as const,
+      })),
+    });
+  } catch {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Saved your ${platformLabel} version, but its media snapshot could not be prepared for scheduling.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  revalidateContentPaths(contentItemId);
+  revalidatePath("/");
+
+  const accountLabels = connectedAccountIds
+    .map((id) => accountRows.find((account) => account.id === id)?.accountLabel)
+    .filter(Boolean) as string[];
+  const scheduleSummary =
+    accountLabels.length === 1
+      ? `through ${accountLabels[0]}`
+      : `to ${accountLabels.length} accounts`;
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message: `Saved and scheduled your ${savedVariant.platform} post ${scheduleSummary}.`,
+      platform,
+    }),
+  );
+}
+
+export async function scheduleAllPublications(formData: FormData) {
+  const contentItemId = Number(readText(formData, "contentItemId"));
+  const scheduledForInput = readText(formData, "scheduledFor");
+  const rawActivePlatform = readText(formData, "platform");
+  const activePlatform = isEditablePlatform(rawActivePlatform)
+    ? (rawActivePlatform as EditablePlatform)
+    : undefined;
+  const includedPlatforms = readTextList(formData, "includedPlatforms").filter((platform) =>
+    isEditablePlatform(platform),
+  ) as EditablePlatform[];
+  const rawVariantId = readText(formData, "variantId");
+  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const body = readText(formData, "body");
+  const status = readText(formData, "status") as VariantStatus;
+  const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
+
+  if (!contentItemId) {
+    redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
+  }
+
+  if (includedPlatforms.length === 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose at least one platform before scheduling all.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  if (!scheduledForInput) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Choose one publish time before scheduling all selected platforms.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  const scheduledFor = new Date(scheduledForInput);
+
+  if (Number.isNaN(scheduledFor.getTime())) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Enter a valid publish time before scheduling all selected platforms.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const db = getDb();
+  const contentAttachments = await getContentAttachments(contentItemId);
+  const contentAttachmentCount = contentAttachments.length;
+  const contentAttachmentKinds = contentAttachments.map((attachment) => attachment.kind);
+  const availableConnectedAccountRows = await db
+    .select({
+      id: connectedAccounts.id,
+      platform: connectedAccounts.platform,
+      accountLabel: connectedAccounts.userLabel,
+    })
+    .from(connectedAccounts)
+    .where(
+      and(
+        eq(connectedAccounts.workspaceId, workspace.id),
+        ne(connectedAccounts.status, "disconnected"),
+      ),
+    )
+    .orderBy(asc(connectedAccounts.platform), asc(connectedAccounts.userLabel));
+  const availableConnectedAccountIdsByPlatform = new Map<EditablePlatform, number[]>();
+  const availableAccountLabelById = new Map<number, string>();
+
+  for (const row of availableConnectedAccountRows) {
+    if (!isEditablePlatform(row.platform)) {
+      continue;
+    }
+
+    const existing = availableConnectedAccountIdsByPlatform.get(row.platform) ?? [];
+    existing.push(row.id);
+    availableConnectedAccountIdsByPlatform.set(row.platform, existing);
+    availableAccountLabelById.set(row.id, row.accountLabel);
+  }
+
+  if (activePlatform && includedPlatforms.includes(activePlatform)) {
+    try {
+      await savePlatformVariant({
+        contentItemId,
+        platform: activePlatform,
+        requestedStatus: status,
+        body,
+        variantId,
+        workspaceId: workspace.id,
+        preferredConnectedAccountIds: connectedAccountIds,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "variant_platform_mismatch") {
+        redirect(
+          buildContentPath(contentItemId, {
+            feedback: "error",
+            message: "The active platform version changed before Schedule all could save it.",
+            form: "scheduleAll",
+            platform: activePlatform,
+          }),
+        );
+      }
+
+      if (error instanceof Error && error.message === "preferred_accounts_invalid") {
+        redirect(
+          buildContentPath(contentItemId, {
+            feedback: "error",
+            message: "Choose valid connected accounts for the active platform before scheduling all.",
+            form: "scheduleAll",
+            platform: activePlatform,
+          }),
+        );
+      }
+
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "The active platform version could not be saved before Schedule all ran.",
+          form: "scheduleAll",
+          platform: activePlatform,
+        }),
+      );
+    }
+  }
+
+  const bulkRows = await db
+    .select({
+      variantId: variants.id,
+      platform: variants.platform,
+      title: variants.title,
+      body: variants.body,
+      status: variants.status,
+      validationIssues: variants.validationIssues,
+      connectedAccountId: connectedAccounts.id,
+      accountLabel: connectedAccounts.userLabel,
+    })
+    .from(variants)
+    .leftJoin(
+      variantPreferredAccounts,
+      eq(variantPreferredAccounts.variantId, variants.id),
+    )
+    .leftJoin(
+      connectedAccounts,
+      and(
+        eq(connectedAccounts.id, variantPreferredAccounts.connectedAccountId),
+        eq(connectedAccounts.workspaceId, workspace.id),
+        ne(connectedAccounts.status, "disconnected"),
+      ),
+    )
+    .where(eq(variants.contentItemId, contentItemId))
+    .orderBy(asc(variants.platform), asc(connectedAccounts.userLabel));
+
+  const variantStateByPlatform = new Map<
+    EditablePlatform,
+    {
+      variantId: number;
+      platform: EditablePlatform;
+      title: string | null;
+      body: string;
+      status: VariantStatus;
+      validationIssues: string[];
+      accounts: Array<{ id: number; label: string }>;
+    }
+  >();
+
+  for (const row of bulkRows) {
+    const platform = row.platform as EditablePlatform;
+    const existing =
+      variantStateByPlatform.get(platform) ??
+      {
+        variantId: row.variantId,
+        platform,
+        title: row.title,
+        body: row.body,
+        status: row.status as VariantStatus,
+        validationIssues: row.validationIssues ?? [],
+        accounts: [] as Array<{ id: number; label: string }>,
+      };
+
+    if (
+      row.connectedAccountId != null &&
+      row.accountLabel != null &&
+      !existing.accounts.some((account) => account.id === row.connectedAccountId)
+    ) {
+      existing.accounts.push({
+        id: row.connectedAccountId,
+        label: row.accountLabel,
+      });
+    }
+
+    variantStateByPlatform.set(platform, existing);
+  }
+
+  for (const platform of includedPlatforms) {
+    if (platform === activePlatform) {
+      continue;
+    }
+
+    const existingVariant = variantStateByPlatform.get(platform) ?? null;
+    const plan = buildScheduleAllPlatformPlan({
+      platform,
+      isActive: false,
+      contentBody: contentItem.body,
+      contentAttachmentCount,
+      contentAttachmentKinds,
+      contentAttachments,
+      availableConnectedAccountIds:
+        availableConnectedAccountIdsByPlatform.get(platform) ?? [],
+      existingVariant: existingVariant
+        ? {
+            body: existingVariant.body,
+            status: existingVariant.status,
+            validationIssues: existingVariant.validationIssues,
+            preferredConnectedAccountIds: existingVariant.accounts.map((account) => account.id),
+          }
+        : null,
+    });
+
+    if (!existingVariant && plan.shouldAutoCreateVariant) {
+      const createdVariant = await savePlatformVariant({
+        contentItemId,
+        platform,
+        requestedStatus: "ready",
+        body: plan.bodyToUse,
+        variantId: null,
+        workspaceId: workspace.id,
+        preferredConnectedAccountIds: plan.effectiveConnectedAccountIds,
+      });
+
+      variantStateByPlatform.set(platform, {
+        variantId: createdVariant.id,
+        platform,
+        title: null,
+        body: plan.bodyToUse,
+        status: createdVariant.status as VariantStatus,
+        validationIssues: createdVariant.validationIssues,
+        accounts: plan.effectiveConnectedAccountIds.map((accountId) => ({
+          id: accountId,
+          label: availableAccountLabelById.get(accountId) ?? `Account ${accountId}`,
+        })),
+      });
+    }
+  }
+
+  const eligibleVariants: Array<{
+    variantId: number;
+    platform: EditablePlatform;
+    title: string | null;
+    body: string;
+    accounts: Array<{ id: number; label: string }>;
+  }> = [];
+  const skippedPlatforms: string[] = [];
+
+  for (const platform of includedPlatforms) {
+    const variantState = variantStateByPlatform.get(platform);
+    const label = getPlatformLabel(platform);
+    const plan = buildScheduleAllPlatformPlan({
+      platform,
+      isActive: false,
+      contentBody: contentItem.body,
+      contentAttachmentCount,
+      contentAttachmentKinds,
+      contentAttachments,
+      availableConnectedAccountIds:
+        availableConnectedAccountIdsByPlatform.get(platform) ?? [],
+      existingVariant: variantState
+        ? {
+            body: variantState.body,
+            status: variantState.status,
+            validationIssues: variantState.validationIssues,
+            preferredConnectedAccountIds: variantState.accounts.map((account) => account.id),
+          }
+        : null,
+    });
+    const effectiveAccounts = plan.effectiveConnectedAccountIds.map((accountId) => ({
+      id: accountId,
+      label: availableAccountLabelById.get(accountId) ?? `Account ${accountId}`,
+    }));
+
+    if (!variantState) {
+      skippedPlatforms.push(
+        !plan.ready
+          ? `${label}: base content needs fixes`
+          : `${label}: choose accounts first`,
+      );
+      continue;
+    }
+
+    if (!plan.ready) {
+      skippedPlatforms.push(`${label}: not ready yet`);
+      continue;
+    }
+
+    if (effectiveAccounts.length === 0) {
+      skippedPlatforms.push(`${label}: choose accounts first`);
+      continue;
+    }
+
+    eligibleVariants.push({
+      variantId: variantState.variantId,
+      platform,
+      title: variantState.title,
+      body: plan.bodyToUse,
+      accounts: effectiveAccounts,
+    });
+  }
+
+  const xVariantWithTooManyAccounts = eligibleVariants.find(
+    (variantState) => variantState.platform === "x" && variantState.accounts.length > 1,
+  );
+
+  if (xVariantWithTooManyAccounts) {
+    assertXSingleAccountScheduling({
+      platform: "x",
+      connectedAccountIds: xVariantWithTooManyAccounts.accounts.map((account) => account.id),
+      contentItemId,
+      form: "scheduleAll",
+    });
+  }
+
+  const xVariantForBodyConflict = eligibleVariants.find(
+    (variantState) => variantState.platform === "x",
+  );
+
+  if (xVariantForBodyConflict) {
+    await assertXBodyNotQueuedAcrossAccounts({
+      workspaceId: workspace.id,
+      platform: "x",
+      body: xVariantForBodyConflict.body,
+      connectedAccountIds: xVariantForBodyConflict.accounts.map((account) => account.id),
+      contentItemId,
+      form: "scheduleAll",
+    });
+  }
+
+  const publicationValues = eligibleVariants.flatMap((variantState) =>
+    variantState.accounts.map((account) => ({
+      variantId: variantState.variantId,
+      connectedAccountId: account.id,
+      titleSnapshot: variantState.title,
+      bodySnapshot: variantState.body,
+      scheduledFor,
+      status: "scheduled" as const,
+    })),
+  );
+
+  if (publicationValues.length === 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          "Schedule all needs at least one included platform with ready content and selected accounts.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  const existingPublicationRows = await db
+    .select({
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
+    })
+    .from(publications)
+    .where(
+      and(
+        inArray(
+          publications.variantId,
+          Array.from(new Set(publicationValues.map((value) => value.variantId))),
+        ),
+        inArray(
+          publications.connectedAccountId,
+          Array.from(new Set(publicationValues.map((value) => value.connectedAccountId))),
+        ),
+        eq(publications.scheduledFor, scheduledFor),
+      ),
+    );
+
+  const existingPublicationKeys = new Set(
+    existingPublicationRows.map((row) => `${row.variantId}:${row.connectedAccountId}`),
+  );
+  const newPublicationValues = publicationValues.filter(
+    (value) => !existingPublicationKeys.has(`${value.variantId}:${value.connectedAccountId}`),
+  );
+  const duplicateCount = publicationValues.length - newPublicationValues.length;
+
+  if (newPublicationValues.length === 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "Every selected publication is already scheduled for that exact time.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  try {
+    await createScheduledPublicationsWithMediaSnapshots({
+      workspaceId: workspace.id,
+      contentItemId,
+      publicationValues: newPublicationValues,
+    });
+  } catch {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: "The media snapshot for one or more selected publications could not be prepared.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  revalidateContentPaths(contentItemId);
+  revalidatePath("/");
+
+  const scheduledPlatformCount = eligibleVariants.length;
+  const successMessage =
+    skippedPlatforms.length > 0
+      ? `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions. Skipped ${skippedPlatforms.join("; ")}${
+          duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
+        }`
+      : `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions.${
+          duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
+        }`;
+
+  redirect(
+    buildContentPath(contentItemId, {
+      feedback: "success",
+      message: successMessage,
+      platform: activePlatform,
+    }),
+  );
+}
