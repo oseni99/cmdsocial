@@ -45,7 +45,11 @@ import {
 } from "@/lib/content/publication-media-snapshots";
 import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
 import { backfillMissingMediaMetadata } from "@/lib/media/media-metadata";
-import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+import {
+  getInitialPublicationAttemptAt,
+  getMinimumSchedulingLeadMs,
+  isScheduledTimeTooClose,
+} from "@/lib/publishing/lead-time";
 
 type FeedbackKind = "success" | "error";
 const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads"] as const;
@@ -2232,6 +2236,19 @@ export async function scheduleVariantPublication(formData: FormData) {
     );
   }
 
+  if (isScheduledTimeTooClose({ scheduledFor })) {
+    const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Saved your ${platformLabel} version. Choose a publish time at least ${minimumLeadMinutes} minute${minimumLeadMinutes === 1 ? "" : "s"} in the future.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
   const db = getDb();
 
   const accountRows = await db
@@ -2377,6 +2394,19 @@ export async function scheduleAllPublications(formData: FormData) {
       buildContentPath(contentItemId, {
         feedback: "error",
         message: "Enter a valid publish time before scheduling all selected platforms.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
+  if (isScheduledTimeTooClose({ scheduledFor })) {
+    const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
+
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `Choose a publish time at least ${minimumLeadMinutes} minute${minimumLeadMinutes === 1 ? "" : "s"} in the future before scheduling all selected platforms.`,
         form: "scheduleAll",
         platform: activePlatform,
       }),

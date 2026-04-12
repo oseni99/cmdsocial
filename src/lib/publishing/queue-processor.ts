@@ -20,6 +20,7 @@ import {
   RetryablePublishError,
 } from "@/lib/publishing/errors";
 import { getPublicationValidationIssues } from "@/lib/content/variant-validation";
+import { getPublicationSlaDecision } from "@/lib/publishing/lead-time";
 import { getPublishingAdapter } from "@/lib/publishing/platforms";
 import type { PublishablePublication } from "@/lib/publishing/platforms/types";
 import {
@@ -685,6 +686,38 @@ async function processClaimedPublication(
       && publication.scheduledFor > finishedAt
       && adapter.canPrepareBeforeScheduledTime?.(publication) === true
       && typeof adapter.prepare === "function";
+
+    const slaDecision = getPublicationSlaDecision({
+      scheduledFor: publication.scheduledFor,
+      now: finishedAt,
+    });
+
+    if (slaDecision.action === "wait" && !shouldPrepareEarly) {
+      await db
+        .update(publications)
+        .set({
+          status: "scheduled",
+          processingStartedAt: null,
+          processingWorkerId: null,
+          updatedAt: finishedAt,
+        })
+        .where(eq(publications.id, publicationId));
+
+      await db.delete(publishAttempts).where(eq(publishAttempts.id, attemptId));
+
+      return {
+        publicationId,
+        result: "skipped",
+        message: "Publication is not due yet, so the worker released it without publishing.",
+      };
+    }
+
+    if (slaDecision.action === "fail_stale") {
+      throw new PermanentPublishError(
+        "This publication missed the automatic publish window and was stopped instead of posting late.",
+        "missed_publish_window",
+      );
+    }
 
     if (shouldPrepareEarly && adapter.prepare) {
       const prepared = await adapter.prepare(publication);
