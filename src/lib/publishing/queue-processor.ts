@@ -11,6 +11,7 @@ import {
   lte,
   or,
 } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 import { getDb } from "@/lib/db/client";
 import {
@@ -38,6 +39,7 @@ const RATE_LIMIT_RETRY_DELAYS_MINUTES = [15, 30, 60];
 const STALE_CLAIM_MINUTES = 15;
 const DEFAULT_PROCESS_CONCURRENCY = 3;
 const PUBLISH_RECEIPT_FLAG = "cmdSocialPublishReceipt";
+const PUBLISH_STARTED_FLAG = "cmdSocialPublishStarted";
 const MEDIA_PREPARATION_LEAD_MS = 5 * 60 * 1000;
 
 export type PublicationProcessResult = {
@@ -368,6 +370,32 @@ function buildStoredPublishReceipt(result: PublishResult) {
   } satisfies Record<string, unknown>;
 }
 
+function buildPublicationPublishKey(publication: PublishablePublication) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        publicationId: publication.publicationId,
+        platform: publication.variantPlatform,
+        connectedAccountId: publication.connectedAccountId,
+        connectedAccountPlatformAccountId: publication.connectedAccountPlatformAccountId,
+      }),
+    )
+    .digest("hex");
+}
+
+function buildStoredPublishStartedMarker(params: {
+  publication: PublishablePublication;
+  workerId: string;
+  startedAt: Date;
+}) {
+  return {
+    [PUBLISH_STARTED_FLAG]: true,
+    publishKey: buildPublicationPublishKey(params.publication),
+    workerId: params.workerId,
+    startedAt: params.startedAt.toISOString(),
+  } satisfies Record<string, unknown>;
+}
+
 function readStoredPublishReceipt(
   platformResponse: Record<string, unknown> | null,
 ): PublishResult | null {
@@ -393,6 +421,33 @@ function readStoredPublishReceipt(
   return {
     externalPostId,
     platformResponse: (providerResponse as Record<string, unknown> | null | undefined) ?? null,
+  };
+}
+
+function readStoredPublishStartedMarker(platformResponse: Record<string, unknown> | null) {
+  if (!platformResponse || platformResponse[PUBLISH_STARTED_FLAG] !== true) {
+    return null;
+  }
+
+  const publishKey = platformResponse.publishKey;
+  const workerId = platformResponse.workerId;
+  const startedAt = platformResponse.startedAt;
+
+  if (
+    typeof publishKey !== "string"
+    || publishKey.length === 0
+    || typeof workerId !== "string"
+    || workerId.length === 0
+    || typeof startedAt !== "string"
+    || startedAt.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    publishKey,
+    workerId,
+    startedAt,
   };
 }
 
@@ -460,6 +515,26 @@ async function storeAttemptPublishReceipt(attemptId: number, receipt: PublishRes
     .where(eq(publishAttempts.id, attemptId));
 }
 
+async function storeAttemptPublishStarted(params: {
+  attemptId: number;
+  publication: PublishablePublication;
+  workerId: string;
+  startedAt: Date;
+}) {
+  const db = getDb();
+
+  await db
+    .update(publishAttempts)
+    .set({
+      platformResponse: buildStoredPublishStartedMarker({
+        publication: params.publication,
+        workerId: params.workerId,
+        startedAt: params.startedAt,
+      }),
+    })
+    .where(eq(publishAttempts.id, params.attemptId));
+}
+
 async function finalizePublicationAsPublished(params: {
   publicationId: number;
   receipt: PublishResult;
@@ -525,6 +600,7 @@ async function processClaimedPublication(
 
   const latestAttempt = await getLatestAttempt(publicationId);
   const storedReceipt = readStoredPublishReceipt(latestAttempt?.platformResponse ?? null);
+  const storedStartedMarker = readStoredPublishStartedMarker(latestAttempt?.platformResponse ?? null);
   const finishedAt = new Date();
 
   if (storedReceipt && latestAttempt) {
@@ -545,6 +621,42 @@ async function processClaimedPublication(
       publicationId,
       result: "published",
       message: `Recovered prior publish success for ${publication.connectedAccountPlatform} without re-posting.`,
+    };
+  }
+
+  if (storedStartedMarker && latestAttempt?.result === "running") {
+    const failure = new PermanentPublishError(
+      "A previous publish attempt may already have reached the provider, so automatic replay was stopped to avoid creating a duplicate external post.",
+      "publish_outcome_unknown",
+    );
+
+    await db
+      .update(publications)
+      .set({
+        status: "failed",
+        nextRetryAt: null,
+        lastAttemptedAt: finishedAt,
+        processingStartedAt: null,
+        processingWorkerId: null,
+        lastErrorCode: failure.code,
+        lastErrorMessage: failure.message,
+        updatedAt: finishedAt,
+      })
+      .where(eq(publications.id, publicationId));
+
+    if (latestAttempt) {
+      await markAttemptComplete(latestAttempt.id, {
+        result: "failed",
+        errorCode: failure.code,
+        errorMessage: failure.message,
+        platformResponse: latestAttempt.platformResponse,
+      });
+    }
+
+    return {
+      publicationId,
+      result: "failed",
+      message: failure.message,
     };
   }
 
@@ -591,6 +703,13 @@ async function processClaimedPublication(
         message: "Prepared provider media and held final publish until the scheduled time.",
       };
     }
+
+    await storeAttemptPublishStarted({
+      attemptId,
+      publication,
+      workerId,
+      startedAt: finishedAt,
+    });
 
     const published =
       publication.preparedAt != null && typeof adapter.publishPrepared === "function"
