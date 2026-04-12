@@ -1002,6 +1002,30 @@ main {
   gap: 0.35rem;
 }
 
+.publication-event-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.publication-event {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid rgba(18, 82, 74, 0.14);
+}
+
+.publication-event__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.publication-event__message,
+.publication-event__detail {
+  margin: 0;
+}
+
 @media (max-width: 919px) {
   .form-card {
     position: static;

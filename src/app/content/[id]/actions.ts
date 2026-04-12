@@ -50,6 +50,7 @@ import {
   getMinimumSchedulingLeadMs,
   isScheduledTimeTooClose,
 } from "@/lib/publishing/lead-time";
+import { appendPublicationEvents } from "@/lib/publishing/publication-events";
 
 type FeedbackKind = "success" | "error";
 const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads"] as const;
@@ -516,6 +517,21 @@ async function createScheduledPublicationsWithMediaSnapshots(params: {
     if (publicationMediaValues.length > 0) {
       await tx.insert(publicationMedia).values(publicationMediaValues);
     }
+
+    await appendPublicationEvents(
+      tx,
+      createdPublications.map((publication) => ({
+        publicationId: publication.id,
+        fromStatus: null,
+        toStatus: "scheduled" as const,
+        reasonCode: "publication_scheduled",
+        reasonMessage: "Publication created and queued for the requested publish time.",
+        actorType: "user" as const,
+        metadata: {
+          variantId: publication.variantId,
+        },
+      })),
+    );
 
     return createdPublications;
   });

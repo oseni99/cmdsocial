@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db/client";
 import {
   connectedAccounts,
   contentItems,
+  publicationEvents,
   publicationMedia,
   providerAuthorizations,
   publications,
@@ -106,7 +107,9 @@ test("recovers a stale publishing row from a stored publish receipt without crea
         platformAccountId: `${prefix}-platform-account`,
         userLabel: `${prefix}-label`,
         status: "active",
-        metadata: {},
+        metadata: {
+          pageAccessToken: "test-page-token",
+        },
       })
       .returning({ id: connectedAccounts.id });
     const connectedAccountId = connectedAccountRows[0].id;
@@ -267,7 +270,9 @@ test("fails safe on a stale publishing row that already crossed the provider-cal
         platformAccountId: `${prefix}-platform-account`,
         userLabel: `${prefix}-label`,
         status: "active",
-        metadata: {},
+        metadata: {
+          pageAccessToken: "test-page-token",
+        },
       })
       .returning({ id: connectedAccounts.id });
     const connectedAccountId = connectedAccountRows[0].id;
@@ -429,7 +434,9 @@ test("fails a stale scheduled publication instead of publishing it after the gra
         platformAccountId: `${prefix}-platform-account`,
         userLabel: `${prefix}-label`,
         status: "active",
-        metadata: {},
+        metadata: {
+          pageAccessToken: "test-page-token",
+        },
       })
       .returning({ id: connectedAccounts.id });
     const connectedAccountId = connectedAccountRows[0].id;
@@ -472,6 +479,139 @@ test("fails a stale scheduled publication instead of publishing it after the gra
     assert.equal(publicationStateRows[0]?.lastErrorCode, "missed_publish_window");
     assert.match(publicationStateRows[0]?.lastErrorMessage ?? "", /stopped instead of posting late/i);
     assert.equal(publicationStateRows[0]?.externalPostId, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await db
+      .delete(providerAuthorizations)
+      .where(eq(providerAuthorizations.id, authorizationId));
+    await db
+      .delete(contentItems)
+      .where(eq(contentItems.id, contentItemId));
+  }
+});
+
+test("records publication events for worker claim and publish success transitions", async () => {
+  const db = getDb();
+  const prefix = `test-publication-events-${Date.now()}`;
+  const scheduledFor = new Date(Date.now() - 2 * 60 * 1000);
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ id: `${prefix}-facebook-post` }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+  const contentRows = await db
+    .insert(contentItems)
+    .values({
+      workspaceId: 1,
+      title: null,
+      body: `${prefix} body`,
+      stage: "ready",
+    })
+    .returning({ id: contentItems.id });
+  const contentItemId = contentRows[0].id;
+
+  const authorizationRows = await db
+    .insert(providerAuthorizations)
+    .values({
+      workspaceId: 1,
+      provider: "meta",
+      providerUserId: `${prefix}-provider-user`,
+      providerUserName: `${prefix} auth`,
+      accessToken: "test-access-token",
+      status: "active",
+      scopes: [],
+    })
+    .returning({ id: providerAuthorizations.id });
+  const authorizationId = authorizationRows[0].id;
+
+  try {
+    const variantRows = await db
+      .insert(variants)
+      .values({
+        contentItemId,
+        platform: "facebook",
+        title: null,
+        body: `${prefix} body`,
+        status: "ready",
+        validationIssues: [],
+      })
+      .returning({ id: variants.id });
+    const variantId = variantRows[0].id;
+
+    const connectedAccountRows = await db
+      .insert(connectedAccounts)
+      .values({
+        workspaceId: 1,
+        providerAuthorizationId: authorizationId,
+        platform: "facebook",
+        accountType: "facebook_page",
+        platformAccountId: `${prefix}-platform-account`,
+        userLabel: `${prefix}-label`,
+        status: "active",
+        metadata: {
+          pageAccessToken: "test-page-token",
+        },
+      })
+      .returning({ id: connectedAccounts.id });
+    const connectedAccountId = connectedAccountRows[0].id;
+
+    const publicationRows = await db
+      .insert(publications)
+      .values({
+        variantId,
+        connectedAccountId,
+        titleSnapshot: null,
+        bodySnapshot: `${prefix} body`,
+        scheduledFor,
+        status: "scheduled",
+      })
+      .returning({ id: publications.id });
+    const publicationId = publicationRows[0].id;
+
+    await processDuePublications({
+      limit: 10,
+      workerId: `${prefix}-worker`,
+      concurrency: 1,
+    });
+
+    const eventRows = await db
+      .select({
+        fromStatus: publicationEvents.fromStatus,
+        toStatus: publicationEvents.toStatus,
+        reasonCode: publicationEvents.reasonCode,
+        actorType: publicationEvents.actorType,
+      })
+      .from(publicationEvents)
+      .where(eq(publicationEvents.publicationId, publicationId))
+      .orderBy(publicationEvents.id);
+
+    assert.deepEqual(
+      eventRows.map((row) => ({
+        fromStatus: row.fromStatus,
+        toStatus: row.toStatus,
+        reasonCode: row.reasonCode,
+        actorType: row.actorType,
+      })),
+      [
+        {
+          fromStatus: "scheduled",
+          toStatus: "publishing",
+          reasonCode: "worker_claimed_publication",
+          actorType: "worker",
+        },
+        {
+          fromStatus: "publishing",
+          toStatus: "published",
+          reasonCode: "publication_published",
+          actorType: "worker",
+        },
+      ],
+    );
   } finally {
     globalThis.fetch = originalFetch;
     await db

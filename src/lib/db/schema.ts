@@ -61,6 +61,11 @@ export const publishAttemptResultEnum = pgEnum("publish_attempt_result", [
   "reconnect_needed",
   "skipped",
 ]);
+export const publicationEventActorTypeEnum = pgEnum("publication_event_actor_type", [
+  "user",
+  "worker",
+  "system",
+]);
 export const mediaAssetKindEnum = pgEnum("media_asset_kind", ["image", "video"]);
 export const mediaAssetStatusEnum = pgEnum("media_asset_status", ["uploaded", "ready", "failed"]);
 
@@ -355,6 +360,24 @@ export const publishAttempts = pgTable("publish_attempts", {
     table.publicationId,
     table.attemptNumber,
   ),
+}));
+
+export const publicationEvents = pgTable("publication_events", {
+  id: serial("id").primaryKey(),
+  publicationId: integer("publication_id")
+    .notNull()
+    .references(() => publications.id, { onDelete: "cascade" }),
+  fromStatus: publicationStatusEnum("from_status"),
+  toStatus: publicationStatusEnum("to_status").notNull(),
+  reasonCode: varchar("reason_code", { length: 100 }).notNull(),
+  reasonMessage: text("reason_message"),
+  actorType: publicationEventActorTypeEnum("actor_type").notNull().default("system"),
+  actorId: varchar("actor_id", { length: 120 }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  publicationIdx: index("publication_events_publication_idx").on(table.publicationId),
+  createdAtIdx: index("publication_events_created_at_idx").on(table.createdAt),
 }));
 
 export const workerHeartbeats = pgTable("worker_heartbeats", {
