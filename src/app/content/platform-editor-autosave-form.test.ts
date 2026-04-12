@@ -15,6 +15,8 @@ const BASE_ROWS = [
     badgeLabel: "Live editor",
     badgeTone: "success",
     summary: "Uses the active editor state.",
+    preflightStatus: "pass" as const,
+    preflightChecks: [],
   },
   {
     platform: "linkedin" as const,
@@ -23,6 +25,8 @@ const BASE_ROWS = [
     badgeLabel: "Ready",
     badgeTone: "success",
     summary: "Uses the saved custom version.",
+    preflightStatus: "pass" as const,
+    preflightChecks: [],
   },
 ];
 
@@ -42,6 +46,8 @@ test("unchecked platforms stay excluded after later rows are rebuilt from defaul
       badgeLabel: "Ready",
       badgeTone: "success",
       summary: "Uses the saved custom version.",
+      preflightStatus: "pass" as const,
+      preflightChecks: [],
     },
   ];
 

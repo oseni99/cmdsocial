@@ -47,6 +47,11 @@ type CloneSourceOption = {
   platform: EditorPlatform;
   label: string;
 };
+type ScheduleAllPreflightCheck = {
+  label: string;
+  passed: boolean;
+  detail: string;
+};
 type AttachedMediaRow = {
   variantId: number;
   mediaAssetId: number;
@@ -269,6 +274,42 @@ export function getMediaCapabilitySummary(
   return attachmentCount > 0
     ? `${attachmentCount} attachment${attachmentCount === 1 ? "" : "s"} selected for ${getPlatformLabel(platform)}.`
     : `${getPlatformLabel(platform)} can use source media, skip media, or choose a custom selection here.`;
+}
+
+export function buildScheduleAllPreflightChecks(params: {
+  platformLabel: string;
+  validationIssues: string[];
+  effectiveAccountCount: number;
+  eligiblePublicationCount: number;
+  mediaCapabilitySummary: string;
+}): ScheduleAllPreflightCheck[] {
+  const rulesPass = params.validationIssues.length === 0;
+  const accountsPass = params.effectiveAccountCount > 0;
+  const scopePass = rulesPass && accountsPass && params.eligiblePublicationCount > 0;
+
+  return [
+    {
+      label: "Content and media rules",
+      passed: rulesPass,
+      detail: rulesPass
+        ? `Pass. ${params.mediaCapabilitySummary}`
+        : `Fail. ${params.validationIssues[0] ?? "Fix validation issues before scheduling."}`,
+    },
+    {
+      label: "Account readiness",
+      passed: accountsPass,
+      detail: accountsPass
+        ? `Pass. ${params.effectiveAccountCount} account${params.effectiveAccountCount === 1 ? "" : "s"} selected or auto-resolved.`
+        : `Fail. Choose at least one connected ${params.platformLabel} account.`,
+    },
+    {
+      label: "Publish scope",
+      passed: scopePass,
+      detail: scopePass
+        ? `Pass. Will schedule ${params.eligiblePublicationCount} publication${params.eligiblePublicationCount === 1 ? "" : "s"} when included.`
+        : "Fail. Rules and account readiness must both pass before this platform can be scheduled.",
+    },
+  ];
 }
 
 export function getCloneSourceOptions(params: {
@@ -552,6 +593,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
   const scheduleAllRows = EDITOR_PLATFORMS.map((platform) => {
     const variant = variantsByPlatform.get(platform) ?? null;
+    const platformVariantMedia = variant ? (mediaByVariantId.get(variant.id) ?? []) : [];
+    const platformVariantMediaMode = (variant?.mediaMode ?? "inherit") as VariantMediaMode;
+    const platformEffectiveMedia =
+      platform === activePlatform
+        ? activeEffectiveMedia
+        : platformVariantMediaMode === "none"
+          ? []
+          : platformVariantMediaMode === "custom"
+            ? platformVariantMedia
+            : contentMediaRows;
     const plan = buildScheduleAllPlatformPlan({
       platform,
       isActive: platform === activePlatform,
@@ -589,6 +640,21 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     const rememberedAccountCount = plan.effectiveConnectedAccountIds.length;
     const ready = plan.ready;
     const eligiblePublicationCount = ready ? rememberedAccountCount : 0;
+    const mediaCapabilitySummary = getMediaCapabilitySummary(
+      platform,
+      platformEffectiveMedia.length,
+      platformEffectiveMedia.map((item) => item.kind),
+    );
+    const preflightChecks = buildScheduleAllPreflightChecks({
+      platformLabel: getPlatformLabel(platform),
+      validationIssues: plan.validationIssues,
+      effectiveAccountCount: rememberedAccountCount,
+      eligiblePublicationCount,
+      mediaCapabilitySummary,
+    });
+    const preflightStatus: "pass" | "fail" = preflightChecks.every((check) => check.passed)
+      ? "pass"
+      : "fail";
 
     return {
       platform,
@@ -634,14 +700,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   rememberedAccountCount === 1 ? "" : "s"
                 }.`
           : !ready
-            ? "Saved custom version still needs fixes before including it."
-            : rememberedAccountCount === 0
-              ? "Choose accounts on that platform first."
-              : plan.accountResolution === "single_available"
-                ? `Uses the saved custom version and auto-selects the only connected account.`
-                : `Ready to schedule to ${rememberedAccountCount} account${
+              ? "Saved custom version still needs fixes before including it."
+              : rememberedAccountCount === 0
+                ? "Choose accounts on that platform first."
+                : plan.accountResolution === "single_available"
+                  ? `Uses the saved custom version and auto-selects the only connected account.`
+                  : `Ready to schedule to ${rememberedAccountCount} account${
                   rememberedAccountCount === 1 ? "" : "s"
                 }.`,
+      preflightStatus,
+      preflightChecks,
     };
   });
   const scheduleAllEligiblePlatformCount = scheduleAllRows.filter(

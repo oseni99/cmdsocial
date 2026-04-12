@@ -25,6 +25,12 @@ type ScheduleAllRow = {
   badgeLabel: string;
   badgeTone: string;
   summary: string;
+  preflightStatus: "pass" | "fail";
+  preflightChecks: Array<{
+    label: string;
+    passed: boolean;
+    detail: string;
+  }>;
 };
 
 type CloneSourceOption = {
@@ -100,6 +106,7 @@ export function normalizeScheduleAllOverrides(
 
   return normalized;
 }
+
 
 export function resolveScheduleAllIncludedPlatforms(
   rows: ScheduleAllRow[],
@@ -317,6 +324,26 @@ export function PlatformEditorAutosaveForm({
                   </span>
                 </span>
                 <span className="schedule-all-choice__meta">{row.summary}</span>
+                <span className="schedule-all-choice__meta">
+                  Preflight: {row.preflightStatus === "pass" ? "Pass" : "Needs fixes"}
+                </span>
+                <span className="schedule-all-preflight">
+                  {row.preflightChecks.map((check) => (
+                    <span
+                      className={`schedule-all-preflight__item ${
+                        check.passed
+                          ? "schedule-all-preflight__item--pass"
+                          : "schedule-all-preflight__item--fail"
+                      }`}
+                      key={`${row.platform}-${check.label}`}
+                    >
+                      <span className="schedule-all-preflight__label">
+                        {check.passed ? "OK" : "Fix"} {check.label}
+                      </span>
+                      <span className="schedule-all-preflight__detail">{check.detail}</span>
+                    </span>
+                  ))}
+                </span>
               </span>
             </label>
           ))}

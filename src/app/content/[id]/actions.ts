@@ -2761,7 +2761,9 @@ export async function scheduleAllPublications(formData: FormData) {
   const scheduledPlatformCount = eligibleVariants.length;
   const successMessage =
     skippedPlatforms.length > 0
-      ? `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions. Skipped ${skippedPlatforms.join("; ")}${
+      ? `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions.${
+          skippedPlatforms.length > 0 ? ` Skipped ${skippedPlatforms.join("; ")}.` : ""
+        }${
           duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
         }`
       : `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions.${

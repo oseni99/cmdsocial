@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EDITOR_PLATFORMS, getCloneSourceOptions, getMediaCapabilitySummary } from "./[id]/page";
+import {
+  buildScheduleAllPreflightChecks,
+  EDITOR_PLATFORMS,
+  getCloneSourceOptions,
+  getMediaCapabilitySummary,
+} from "./[id]/page";
 
 test("threads is exposed as a real content editor platform", () => {
   assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads"]);
@@ -49,4 +54,48 @@ test("linkedin media copy warns that mixed image-and-video posts are unsupported
     getMediaCapabilitySummary("linkedin", 2, ["video", "image"]),
     "LinkedIn does not support mixed image-and-video posts in this build. Use either one MP4 video or up to 20 selected images.",
   );
+});
+
+test("preflight checks pass when rules and accounts are ready", () => {
+  const checks = buildScheduleAllPreflightChecks({
+    platformLabel: "Instagram",
+    validationIssues: [],
+    effectiveAccountCount: 1,
+    eligiblePublicationCount: 1,
+    mediaCapabilitySummary:
+      "Instagram currently supports up to 10 selected images, videos, or mixed carousel items per version.",
+  });
+
+  assert.equal(checks.every((check) => check.passed), true);
+  assert.match(checks[0]?.detail ?? "", /Pass\./);
+});
+
+test("preflight checks fail when platform has validation issues", () => {
+  const checks = buildScheduleAllPreflightChecks({
+    platformLabel: "LinkedIn",
+    validationIssues: ["LinkedIn does not support mixed image-and-video posts in this build."],
+    effectiveAccountCount: 2,
+    eligiblePublicationCount: 0,
+    mediaCapabilitySummary:
+      "LinkedIn currently supports up to 20 selected images per version, or one MP4 video.",
+  });
+
+  const rulesCheck = checks.find((check) => check.label === "Content and media rules");
+  assert.equal(rulesCheck?.passed, false);
+  assert.match(rulesCheck?.detail ?? "", /LinkedIn does not support mixed/);
+});
+
+test("preflight checks fail when no account is selected or auto-resolved", () => {
+  const checks = buildScheduleAllPreflightChecks({
+    platformLabel: "X",
+    validationIssues: [],
+    effectiveAccountCount: 0,
+    eligiblePublicationCount: 0,
+    mediaCapabilitySummary:
+      "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.",
+  });
+
+  const accountCheck = checks.find((check) => check.label === "Account readiness");
+  assert.equal(accountCheck?.passed, false);
+  assert.match(accountCheck?.detail ?? "", /Choose at least one connected X account/);
 });
