@@ -911,6 +911,40 @@ main {
   font-size: 0.93rem;
 }
 
+.schedule-all-preflight {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.schedule-all-preflight__item {
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.7rem;
+}
+
+.schedule-all-preflight__item--pass {
+  background: rgba(101, 156, 115, 0.11);
+  border: 1px solid rgba(101, 156, 115, 0.28);
+}
+
+.schedule-all-preflight__item--fail {
+  background: rgba(185, 100, 81, 0.1);
+  border: 1px solid rgba(185, 100, 81, 0.26);
+}
+
+.schedule-all-preflight__label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.schedule-all-preflight__detail {
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
+
 .schedule-all-footer {
   display: grid;
   gap: 0.8rem;
