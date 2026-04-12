@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getPublicationDisplayTitle } from "./page";
+import {
+  formatPublicationEventReasonCode,
+  getPublicationDisplayTitle,
+  getPublicationEventTransitionLabel,
+} from "./page";
 
 test("prefers a saved variant title when present", () => {
   assert.equal(
@@ -45,5 +49,32 @@ test("returns a truncated body preview for long untitled publications", () => {
         "This is a long publication body that should be shortened into a tidy preview when no title exists on the card.",
     }),
     "This is a long publication body that should be shortened into a tidy pr…",
+  );
+});
+
+test("formats publication event reason codes into readable labels", () => {
+  assert.equal(
+    formatPublicationEventReasonCode("worker_reclaimed_stale_publication"),
+    "Worker Reclaimed Stale Publication",
+  );
+});
+
+test("formats publication event transitions with both statuses when available", () => {
+  assert.equal(
+    getPublicationEventTransitionLabel({
+      fromStatus: "publishing",
+      toStatus: "published",
+    }),
+    "publishing → published",
+  );
+});
+
+test("formats publication event transitions without a from status for created rows", () => {
+  assert.equal(
+    getPublicationEventTransitionLabel({
+      fromStatus: null,
+      toStatus: "scheduled",
+    }),
+    "scheduled",
   );
 });

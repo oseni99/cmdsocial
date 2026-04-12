@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db/client";
 import { requireDefaultWorkspace } from "@/lib/db/workspace";
 import { connectedAccounts, contentItems, publicationMedia, publications, variants } from "@/lib/db/schema";
 import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 
 function buildPublishingPath(
   feedback: "success" | "error",
@@ -97,6 +98,15 @@ export async function retryPublicationNow(formData: FormData) {
     })
     .where(eq(publications.id, publicationId));
 
+  await appendPublicationEvent({
+    publicationId,
+    fromStatus: "failed",
+    toStatus: "scheduled",
+    reasonCode: "manual_retry_requested",
+    reasonMessage: "A user requested an immediate retry from Publishing.",
+    actorType: "user",
+  });
+
   revalidatePath("/publishing");
   revalidatePath(`/content/${publication.contentItemId}`);
   revalidatePath("/content");
@@ -179,6 +189,21 @@ export async function cancelPublication(formData: FormData) {
       updatedAt: new Date(),
     })
     .where(eq(publications.id, publicationId));
+
+  await appendPublicationEvent({
+    publicationId,
+    fromStatus: publication.publicationStatus as
+      | "scheduled"
+      | "publishing"
+      | "published"
+      | "failed"
+      | "reconnect_needed"
+      | "canceled",
+    toStatus: "canceled",
+    reasonCode: "publication_canceled",
+    reasonMessage: "A user canceled the publication from Publishing.",
+    actorType: "user",
+  });
 
   revalidatePath("/publishing");
   revalidatePath(`/content/${publication.contentItemId}`);
@@ -298,6 +323,24 @@ export async function reschedulePublication(formData: FormData) {
       updatedAt: new Date(),
     })
     .where(eq(publications.id, publicationId));
+
+  await appendPublicationEvent({
+    publicationId,
+    fromStatus: publication.publicationStatus as
+      | "scheduled"
+      | "publishing"
+      | "published"
+      | "failed"
+      | "reconnect_needed"
+      | "canceled",
+    toStatus: "scheduled",
+    reasonCode: "publication_rescheduled",
+    reasonMessage: "A user changed the publish time from Publishing.",
+    actorType: "user",
+    metadata: {
+      scheduledFor: scheduledFor.toISOString(),
+    },
+  });
 
   revalidatePath("/publishing");
   revalidatePath(`/content/${publication.contentItemId}`);

@@ -21,6 +21,7 @@ import {
 } from "@/lib/publishing/errors";
 import { getPublicationValidationIssues } from "@/lib/content/variant-validation";
 import { getPublicationSlaDecision } from "@/lib/publishing/lead-time";
+import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import { getPublishingAdapter } from "@/lib/publishing/platforms";
 import type { PublishablePublication } from "@/lib/publishing/platforms/types";
 import {
@@ -267,6 +268,27 @@ async function claimDuePublicationIds(limit: number, workerId: string) {
     if (claimed[0]) {
       claimedIds.push(claimed[0].id);
       claimedConnectedAccountIds.add(duePublication.connectedAccountId);
+      await appendPublicationEvent({
+        publicationId: claimed[0].id,
+        fromStatus: duePublication.status as
+          | "scheduled"
+          | "publishing"
+          | "published"
+          | "failed"
+          | "reconnect_needed"
+          | "canceled",
+        toStatus: "publishing",
+        reasonCode:
+          duePublication.status === "publishing"
+            ? "worker_reclaimed_stale_publication"
+            : "worker_claimed_publication",
+        reasonMessage:
+          duePublication.status === "publishing"
+            ? "The worker reclaimed a stale in-flight publication."
+            : "The worker claimed the scheduled publication for processing.",
+        actorType: "worker",
+        actorId: workerId,
+      });
     }
   }
 
@@ -540,6 +562,7 @@ async function finalizePublicationAsPublished(params: {
   publicationId: number;
   receipt: PublishResult;
   finishedAt: Date;
+  workerId?: string | null;
 }) {
   const db = getDb();
 
@@ -558,12 +581,26 @@ async function finalizePublicationAsPublished(params: {
       updatedAt: params.finishedAt,
     })
     .where(eq(publications.id, params.publicationId));
+
+  await appendPublicationEvent({
+    publicationId: params.publicationId,
+    fromStatus: "publishing",
+    toStatus: "published",
+    reasonCode: "publication_published",
+    reasonMessage: "The provider accepted the publication and returned an external post id.",
+    actorType: "worker",
+    actorId: params.workerId ?? null,
+    metadata: {
+      externalPostId: params.receipt.externalPostId,
+    },
+  });
 }
 
 async function finalizePublicationAsPrepared(params: {
   publicationId: number;
   preparationState: Record<string, unknown>;
   finishedAt: Date;
+  workerId?: string | null;
 }) {
   const db = getDb();
 
@@ -582,6 +619,19 @@ async function finalizePublicationAsPrepared(params: {
       updatedAt: params.finishedAt,
     })
     .where(eq(publications.id, params.publicationId));
+
+  await appendPublicationEvent({
+    publicationId: params.publicationId,
+    fromStatus: "publishing",
+    toStatus: "scheduled",
+    reasonCode: "provider_media_prepared",
+    reasonMessage: "Provider media was prepared early and the publication was returned to the schedule.",
+    actorType: "worker",
+    actorId: params.workerId ?? null,
+    metadata: {
+      preparedAt: params.finishedAt.toISOString(),
+    },
+  });
 }
 
 async function processClaimedPublication(
@@ -609,6 +659,7 @@ async function processClaimedPublication(
       publicationId,
       receipt: storedReceipt,
       finishedAt,
+      workerId,
     });
 
     if (latestAttempt.result !== "success" || latestAttempt.finishedAt === null) {
@@ -644,6 +695,16 @@ async function processClaimedPublication(
         updatedAt: finishedAt,
       })
       .where(eq(publications.id, publicationId));
+
+    await appendPublicationEvent({
+      publicationId,
+      fromStatus: "publishing",
+      toStatus: "failed",
+      reasonCode: failure.code,
+      reasonMessage: failure.message,
+      actorType: "worker",
+      actorId: workerId,
+    });
 
     if (latestAttempt) {
       await markAttemptComplete(latestAttempt.id, {
@@ -703,6 +764,16 @@ async function processClaimedPublication(
         })
         .where(eq(publications.id, publicationId));
 
+      await appendPublicationEvent({
+        publicationId,
+        fromStatus: "publishing",
+        toStatus: "scheduled",
+        reasonCode: "released_until_due",
+        reasonMessage: "The worker released the publication because it is not due yet.",
+        actorType: "worker",
+        actorId: workerId,
+      });
+
       await db.delete(publishAttempts).where(eq(publishAttempts.id, attemptId));
 
       return {
@@ -726,6 +797,7 @@ async function processClaimedPublication(
         publicationId,
         preparationState: prepared.preparationState,
         finishedAt,
+        workerId,
       });
 
       await db.delete(publishAttempts).where(eq(publishAttempts.id, attemptId));
@@ -754,6 +826,7 @@ async function processClaimedPublication(
       publicationId,
       receipt: published,
       finishedAt,
+      workerId,
     });
 
     await markAttemptComplete(attemptId, {
@@ -785,6 +858,16 @@ async function processClaimedPublication(
             updatedAt: finishedAt,
           })
           .where(eq(publications.id, publicationId));
+
+        await appendPublicationEvent({
+          publicationId,
+          fromStatus: "publishing",
+          toStatus: "failed",
+          reasonCode: error.code,
+          reasonMessage: error.message,
+          actorType: "worker",
+          actorId: workerId,
+        });
 
         await markAttemptComplete(attemptId, {
           result: "failed",
@@ -823,6 +906,19 @@ async function processClaimedPublication(
         })
         .where(eq(publications.id, publicationId));
 
+      await appendPublicationEvent({
+        publicationId,
+        fromStatus: "publishing",
+        toStatus: "scheduled",
+        reasonCode: error.code,
+        reasonMessage: error.message,
+        actorType: "worker",
+        actorId: workerId,
+        metadata: {
+          nextRetryAt: nextRetryAt.toISOString(),
+        },
+      });
+
       await markAttemptComplete(attemptId, {
         result: "retry_scheduled",
         errorCode: error.code,
@@ -851,6 +947,16 @@ async function processClaimedPublication(
           updatedAt: finishedAt,
         })
         .where(eq(publications.id, publicationId));
+
+      await appendPublicationEvent({
+        publicationId,
+        fromStatus: "publishing",
+        toStatus: "reconnect_needed",
+        reasonCode: error.code,
+        reasonMessage: error.message,
+        actorType: "worker",
+        actorId: workerId,
+      });
 
       await markAttemptComplete(attemptId, {
         result: "reconnect_needed",
@@ -884,6 +990,16 @@ async function processClaimedPublication(
         updatedAt: finishedAt,
       })
       .where(eq(publications.id, publicationId));
+
+    await appendPublicationEvent({
+      publicationId,
+      fromStatus: "publishing",
+      toStatus: "failed",
+      reasonCode: failure.code,
+      reasonMessage: failure.message,
+      actorType: "worker",
+      actorId: workerId,
+    });
 
     await markAttemptComplete(attemptId, {
       result: "failed",

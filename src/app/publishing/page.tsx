@@ -100,6 +100,29 @@ function formatDate(date: Date | null) {
   }).format(date);
 }
 
+export function formatPublicationEventReasonCode(reasonCode: string) {
+  return reasonCode
+    .split("_")
+    .filter(Boolean)
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join(" ");
+}
+
+export function getPublicationEventTransitionLabel(event: {
+  fromStatus: string | null;
+  toStatus: string;
+}) {
+  if (!event.fromStatus) {
+    return event.toStatus;
+  }
+
+  if (event.fromStatus === event.toStatus) {
+    return event.toStatus;
+  }
+
+  return `${event.fromStatus} → ${event.toStatus}`;
+}
+
 function formatRelativeTime(date: Date | null) {
   if (!date) {
     return "Not seen yet";
@@ -946,6 +969,37 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                             <p className="table__copy">No publish attempts recorded yet.</p>
                           </div>
                         )}
+                        {publication.recentEvents.length > 0 ? (
+                          <div className="attempt-panel">
+                            <p className="attempt-panel__title">Recent activity</p>
+                            <div className="publication-event-list">
+                              {publication.recentEvents.map((event, index) => (
+                                <div className="publication-event" key={`${publication.id}-${event.createdAt.toISOString()}-${index}`}>
+                                  <div className="publication-event__meta">
+                                    <span className={`status-pill status-pill--${event.toStatus}`}>
+                                      {getPublicationEventTransitionLabel(event)}
+                                    </span>
+                                    <span className="chip">
+                                      {formatPublicationEventReasonCode(event.reasonCode)}
+                                    </span>
+                                    <span className="table__subcopy">
+                                      {formatDate(event.createdAt)}
+                                    </span>
+                                  </div>
+                                  {event.reasonMessage ? (
+                                    <p className="table__subcopy publication-event__message">
+                                      {event.reasonMessage}
+                                    </p>
+                                  ) : null}
+                                  <p className="table__subcopy publication-event__detail">
+                                    Actor: {event.actorType}
+                                    {event.actorId ? ` · ${event.actorId}` : ""}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
                         {publication.lastErrorMessage ? (
                           <p className="attempt-panel__error">{publication.lastErrorMessage}</p>
                         ) : null}

@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import {
   connectedAccounts,
   contentItems,
+  publicationEvents,
   publications,
   publishAttempts,
   providerAuthorizations,
@@ -105,10 +106,40 @@ export async function getQueuePublications(workspaceId: number) {
     }
   }
 
+  const publicationEventRows = publicationIds.length
+    ? await db
+        .select({
+          publicationId: publicationEvents.publicationId,
+          fromStatus: publicationEvents.fromStatus,
+          toStatus: publicationEvents.toStatus,
+          reasonCode: publicationEvents.reasonCode,
+          reasonMessage: publicationEvents.reasonMessage,
+          actorType: publicationEvents.actorType,
+          actorId: publicationEvents.actorId,
+          metadata: publicationEvents.metadata,
+          createdAt: publicationEvents.createdAt,
+        })
+        .from(publicationEvents)
+        .where(inArray(publicationEvents.publicationId, publicationIds))
+        .orderBy(desc(publicationEvents.createdAt), desc(publicationEvents.id))
+    : [];
+
+  const recentEvents = new Map<number, Array<(typeof publicationEventRows)[number]>>();
+
+  for (const event of publicationEventRows) {
+    const events = recentEvents.get(event.publicationId) ?? [];
+
+    if (events.length < 8) {
+      events.push(event);
+      recentEvents.set(event.publicationId, events);
+    }
+  }
+
   return publicationRows.map((row) => ({
     ...row,
     latestAttempt: latestAttempts.get(row.id) ?? null,
     attemptCount: attemptCounts.get(row.id) ?? 0,
+    recentEvents: recentEvents.get(row.id) ?? [],
   }));
 }
 
