@@ -41,7 +41,6 @@ function getMetaWebhookSigningSecret() {
 
 export function validateMetaWebhookVerifyToken(token: string | null) {
   const expectedToken = getMetaWebhookVerifyToken();
-
   return !!expectedToken && !!token && token === expectedToken;
 }
 
@@ -56,7 +55,6 @@ export function verifyMetaWebhookSignature(params: {
   }
 
   const [algorithm, providedSignature] = params.signatureHeader.split("=", 2);
-
   if (algorithm !== "sha256" || !providedSignature) {
     return false;
   }
@@ -69,9 +67,9 @@ export function verifyMetaWebhookSignature(params: {
   const providedBuffer = Buffer.from(providedSignature, "hex");
 
   if (
-    expectedBuffer.length === 0
-    || providedBuffer.length === 0
-    || expectedBuffer.length !== providedBuffer.length
+    expectedBuffer.length === 0 ||
+    providedBuffer.length === 0 ||
+    expectedBuffer.length !== providedBuffer.length
   ) {
     return false;
   }
@@ -85,9 +83,13 @@ function readTrimmedString(value: unknown) {
 
 function readFacebookFeedPostId(value: Record<string, unknown>) {
   return (
-    readTrimmedString(value.post_id)
-    || readTrimmedString((value.post as Record<string, unknown> | undefined)?.id)
-    || readTrimmedString((value.post as Record<string, unknown> | undefined)?.post_id)
+    readTrimmedString(value.post_id) ||
+    readTrimmedString(
+      (value.post as Record<string, unknown> | undefined)?.id,
+    ) ||
+    readTrimmedString(
+      (value.post as Record<string, unknown> | undefined)?.post_id,
+    )
   );
 }
 
@@ -104,7 +106,6 @@ function buildFacebookPostIdCandidates(pageId: string, postId: string) {
 
   if (trimmedPostId.startsWith(`${trimmedPageId}_`)) {
     const [, rawPostId] = trimmedPostId.split("_", 2);
-
     if (rawPostId?.trim()) {
       candidates.add(rawPostId.trim());
     }
@@ -123,15 +124,15 @@ function readFacebookPublishAttemptPostId(
   }
 
   const providerResponse =
-    platformResponse.providerResponse
-    && typeof platformResponse.providerResponse === "object"
-    && !Array.isArray(platformResponse.providerResponse)
+    platformResponse.providerResponse &&
+    typeof platformResponse.providerResponse === "object" &&
+    !Array.isArray(platformResponse.providerResponse)
       ? (platformResponse.providerResponse as Record<string, unknown>)
       : null;
   const publishReel =
-    providerResponse?.publishReel
-    && typeof providerResponse.publishReel === "object"
-    && !Array.isArray(providerResponse.publishReel)
+    providerResponse?.publishReel &&
+    typeof providerResponse.publishReel === "object" &&
+    !Array.isArray(providerResponse.publishReel)
       ? (providerResponse.publishReel as Record<string, unknown>)
       : null;
 
@@ -148,12 +149,14 @@ function isFacebookFeedPublishConfirmation(value: Record<string, unknown>) {
       ? (value.post as Record<string, unknown>)
       : null;
 
-  return value.field === "feed"
-    || value.item === "post"
-    || value.item === "photo"
-    || value.item === "video"
-    || postRecord?.is_published === true
-    || value.is_published === true;
+  return (
+    value.field === "feed" ||
+    value.item === "post" ||
+    value.item === "photo" ||
+    value.item === "video" ||
+    postRecord?.is_published === true ||
+    value.is_published === true
+  );
 }
 
 async function reconcileFacebookPageFeedChange(params: {
@@ -163,18 +166,22 @@ async function reconcileFacebookPageFeedChange(params: {
 }) {
   const facebookPostId = readFacebookFeedPostId(params.changeValue);
   const postRecord =
-    params.changeValue.post
-    && typeof params.changeValue.post === "object"
-    && !Array.isArray(params.changeValue.post)
+    params.changeValue.post &&
+    typeof params.changeValue.post === "object" &&
+    !Array.isArray(params.changeValue.post)
       ? (params.changeValue.post as Record<string, unknown>)
       : null;
   const isPublished =
-    postRecord?.is_published === true
-    || params.changeValue.is_published === true
-    || params.changeValue.published === 1
-    || params.changeValue.published === true;
+    postRecord?.is_published === true ||
+    params.changeValue.is_published === true ||
+    params.changeValue.published === 1 ||
+    params.changeValue.published === true;
 
-  if (!facebookPostId || !isPublished || !isFacebookFeedPublishConfirmation(params.changeValue)) {
+  if (
+    !facebookPostId ||
+    !isPublished ||
+    !isFacebookFeedPublishConfirmation(params.changeValue)
+  ) {
     return { matched: 0, updated: 0, confirmed: 0 };
   }
 
@@ -191,7 +198,10 @@ async function reconcileFacebookPageFeedChange(params: {
       externalPostId: publications.externalPostId,
     })
     .from(publications)
-    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .innerJoin(
+      connectedAccounts,
+      eq(connectedAccounts.id, publications.connectedAccountId),
+    )
     .where(
       and(
         eq(connectedAccounts.platform, "facebook"),
@@ -210,8 +220,14 @@ async function reconcileFacebookPageFeedChange(params: {
         platformResponse: publishAttempts.platformResponse,
       })
       .from(publications)
-      .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
-      .innerJoin(publishAttempts, eq(publishAttempts.publicationId, publications.id))
+      .innerJoin(
+        connectedAccounts,
+        eq(connectedAccounts.id, publications.connectedAccountId),
+      )
+      .innerJoin(
+        publishAttempts,
+        eq(publishAttempts.publicationId, publications.id),
+      )
       .where(
         and(
           eq(connectedAccounts.platform, "facebook"),
@@ -224,10 +240,9 @@ async function reconcileFacebookPageFeedChange(params: {
 
     for (const row of attemptRows) {
       const publishAttemptPostId = readFacebookPublishAttemptPostId(row.platformResponse);
-
       if (
-        !publishAttemptPostId
-        || !facebookPostIdCandidates.includes(publishAttemptPostId)
+        !publishAttemptPostId ||
+        !facebookPostIdCandidates.includes(publishAttemptPostId)
       ) {
         continue;
       }
@@ -290,7 +305,8 @@ async function reconcileFacebookPageFeedChange(params: {
         fromStatus: (row.publicationStatus as PublicationStatus) ?? "published",
         toStatus: "published",
         reasonCode: "facebook_feed_publish_confirmed",
-        reasonMessage: "Facebook Page feed webhook confirmed that the scheduled post is published.",
+        reasonMessage:
+          "Facebook Page feed webhook confirmed that the scheduled post is published.",
         actorType: "system",
         metadata: {
           facebookPostId,
