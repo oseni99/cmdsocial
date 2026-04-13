@@ -46,6 +46,7 @@ type FacebookUploadReelResponse = MetaGraphErrorPayload & {
 
 type FacebookPublishReelResponse = MetaGraphErrorPayload & {
   success?: boolean;
+  post_id?: string;
 };
 
 type FacebookReelStatusResponse = MetaGraphErrorPayload & {
@@ -674,7 +675,7 @@ export async function publishFacebookPagePostWithOptionalImage(
     });
 
     return {
-      externalPostId: createReelResult.videoId,
+      externalPostId: publishReelResult.post_id?.trim() || createReelResult.videoId,
       platformResponse: {
         createReel: createReelResult.payload as Record<string, unknown> | null,
         uploadHostedReel: (uploadHostedReelResult ?? null) as Record<string, unknown> | null,
@@ -905,7 +906,7 @@ export async function publishPreparedFacebookVideoPost(
   });
 
   return {
-    externalPostId: preparationState.videoId,
+    externalPostId: publishReelResult.post_id?.trim() || preparationState.videoId,
     platformResponse: {
       createReel: preparationState.createReel,
       uploadHostedReel: preparationState.uploadHostedReel,

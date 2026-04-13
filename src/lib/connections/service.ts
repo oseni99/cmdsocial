@@ -102,6 +102,80 @@ type ExistingConnectedAccount = {
 
 const PLATFORM_ORDER: ConnectablePlatform[] = ["x", "linkedin", "threads", "instagram", "facebook"];
 
+function getMetaApiVersion() {
+  return process.env.META_API_VERSION?.trim() || "v25.0";
+}
+
+export async function subscribeFacebookPageToFeedWebhook(params: {
+  pageId: string;
+  pageAccessToken: string | null;
+}) {
+  const pageAccessToken = params.pageAccessToken?.trim() || null;
+
+  if (!pageAccessToken) {
+    return {
+      ok: false,
+      reason: "missing_page_access_token" as const,
+    };
+  }
+
+  const endpoint = new URL(
+    `https://graph.facebook.com/${getMetaApiVersion()}/${params.pageId}/subscribed_apps`,
+  );
+  const body = new URLSearchParams({
+    access_token: pageAccessToken,
+    subscribed_fields: "feed",
+  });
+
+  try {
+    const response = await fetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body,
+    });
+    const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+
+    if (!response.ok) {
+      console.warn("[meta-page-webhook-subscribe]", {
+        pageId: params.pageId,
+        ok: false,
+        status: response.status,
+        payload,
+      });
+
+      return {
+        ok: false,
+        reason: "request_rejected" as const,
+        payload,
+      };
+    }
+
+    console.info("[meta-page-webhook-subscribe]", {
+      pageId: params.pageId,
+      ok: true,
+    });
+
+    return {
+      ok: true,
+      payload,
+    };
+  } catch (error) {
+    console.warn("[meta-page-webhook-subscribe]", {
+      pageId: params.pageId,
+      ok: false,
+      reason: "network_error",
+      error: error instanceof Error ? error.message : String(error),
+    });
+
+    return {
+      ok: false,
+      reason: "network_error" as const,
+    };
+  }
+}
+
 function toWorkspaceConnection(
   row: {
     id: number;
@@ -874,6 +948,11 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
         },
       });
     }
+
+    await subscribeFacebookPageToFeedWebhook({
+      pageId: page.id,
+      pageAccessToken: page.accessToken,
+    });
 
     facebookPageCount += 1;
   }

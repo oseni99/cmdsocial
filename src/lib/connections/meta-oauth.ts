@@ -13,7 +13,15 @@ export const META_OAUTH_SCOPES = [
   "instagram_basic",
   "instagram_content_publish",
 ] as const;
+export const META_FACEBOOK_OAUTH_SCOPES = [
+  "pages_show_list",
+  "pages_manage_posts",
+  "pages_manage_metadata",
+  "pages_read_engagement",
+] as const;
 export const META_OAUTH_COOKIE_STATE = "cmdsocial_meta_oauth_state";
+
+export type MetaOAuthScopeSet = "all" | "facebook";
 
 type MetaGraphErrorPayload = {
   error?: {
@@ -86,6 +94,7 @@ export type MetaDiscoveredDestinations = {
 type MetaStatePayload = {
   iat: number;
   nonce: string;
+  scopeSet: MetaOAuthScopeSet;
 };
 
 export class MetaOAuthError extends Error {
@@ -196,8 +205,22 @@ export function getDisplayedMetaCallbackUrl() {
   return new URL("/api/auth/meta/callback", getConfiguredCallbackAppUrl()).toString();
 }
 
-export function getMetaConnectStartUrl() {
-  return new URL("/api/auth/meta/start", getPrimaryAppUrl()).toString();
+function resolveMetaOAuthScopeSet(value: string | null | undefined): MetaOAuthScopeSet {
+  return value === "facebook" ? "facebook" : "all";
+}
+
+function getMetaOAuthScopes(scopeSet: MetaOAuthScopeSet) {
+  return scopeSet === "facebook" ? META_FACEBOOK_OAUTH_SCOPES : META_OAUTH_SCOPES;
+}
+
+export function getMetaConnectStartUrl(scopeSet: MetaOAuthScopeSet = "all") {
+  const startUrl = new URL("/api/auth/meta/start", getPrimaryAppUrl());
+
+  if (scopeSet !== "all") {
+    startUrl.searchParams.set("scope", scopeSet);
+  }
+
+  return startUrl.toString();
 }
 
 export function getMetaConnectionsReturnUrl() {
@@ -214,21 +237,25 @@ function signMetaStatePayload(encodedPayload: string) {
     .digest("base64url");
 }
 
-export function createMetaStateToken(now = new Date()) {
+export function createMetaStateToken(
+  scopeSet: MetaOAuthScopeSet = "all",
+  now = new Date(),
+) {
   const payload = encodeMetaStatePayload({
     iat: Math.floor(now.getTime() / 1000),
     nonce: randomBytes(24).toString("base64url"),
+    scopeSet,
   });
   const signature = signMetaStatePayload(payload);
 
   return `${payload}.${signature}`;
 }
 
-export function validateMetaStateToken(state: string, now = new Date()) {
+export function readMetaStateToken(state: string, now = new Date()) {
   const [encodedPayload, encodedSignature, ...remainder] = state.split(".");
 
   if (!encodedPayload || !encodedSignature || remainder.length > 0) {
-    return false;
+    return null;
   }
 
   const expectedSignature = signMetaStatePayload(encodedPayload);
@@ -239,7 +266,7 @@ export function validateMetaStateToken(state: string, now = new Date()) {
     providedSignatureBuffer.length !== expectedSignatureBuffer.length ||
     !timingSafeEqual(providedSignatureBuffer, expectedSignatureBuffer)
   ) {
-    return false;
+    return null;
   }
 
   let payload: MetaStatePayload;
@@ -247,24 +274,36 @@ export function validateMetaStateToken(state: string, now = new Date()) {
   try {
     payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as MetaStatePayload;
   } catch {
-    return false;
+    return null;
   }
 
   if (
     typeof payload.iat !== "number" ||
     !Number.isFinite(payload.iat) ||
     typeof payload.nonce !== "string" ||
-    payload.nonce.length === 0
+    payload.nonce.length === 0 ||
+    (payload.scopeSet !== "all" && payload.scopeSet !== "facebook")
   ) {
-    return false;
+    return null;
   }
 
   const tokenAgeSeconds = Math.floor(now.getTime() / 1000) - payload.iat;
 
-  return tokenAgeSeconds >= 0 && tokenAgeSeconds <= META_STATE_MAX_AGE_SECONDS;
+  if (!(tokenAgeSeconds >= 0 && tokenAgeSeconds <= META_STATE_MAX_AGE_SECONDS)) {
+    return null;
+  }
+
+  return payload;
 }
 
-export function createMetaAuthorizationRequest(requestUrl: string) {
+export function validateMetaStateToken(state: string, now = new Date()) {
+  return readMetaStateToken(state, now) !== null;
+}
+
+export function createMetaAuthorizationRequest(
+  requestUrl: string,
+  scopeSet: MetaOAuthScopeSet = "all",
+) {
   const { appId } = getMetaClientConfig();
 
   if (!appId) {
@@ -274,13 +313,14 @@ export function createMetaAuthorizationRequest(requestUrl: string) {
     );
   }
 
-  const state = createMetaStateToken();
+  const normalizedScopeSet = resolveMetaOAuthScopeSet(scopeSet);
+  const state = createMetaStateToken(normalizedScopeSet);
   const authorizeUrl = new URL(getMetaAuthorizeEndpoint());
 
   authorizeUrl.searchParams.set("client_id", appId);
   authorizeUrl.searchParams.set("redirect_uri", getMetaCallbackUrl(requestUrl));
   authorizeUrl.searchParams.set("state", state);
-  authorizeUrl.searchParams.set("scope", META_OAUTH_SCOPES.join(","));
+  authorizeUrl.searchParams.set("scope", getMetaOAuthScopes(normalizedScopeSet).join(","));
   authorizeUrl.searchParams.set("response_type", "code");
 
   return {
@@ -292,6 +332,7 @@ export function createMetaAuthorizationRequest(requestUrl: string) {
 export async function exchangeMetaAuthorizationCode(params: {
   code: string;
   requestUrl: string;
+  scopeSet?: MetaOAuthScopeSet;
 }) {
   const { appId, appSecret } = getMetaClientConfig();
 
@@ -362,7 +403,7 @@ export async function exchangeMetaAuthorizationCode(params: {
       typeof payload.expires_in === "number"
         ? new Date(Date.now() + payload.expires_in * 1000)
         : null,
-    scope: META_OAUTH_SCOPES.join(","),
+    scope: getMetaOAuthScopes(resolveMetaOAuthScopeSet(params.scopeSet)).join(","),
   } satisfies MetaOAuthTokens;
 }
 

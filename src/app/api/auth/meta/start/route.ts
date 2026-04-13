@@ -20,7 +20,11 @@ function createConnectionsRedirect(
 
 export async function GET(request: NextRequest) {
   try {
-    const authorizationRequest = createMetaAuthorizationRequest(request.url);
+    const requestedScopeSet = request.nextUrl.searchParams.get("scope");
+    const authorizationRequest = createMetaAuthorizationRequest(
+      request.url,
+      requestedScopeSet === "facebook" ? "facebook" : "all",
+    );
     return NextResponse.redirect(authorizationRequest.authorizeUrl);
   } catch (error) {
     const message =

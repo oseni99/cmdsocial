@@ -7,7 +7,7 @@ import {
   exchangeMetaAuthorizationCode,
   getAuthenticatedMetaUser,
   getMetaConnectionsReturnUrl,
-  validateMetaStateToken,
+  readMetaStateToken,
 } from "@/lib/connections/meta-oauth";
 
 function createConnectionsRedirect(
@@ -35,7 +35,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  if (!state || !validateMetaStateToken(state)) {
+  const statePayload = state ? readMetaStateToken(state) : null;
+
+  if (!statePayload) {
     return createConnectionsRedirect(
       "error",
       "The Meta connect session expired or could not be validated. Start the connect flow again.",
@@ -53,6 +55,7 @@ export async function GET(request: NextRequest) {
     const tokens = await exchangeMetaAuthorizationCode({
       code,
       requestUrl: request.url,
+      scopeSet: statePayload.scopeSet,
     });
     const user = await getAuthenticatedMetaUser(tokens.accessToken);
     const destinations = await discoverMetaDestinations(tokens.accessToken);
