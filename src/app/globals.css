@@ -1026,6 +1026,50 @@ main {
   margin: 0;
 }
 
+.publication-card--ops {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.ops-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.ops-key-values {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.ops-key-values div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ops-key-values dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(18, 82, 74, 0.7);
+}
+
+.ops-key-values dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.ops-json-block {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 1rem;
+  background: rgba(255, 252, 247, 0.8);
+  border: 1px solid rgba(18, 82, 74, 0.12);
+  overflow-x: auto;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
 @media (max-width: 919px) {
   .form-card {
     position: static;
@@ -1071,6 +1115,10 @@ main {
 
   .content-workbench__stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ops-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .schedule-all-header,
