@@ -15,6 +15,7 @@ import {
   getLinkedInConnectStartUrl,
 } from "@/lib/connections/linkedin-oauth";
 import {
+  META_FACEBOOK_OAUTH_SCOPES,
   META_OAUTH_SCOPES,
   getConfiguredMetaAppUrl,
   getDisplayedMetaCallbackUrl,
@@ -141,7 +142,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   const instagramConnectStartUrl = getInstagramConnectStartUrl();
   const metaAppUrl = getConfiguredMetaAppUrl();
   const metaCallbackUrl = getDisplayedMetaCallbackUrl();
-  const metaConnectStartUrl = getMetaConnectStartUrl();
+  const metaConnectStartUrl = getMetaConnectStartUrl("facebook");
   const threadsAppUrl = getConfiguredThreadsConnectAppUrl();
   const threadsCallbackUrl = getDisplayedThreadsCallbackUrl();
   const threadsConnectStartUrl = getThreadsConnectStartUrl();
@@ -319,7 +320,10 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               <p className="table__subcopy">Meta app URL: {metaAppUrl}</p>
               <p className="table__subcopy">Meta callback URL: {metaCallbackUrl}</p>
               <p className="table__subcopy">
-                Meta scopes: {META_OAUTH_SCOPES.join(", ")}
+                Facebook scopes: {META_FACEBOOK_OAUTH_SCOPES.join(", ")}
+              </p>
+              <p className="table__subcopy">
+                Full Meta scopes: {META_OAUTH_SCOPES.join(", ")}
               </p>
               <p className="table__subcopy">Threads app URL: {threadsAppUrl}</p>
               <p className="table__subcopy">Threads callback URL: {threadsCallbackUrl}</p>
