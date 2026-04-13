@@ -369,6 +369,11 @@ function getPublishingCardActions(publication: PublicationItem) {
       label: "Open content",
       style: "secondary",
     },
+    {
+      href: `/internal/ops/publications/${publication.id}`,
+      label: "Open ops view",
+      style: "secondary",
+    },
   ];
 
   if (
