@@ -4,6 +4,7 @@ import {
   getPublicationMediaFileById,
   validatePublicationMediaToken,
 } from "@/lib/media/publication-media";
+import { normalizeTikTokPhotoForPull } from "@/lib/media/image-normalization";
 import { getMediaStorage } from "@/lib/media/storage";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,9 @@ type PublicationMediaRouteProps = {
 export async function GET(request: Request, { params }: PublicationMediaRouteProps) {
   const { id } = await params;
   const mediaId = Number(id);
-  const token = new URL(request.url).searchParams.get("token")?.trim() || "";
+  const requestUrl = new URL(request.url);
+  const token = requestUrl.searchParams.get("token")?.trim() || "";
+  const normalizeMode = requestUrl.searchParams.get("normalize")?.trim() || "";
 
   if (!Number.isInteger(mediaId) || mediaId <= 0) {
     return NextResponse.json({ error: "Invalid publication media id." }, { status: 400 });
@@ -33,9 +36,12 @@ export async function GET(request: Request, { params }: PublicationMediaRoutePro
     }
 
     const storage = getMediaStorage();
-    const signedReadUrl = await storage.getSignedReadUrl?.(media.storageKey, {
-      expiresInSeconds: 60 * 10,
-    });
+    const signedReadUrl =
+      normalizeMode === "tiktok_photo"
+        ? null
+        : await storage.getSignedReadUrl?.(media.storageKey, {
+            expiresInSeconds: 60 * 10,
+          });
 
     if (signedReadUrl) {
       return NextResponse.redirect(signedReadUrl, {
@@ -47,6 +53,30 @@ export async function GET(request: Request, { params }: PublicationMediaRoutePro
 
     if (!bytes) {
       return NextResponse.json({ error: "Stored publication media file not found." }, { status: 404 });
+    }
+
+    if (normalizeMode === "tiktok_photo") {
+      if (media.kind !== "image") {
+        return NextResponse.json({ error: "TikTok photo normalization only supports images." }, { status: 400 });
+      }
+
+      try {
+        const normalized = await normalizeTikTokPhotoForPull({
+          bytes,
+        });
+
+        return new NextResponse(new Uint8Array(normalized.bytes), {
+          status: 200,
+          headers: {
+            "content-type": normalized.mimeType,
+            "content-length": String(normalized.bytes.byteLength),
+            "cache-control": "private, no-store",
+            "content-disposition": `inline; filename="${media.originalFilename ?? `publication-media-${media.id}`}"`,
+          },
+        });
+      } catch {
+        return NextResponse.json({ error: "TikTok photo normalization failed." }, { status: 422 });
+      }
     }
 
     return new NextResponse(new Uint8Array(bytes), {

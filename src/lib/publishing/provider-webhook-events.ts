@@ -8,7 +8,7 @@ import { providerWebhookEvents } from "@/lib/db/schema";
 type ProviderWebhookStatus = "received" | "handled" | "ignored" | "failed";
 
 function buildDeliveryKey(params: {
-  provider: "meta";
+  provider: "meta" | "tiktok";
   requestSignature: string | null;
   body: string;
 }) {
@@ -18,7 +18,7 @@ function buildDeliveryKey(params: {
 }
 
 export async function recordProviderWebhookEvent(params: {
-  provider: "meta";
+  provider: "meta" | "tiktok";
   providerObject?: string | null;
   requestSignature?: string | null;
   body: string;

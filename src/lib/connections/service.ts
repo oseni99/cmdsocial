@@ -21,13 +21,23 @@ import type {
   ThreadsOAuthTokens,
 } from "@/lib/connections/threads-oauth";
 import type {
+  TikTokAuthenticatedUser,
+  TikTokOAuthTokens,
+} from "@/lib/connections/tiktok-oauth";
+import type {
   XAuthenticatedUser,
   XOAuth1AccessTokens,
   XOAuthTokens,
 } from "@/lib/connections/x-oauth";
 
 type DefaultWorkspace = Awaited<ReturnType<typeof requireDefaultWorkspace>>;
-export type ConnectablePlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads";
+export type ConnectablePlatform =
+  | "x"
+  | "linkedin"
+  | "instagram"
+  | "facebook"
+  | "threads"
+  | "tiktok";
 
 export type WorkspaceConnection = {
   id: number;
@@ -39,7 +49,8 @@ export type WorkspaceConnection = {
     | "linkedin_organization"
     | "instagram_business"
     | "facebook_page"
-    | "threads_profile";
+    | "threads_profile"
+    | "tiktok_creator";
   accountLabel: string;
   platformHandle: string | null;
   platformDisplayName: string | null;
@@ -100,7 +111,14 @@ type ExistingConnectedAccount = {
   userLabel: string;
 };
 
-const PLATFORM_ORDER: ConnectablePlatform[] = ["x", "linkedin", "threads", "instagram", "facebook"];
+const PLATFORM_ORDER: ConnectablePlatform[] = [
+  "x",
+  "linkedin",
+  "threads",
+  "instagram",
+  "facebook",
+  "tiktok",
+];
 
 function getMetaApiVersion() {
   return process.env.META_API_VERSION?.trim() || "v25.0";
@@ -255,6 +273,14 @@ function buildDefaultThreadsAccountLabel(user: ThreadsAuthenticatedUser) {
   }
 
   return user.id;
+}
+
+function buildDefaultTikTokAccountLabel(user: TikTokAuthenticatedUser) {
+  if (user.displayName?.trim()) {
+    return user.displayName.trim();
+  }
+
+  return `tiktok_${user.id}`;
 }
 
 function buildDefaultFacebookAccountLabel(page: { name: string | null; id: string }) {
@@ -421,6 +447,26 @@ function buildPlatformCard(
     };
   }
 
+  if (platform === "tiktok") {
+    return {
+      platform,
+      label: "TikTok",
+      availability: "live",
+      status,
+      statusLabel: getStatusLabel(status),
+      headline:
+        connectedCount > 0
+          ? `${connectedCount} TikTok account${connectedCount === 1 ? "" : "s"} linked to this workspace.`
+          : "Connect a TikTok creator account here so we can layer direct video publishing on top of the shared queue.",
+      description:
+        "OAuth is live for TikTok creator accounts. The first publish slice will target TikTok's direct single-video post flow.",
+      actionLabel: "Connect another TikTok account",
+      actionHref: "/api/auth/tiktok/start",
+      actionDisabled: false,
+      accounts,
+    };
+  }
+
   return {
     platform,
     label: "Facebook",
@@ -442,7 +488,7 @@ function buildPlatformCard(
 
 async function findProviderAuthorization(
   workspaceId: number,
-  provider: "x" | "linkedin" | "meta" | "threads",
+  provider: "x" | "linkedin" | "meta" | "threads" | "tiktok",
   providerUserId: string,
 ) {
   const db = getDb();
@@ -1105,6 +1151,110 @@ export async function saveThreadsConnectionForDefaultWorkspace(params: {
       status: "active",
       lastValidatedAt: now,
       metadata: params.user.username ? { username: params.user.username } : {},
+    })
+    .returning({
+      id: connectedAccounts.id,
+    });
+
+  return {
+    connectedAccountId: insertedAccountRows[0].id,
+    accountLabel: generatedUserLabel,
+    action: "created",
+  } as const;
+}
+
+export async function saveTikTokConnectionForDefaultWorkspace(params: {
+  user: TikTokAuthenticatedUser;
+  tokens: TikTokOAuthTokens;
+}) {
+  const workspace = await requireDefaultWorkspace();
+  const db = getDb();
+  const now = new Date();
+  const provider = "tiktok" as const;
+  const existingAuthorization = await findProviderAuthorization(workspace.id, provider, params.user.id);
+
+  let authorizationId = existingAuthorization?.id ?? null;
+
+  if (authorizationId) {
+    await db
+      .update(providerAuthorizations)
+      .set({
+        providerUserName: params.user.displayName,
+        accessToken: params.tokens.accessToken,
+        refreshToken: params.tokens.refreshToken,
+        tokenExpiresAt: params.tokens.tokenExpiresAt,
+        scopes: params.tokens.scope ? params.tokens.scope.split(",").filter(Boolean) : [],
+        status: "active",
+        lastValidatedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(providerAuthorizations.id, authorizationId));
+  } else {
+    const insertedAuthorizationRows = await db
+      .insert(providerAuthorizations)
+      .values({
+        workspaceId: workspace.id,
+        provider,
+        providerUserId: params.user.id,
+        providerUserName: params.user.displayName,
+        accessToken: params.tokens.accessToken,
+        refreshToken: params.tokens.refreshToken,
+        tokenExpiresAt: params.tokens.tokenExpiresAt,
+        scopes: params.tokens.scope ? params.tokens.scope.split(",").filter(Boolean) : [],
+        status: "active",
+        lastValidatedAt: now,
+      })
+      .returning({
+        id: providerAuthorizations.id,
+      });
+
+    authorizationId = insertedAuthorizationRows[0].id;
+  }
+
+  const exactAccount = await findConnectedAccount(workspace.id, "tiktok", params.user.id);
+  const accountLabel = buildDefaultTikTokAccountLabel(params.user);
+  const metadata = params.user.avatarUrl ? { avatarUrl: params.user.avatarUrl } : {};
+
+  if (exactAccount) {
+    await db
+      .update(connectedAccounts)
+      .set({
+        providerAuthorizationId: authorizationId,
+        platform: "tiktok",
+        accountType: "tiktok_creator",
+        platformAccountId: params.user.id,
+        platformHandle: null,
+        platformDisplayName: params.user.displayName,
+        userLabel: exactAccount.userLabel,
+        status: "active",
+        lastValidatedAt: now,
+        metadata,
+        updatedAt: now,
+      })
+      .where(eq(connectedAccounts.id, exactAccount.id));
+
+    return {
+      connectedAccountId: exactAccount.id,
+      accountLabel: exactAccount.userLabel,
+      action: "refreshed",
+    } as const;
+  }
+
+  const generatedUserLabel = await buildUniqueUserLabel(workspace.id, accountLabel);
+  const insertedAccountRows = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId: workspace.id,
+      providerAuthorizationId: authorizationId,
+      platform: "tiktok",
+      accountType: "tiktok_creator",
+      platformAccountId: params.user.id,
+      platformHandle: null,
+      platformDisplayName: params.user.displayName,
+      userLabel: generatedUserLabel,
+      status: "active",
+      lastValidatedAt: now,
+      metadata,
     })
     .returning({
       id: connectedAccounts.id,

@@ -103,6 +103,233 @@ test("allows a single attached video on Threads", () => {
   );
 });
 
+test("allows TikTok when exactly one supported video is attached", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with one video attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["video"],
+      attachmentMetadata: [
+        {
+          kind: "video",
+          mimeType: "video/mp4",
+          width: 1080,
+          height: 1920,
+          durationSeconds: 14,
+        },
+      ],
+    }),
+    [],
+  );
+});
+
+test("allows TikTok when between one and thirty-five supported photos are attached", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with photo attachments.",
+      attachmentCount: 2,
+      attachmentKinds: ["image", "image"],
+      attachmentMetadata: [
+        {
+          kind: "image",
+          mimeType: "image/jpeg",
+          byteSize: 2 * 1024 * 1024,
+          width: 1080,
+          height: 1080,
+          durationSeconds: null,
+        },
+        {
+          kind: "image",
+          mimeType: "image/webp",
+          byteSize: 1 * 1024 * 1024,
+          width: 1080,
+          height: 1350,
+          durationSeconds: null,
+        },
+      ],
+    }),
+    [],
+  );
+});
+
+test("blocks TikTok when no supported video or photo selection is attached", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with no media attached.",
+      attachmentCount: 0,
+    }),
+    ["TikTok direct posting currently requires either one selected video or 1 to 35 selected photos."],
+  );
+});
+
+test("blocks TikTok mixed image-and-video selections", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with mixed media attached.",
+      attachmentCount: 2,
+      attachmentKinds: ["video", "image"],
+    }),
+    ["TikTok direct posting in this build supports either one video or 1 to 35 selected photos, but not mixed image-and-video posts."],
+  );
+});
+
+test("blocks TikTok photo posts when more than thirty-five photos are selected", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with too many photos.",
+      attachmentCount: 36,
+      attachmentKinds: Array.from({ length: 36 }, () => "image"),
+      attachmentMetadata: Array.from({ length: 36 }, () => ({
+        kind: "image" as const,
+        mimeType: "image/jpeg",
+        byteSize: 1024,
+        width: 1080,
+        height: 1080,
+        durationSeconds: null,
+      })),
+    }),
+    ["TikTok direct posting currently supports up to 35 selected photos per version."],
+  );
+});
+
+test("allows TikTok photo posts when the source image format can be normalized", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with one normalizable photo attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["image"],
+      attachmentMetadata: [
+        {
+          kind: "image",
+          mimeType: "image/png",
+          byteSize: 1024,
+          width: 1080,
+          height: 1080,
+          durationSeconds: null,
+        },
+      ],
+    }),
+    [],
+  );
+});
+
+test("blocks TikTok photo posts when an image format cannot be normalized safely", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with one unsupported photo attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["image"],
+      attachmentMetadata: [
+        {
+          kind: "image",
+          mimeType: "image/gif",
+          byteSize: 1024,
+          width: 1080,
+          height: 1080,
+          durationSeconds: null,
+        },
+      ],
+    }),
+    [
+      "TikTok photo posts currently support JPEG, WEBP, PNG, HEIC, or HEIF image attachments in this build.",
+    ],
+  );
+});
+
+test("blocks TikTok photo posts when an image is larger than twenty megabytes", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with a very large photo attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["image"],
+      attachmentMetadata: [
+        {
+          kind: "image",
+          mimeType: "image/jpeg",
+          byteSize: 21 * 1024 * 1024,
+          width: 1080,
+          height: 1080,
+          durationSeconds: null,
+        },
+      ],
+    }),
+    ["TikTok photo posts currently support images up to 20MB each."],
+  );
+});
+
+test("blocks TikTok when the selected video uses an unsupported format", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with one unsupported video attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["video"],
+      attachmentMetadata: [
+        {
+          kind: "video",
+          mimeType: "video/avi",
+          width: 1080,
+          height: 1920,
+          durationSeconds: 14,
+        },
+      ],
+    }),
+    ["TikTok currently supports MP4, MOV, or WEBM video attachments only."],
+  );
+});
+
+test("allows TikTok low-frame-rate uploads to continue so publish-time normalization can adapt them", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with a low frame rate.",
+      attachmentCount: 1,
+      attachmentKinds: ["video"],
+      attachmentMetadata: [
+        {
+          kind: "video",
+          mimeType: "video/mp4",
+          width: 1080,
+          height: 1920,
+          durationSeconds: 14,
+          frameRate: 15,
+        },
+      ],
+    }),
+    [],
+  );
+});
+
+test("blocks TikTok when the selected video dimensions are outside TikTok limits", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "tiktok",
+      body: "TikTok draft with invalid dimensions.",
+      attachmentCount: 1,
+      attachmentKinds: ["video"],
+      attachmentMetadata: [
+        {
+          kind: "video",
+          mimeType: "video/mp4",
+          width: 320,
+          height: 1920,
+          durationSeconds: 14,
+          frameRate: 30,
+        },
+      ],
+    }),
+    ["TikTok currently supports videos with width and height between 360px and 4096px."],
+  );
+});
+
 test("allows Threads when images and videos are attached for a mixed carousel", () => {
   assert.deepEqual(
     getVariantValidationIssues({

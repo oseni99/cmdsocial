@@ -8,8 +8,8 @@ import {
   getMediaCapabilitySummary,
 } from "./[id]/page";
 
-test("threads is exposed as a real content editor platform", () => {
-  assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads"]);
+test("threads and tiktok are exposed as real content editor platforms", () => {
+  assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"]);
 });
 
 test("clone sources only include other saved platform versions", () => {
@@ -34,6 +34,23 @@ test("threads media copy reflects live video and mixed-carousel support", () => 
   assert.equal(
     getMediaCapabilitySummary("threads", 2, ["video", "image"]),
     "Threads currently supports up to 20 selected images, videos, or mixed carousel items per version.",
+  );
+});
+
+test("tiktok media copy reflects the video-or-photo direct-post constraint", () => {
+  assert.equal(
+    getMediaCapabilitySummary("tiktok", 0, []),
+    "TikTok direct posting requires either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.",
+  );
+
+  assert.equal(
+    getMediaCapabilitySummary("tiktok", 1, ["video"]),
+    "TikTok direct posting currently supports either one MP4, MOV, or WEBM video, or 1 to 35 JPEG/WEBP photos per version.",
+  );
+
+  assert.equal(
+    getMediaCapabilitySummary("tiktok", 3, ["image", "image", "image"]),
+    "TikTok direct posting currently supports either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.",
   );
 });
 

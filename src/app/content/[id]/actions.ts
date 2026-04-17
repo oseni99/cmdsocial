@@ -37,6 +37,7 @@ import {
   getVariantValidationIssues,
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
+import type { VariantSettings } from "@/lib/content/variant-settings";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import {
   buildPublicationMediaSnapshotRows,
@@ -53,12 +54,13 @@ import {
 import { appendPublicationEvents } from "@/lib/publishing/publication-events";
 
 type FeedbackKind = "success" | "error";
-const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads"] as const;
+const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"] as const;
 
 type EditablePlatform = (typeof EDITABLE_PLATFORMS)[number];
 type ContentStage = "idea" | "draft" | "ready";
 type VariantStatus = "draft" | "ready" | "invalid";
 type VariantMediaMode = "inherit" | "none" | "custom";
+type TikTokPhotoMusicMode = "recommended" | "none";
 type SelectableConnectedAccount = {
   id: number;
   platform: string;
@@ -186,6 +188,19 @@ function buildContentListPath(options?: { feedback?: FeedbackKind; message?: str
   return query ? `/content?${query}` : "/content";
 }
 
+function getVariantSettings(params: {
+  platform: EditablePlatform;
+  tiktokPhotoMusicMode?: TikTokPhotoMusicMode | null;
+}): VariantSettings {
+  if (params.platform !== "tiktok") {
+    return {};
+  }
+
+  return {
+    tiktokPhotoAutoAddMusic: params.tiktokPhotoMusicMode !== "none",
+  };
+}
+
 async function ensureContentItemInWorkspace(contentItemId: number) {
   const workspace = await requireDefaultWorkspace();
   const db = getDb();
@@ -227,13 +242,27 @@ async function getVariantAttachments(variantId: number): Promise<VariantValidati
       width: mediaAssets.width,
       height: mediaAssets.height,
       durationSeconds: mediaAssets.durationSeconds,
+      metadata: mediaAssets.metadata,
     })
     .from(variantMedia)
     .innerJoin(mediaAssets, eq(mediaAssets.id, variantMedia.mediaAssetId))
     .where(eq(variantMedia.variantId, variantId))
     .orderBy(asc(variantMedia.sortOrder));
 
-  return backfillMissingMediaMetadata(attachmentRows);
+  const rows = await backfillMissingMediaMetadata(attachmentRows);
+
+  return rows.map((row) => ({
+    kind: row.kind,
+    mimeType: row.mimeType,
+    byteSize: row.byteSize,
+    width: row.width,
+    height: row.height,
+    durationSeconds: row.durationSeconds,
+    frameRate:
+      typeof row.metadata?.frameRate === "number" && Number.isFinite(row.metadata.frameRate)
+        ? row.metadata.frameRate
+        : null,
+  }));
 }
 
 async function getContentAttachments(contentItemId: number): Promise<VariantValidationAttachment[]> {
@@ -249,13 +278,27 @@ async function getContentAttachments(contentItemId: number): Promise<VariantVali
       width: mediaAssets.width,
       height: mediaAssets.height,
       durationSeconds: mediaAssets.durationSeconds,
+      metadata: mediaAssets.metadata,
     })
     .from(contentMedia)
     .innerJoin(mediaAssets, eq(mediaAssets.id, contentMedia.mediaAssetId))
     .where(eq(contentMedia.contentItemId, contentItemId))
     .orderBy(asc(contentMedia.sortOrder));
 
-  return backfillMissingMediaMetadata(attachmentRows);
+  const rows = await backfillMissingMediaMetadata(attachmentRows);
+
+  return rows.map((row) => ({
+    kind: row.kind,
+    mimeType: row.mimeType,
+    byteSize: row.byteSize,
+    width: row.width,
+    height: row.height,
+    durationSeconds: row.durationSeconds,
+    frameRate:
+      typeof row.metadata?.frameRate === "number" && Number.isFinite(row.metadata.frameRate)
+        ? row.metadata.frameRate
+        : null,
+  }));
 }
 
 async function getEffectiveVariantAttachments(params: {
@@ -706,6 +749,7 @@ async function savePlatformVariant(params: {
   variantId: number | null;
   workspaceId: number;
   preferredConnectedAccountIds?: number[];
+  settings?: VariantSettings;
 }) {
   const db = getDb();
   const existingVariantRows = await db
@@ -774,6 +818,7 @@ async function savePlatformVariant(params: {
           title: null,
           body: params.body,
           status: persistedStatus,
+          settings: params.settings ?? {},
           validationIssues,
           updatedAt: new Date(),
         })
@@ -814,6 +859,7 @@ async function savePlatformVariant(params: {
         title: null,
         body: params.body,
         status: persistedStatus,
+        settings: params.settings ?? {},
         validationIssues,
       })
       .returning({
@@ -974,6 +1020,7 @@ export async function autosaveVariant(input: {
   platform: EditablePlatform;
   body: string;
   preferredConnectedAccountIds: number[];
+  tiktokPhotoMusicMode?: TikTokPhotoMusicMode;
 }): Promise<AutosaveVariantResult> {
   const contentItemId = input.contentItemId;
   const variantId = input.variantId;
@@ -1026,6 +1073,10 @@ export async function autosaveVariant(input: {
       variantId,
       workspaceId: workspace.id,
       preferredConnectedAccountIds,
+      settings: getVariantSettings({
+        platform,
+        tiktokPhotoMusicMode: input.tiktokPhotoMusicMode,
+      }),
     });
     const savedAt = new Date().toISOString();
 
@@ -2004,6 +2055,7 @@ export async function upsertVariant(formData: FormData) {
   const platform = readText(formData, "platform") as EditablePlatform;
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
+  const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
   const preferredConnectedAccountIds = readNumberList(formData, "connectedAccountIds");
 
   if (!contentItemId) {
@@ -2059,6 +2111,10 @@ export async function upsertVariant(formData: FormData) {
       variantId,
       workspaceId: workspace.id,
       preferredConnectedAccountIds,
+      settings: getVariantSettings({
+        platform,
+        tiktokPhotoMusicMode,
+      }),
     });
   } catch (error) {
     if (error instanceof Error && error.message === "variant_platform_mismatch") {
@@ -2119,6 +2175,7 @@ export async function scheduleVariantPublication(formData: FormData) {
   const scheduledForInput = readText(formData, "scheduledFor");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
+  const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
 
   if (!contentItemId) {
     redirect("/queue?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
@@ -2173,6 +2230,10 @@ export async function scheduleVariantPublication(formData: FormData) {
       variantId,
       workspaceId: workspace.id,
       preferredConnectedAccountIds: connectedAccountIds,
+      settings: getVariantSettings({
+        platform,
+        tiktokPhotoMusicMode,
+      }),
     });
   } catch (error) {
     if (error instanceof Error && error.message === "variant_platform_mismatch") {
@@ -2368,6 +2429,7 @@ export async function scheduleAllPublications(formData: FormData) {
   const activePlatform = isEditablePlatform(rawActivePlatform)
     ? (rawActivePlatform as EditablePlatform)
     : undefined;
+  const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
   const includedPlatforms = readTextList(formData, "includedPlatforms").filter((platform) =>
     isEditablePlatform(platform),
   ) as EditablePlatform[];
@@ -2477,6 +2539,10 @@ export async function scheduleAllPublications(formData: FormData) {
         variantId,
         workspaceId: workspace.id,
         preferredConnectedAccountIds: connectedAccountIds,
+        settings: getVariantSettings({
+          platform: activePlatform,
+          tiktokPhotoMusicMode,
+        }),
       });
     } catch (error) {
       if (error instanceof Error && error.message === "variant_platform_mismatch") {

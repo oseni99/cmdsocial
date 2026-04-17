@@ -27,6 +27,10 @@ yarn-error.log*
 dist
 drizzle/*.sqlite
 tsconfig.tsbuildinfo
+public/tiktok*.txt
+test-results/
+playwright-report/
+tmp/
 
 .local/
 .vscode/

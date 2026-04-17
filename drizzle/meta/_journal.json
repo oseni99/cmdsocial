@@ -162,6 +162,20 @@
       "when": 1776053400000,
       "tag": "0022_publication_and_provider_webhook_events",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1776073200000,
+      "tag": "0023_tiktok_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1776205200000,
+      "tag": "0024_variant_settings",
+      "breakpoints": true
     }
   ]
 }

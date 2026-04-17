@@ -19,6 +19,7 @@ export const platformEnum = pgEnum("platform", [
   "instagram",
   "facebook",
   "threads",
+  "tiktok",
 ]);
 export const providerEnum = pgEnum("provider", [
   "x",
@@ -26,6 +27,7 @@ export const providerEnum = pgEnum("provider", [
   "instagram",
   "meta",
   "threads",
+  "tiktok",
 ]);
 export const contentStageEnum = pgEnum("content_stage", [
   "idea",
@@ -50,7 +52,7 @@ export const authorizationStatusEnum = pgEnum("authorization_status", [
 ]);
 export const connectedAccountPlatformEnum = pgEnum(
   "connected_account_platform",
-  ["linkedin", "x", "instagram", "facebook", "threads"],
+  ["linkedin", "x", "instagram", "facebook", "threads", "tiktok"],
 );
 export const connectedAccountStatusEnum = pgEnum("connected_account_status", [
   "active",
@@ -65,6 +67,7 @@ export const connectedAccountTypeEnum = pgEnum("connected_account_type", [
   "instagram_business",
   "facebook_page",
   "threads_profile",
+  "tiktok_creator",
 ]);
 export const publicationStatusEnum = pgEnum("publication_status", [
   "scheduled",
@@ -270,6 +273,10 @@ export const variants = pgTable(
     body: text("body").notNull(),
     status: variantStatusEnum("status").notNull().default("draft"),
     mediaMode: variantMediaModeEnum("media_mode").notNull().default("inherit"),
+    settings: jsonb("settings")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     validationIssues: jsonb("validation_issues")
       .$type<string[]>()
       .notNull()

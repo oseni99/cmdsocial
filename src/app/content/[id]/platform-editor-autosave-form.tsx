@@ -11,7 +11,7 @@ import {
   upsertVariant,
 } from "./actions";
 
-type EditorPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads";
+type EditorPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
 
 type PlatformOption = {
   platform: EditorPlatform;
@@ -50,6 +50,7 @@ type PlatformEditorAutosaveFormProps = {
   activePlatformLabel: string;
   activeVariantId: number | null;
   initialBody: string;
+  initialTikTokPhotoMusicMode: "recommended" | "none";
   availableAccounts: AvailableAccount[];
   cloneSourceOptions: CloneSourceOption[];
   initialSelectedConnectedAccountIds: number[];
@@ -67,13 +68,19 @@ type PlatformEditorAutosaveFormProps = {
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
 type ScheduleAllOverrides = Partial<Record<EditorPlatform, boolean>>;
+type TikTokPhotoMusicMode = "recommended" | "none";
 
 const AUTOSAVE_DELAY_MS = 900;
 
-function buildSnapshot(body: string, connectedAccountIds: number[]) {
+function buildSnapshot(
+  body: string,
+  connectedAccountIds: number[],
+  tiktokPhotoMusicMode: TikTokPhotoMusicMode,
+) {
   return JSON.stringify({
     body,
     connectedAccountIds: [...connectedAccountIds].sort((left, right) => left - right),
+    tiktokPhotoMusicMode,
   });
 }
 
@@ -147,6 +154,7 @@ export function PlatformEditorAutosaveForm({
   activePlatformLabel,
   activeVariantId,
   initialBody,
+  initialTikTokPhotoMusicMode,
   availableAccounts,
   cloneSourceOptions,
   initialSelectedConnectedAccountIds,
@@ -166,11 +174,14 @@ export function PlatformEditorAutosaveForm({
   const [selectedConnectedAccountIds, setSelectedConnectedAccountIds] = useState(
     initialSelectedConnectedAccountIds,
   );
+  const [tiktokPhotoMusicMode, setTikTokPhotoMusicMode] = useState<TikTokPhotoMusicMode>(
+    initialTikTokPhotoMusicMode,
+  );
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [autosaveMessage, setAutosaveMessage] = useState("Version saved");
   const latestRequestIdRef = useRef(0);
   const lastSavedSnapshotRef = useRef(
-    buildSnapshot(initialBody, initialSelectedConnectedAccountIds),
+    buildSnapshot(initialBody, initialSelectedConnectedAccountIds, initialTikTokPhotoMusicMode),
   );
   const scheduleAllStorageKey = buildScheduleAllOverridesStorageKey(contentItemId);
   const [scheduleAllOverrides, setScheduleAllOverrides] = useState<ScheduleAllOverrides>(() =>
@@ -178,16 +189,23 @@ export function PlatformEditorAutosaveForm({
   );
 
   const currentSnapshot = useMemo(
-    () => buildSnapshot(body, selectedConnectedAccountIds),
-    [body, selectedConnectedAccountIds],
+    () => buildSnapshot(body, selectedConnectedAccountIds, tiktokPhotoMusicMode),
+    [body, selectedConnectedAccountIds, tiktokPhotoMusicMode],
   );
   const scheduleAllIncludedPlatforms = useMemo(
     () => new Set(resolveScheduleAllIncludedPlatforms(scheduleAllRows, scheduleAllOverrides)),
     [scheduleAllOverrides, scheduleAllRows],
   );
 
-  function updateDirtyState(nextBody: string, nextConnectedAccountIds: number[]) {
-    if (buildSnapshot(nextBody, nextConnectedAccountIds) === lastSavedSnapshotRef.current) {
+  function updateDirtyState(
+    nextBody: string,
+    nextConnectedAccountIds: number[],
+    nextTikTokPhotoMusicMode: TikTokPhotoMusicMode,
+  ) {
+    if (
+      buildSnapshot(nextBody, nextConnectedAccountIds, nextTikTokPhotoMusicMode)
+      === lastSavedSnapshotRef.current
+    ) {
       setSaveState("saved");
       setAutosaveMessage("Version saved");
       return;
@@ -229,6 +247,7 @@ export function PlatformEditorAutosaveForm({
         platform: activePlatform,
         body,
         preferredConnectedAccountIds: selectedConnectedAccountIds,
+        tiktokPhotoMusicMode,
       })
         .then((result) => {
           if (latestRequestIdRef.current !== requestId) {
@@ -267,6 +286,7 @@ export function PlatformEditorAutosaveForm({
     contentItemId,
     currentSnapshot,
     selectedConnectedAccountIds,
+    tiktokPhotoMusicMode,
     variantId,
   ]);
 
@@ -421,7 +441,7 @@ export function PlatformEditorAutosaveForm({
               onChange={(event) => {
                 const nextBody = event.target.value;
                 setBody(nextBody);
-                updateDirtyState(nextBody, selectedConnectedAccountIds);
+                updateDirtyState(nextBody, selectedConnectedAccountIds, tiktokPhotoMusicMode);
               }}
               rows={8}
               value={body}
@@ -436,6 +456,28 @@ export function PlatformEditorAutosaveForm({
           </p>
           {showVariantError ? (
             <p className="form-feedback form-feedback--error">{variantErrorMessage}</p>
+          ) : null}
+          {activePlatform === "tiktok" ? (
+            <label className="field">
+              <span className="field__label">Music for TikTok photo posts</span>
+              <select
+                className="field__input"
+                name="tiktokPhotoMusic"
+                onChange={(event) => {
+                  const nextMode = event.target.value === "none" ? "none" : "recommended";
+                  setTikTokPhotoMusicMode(nextMode);
+                  updateDirtyState(body, selectedConnectedAccountIds, nextMode);
+                }}
+                value={tiktokPhotoMusicMode}
+              >
+                <option value="recommended">Add recommended music</option>
+                <option value="none">No music</option>
+              </select>
+              <span className="table__subcopy">
+                Applies to TikTok photo posts only. Video direct posts still use the audio in the
+                uploaded file.
+              </span>
+            </label>
           ) : null}
           <button className="button--ghost" formAction={upsertVariant} type="submit">
             Save version
@@ -462,7 +504,7 @@ export function PlatformEditorAutosaveForm({
                             ? [...selectedConnectedAccountIds, account.id]
                             : selectedConnectedAccountIds.filter((id) => id !== account.id);
                           setSelectedConnectedAccountIds(nextConnectedAccountIds);
-                          updateDirtyState(body, nextConnectedAccountIds);
+                          updateDirtyState(body, nextConnectedAccountIds, tiktokPhotoMusicMode);
                         }}
                         type="checkbox"
                         value={account.id}

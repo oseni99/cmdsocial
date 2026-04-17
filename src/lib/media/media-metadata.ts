@@ -16,6 +16,7 @@ export type ExtractedMediaMetadata = {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  frameRate: number | null;
 };
 
 export type MediaMetadataBackfillRow = {
@@ -34,6 +35,8 @@ type FfprobePayload = {
     width?: number;
     height?: number;
     duration?: string | number;
+    avg_frame_rate?: string | number;
+    r_frame_rate?: string | number;
   }>;
   format?: {
     duration?: string | number;
@@ -90,6 +93,38 @@ function parseDurationSeconds(value: unknown) {
   return Math.max(1, Math.round(numericValue));
 }
 
+function parseFrameRate(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Number(value.toFixed(2));
+  }
+
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.includes("/")) {
+    const [numeratorText, denominatorText] = trimmed.split("/", 2);
+    const numerator = Number.parseFloat(numeratorText ?? "");
+    const denominator = Number.parseFloat(denominatorText ?? "");
+
+    if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) {
+      return null;
+    }
+
+    const frameRate = numerator / denominator;
+    return frameRate > 0 ? Number(frameRate.toFixed(2)) : null;
+  }
+
+  const numeric = Number.parseFloat(trimmed);
+  return Number.isFinite(numeric) && numeric > 0 ? Number(numeric.toFixed(2)) : null;
+}
+
 function toProbeBuffer(bytes: ArrayBuffer | Buffer | Uint8Array) {
   if (Buffer.isBuffer(bytes)) {
     return bytes;
@@ -109,6 +144,7 @@ function parseFfprobeOutput(output: string): ExtractedMediaMetadata {
       parsePositiveInteger(candidate.width) !== null
       || parsePositiveInteger(candidate.height) !== null
       || parseDurationSeconds(candidate.duration) !== null
+      || parseFrameRate(candidate.avg_frame_rate ?? candidate.r_frame_rate) !== null
     );
   });
 
@@ -116,6 +152,7 @@ function parseFfprobeOutput(output: string): ExtractedMediaMetadata {
     width: parsePositiveInteger(stream?.width),
     height: parsePositiveInteger(stream?.height),
     durationSeconds: parseDurationSeconds(stream?.duration ?? payload.format?.duration),
+    frameRate: parseFrameRate(stream?.avg_frame_rate ?? stream?.r_frame_rate),
   };
 }
 
@@ -126,7 +163,7 @@ async function runFfprobe(filePath: string) {
     "-select_streams",
     "v:0",
     "-show_entries",
-    "stream=width,height,duration:format=duration",
+    "stream=width,height,duration,avg_frame_rate,r_frame_rate:format=duration",
     "-of",
     "json",
     filePath,
@@ -159,6 +196,7 @@ export async function extractMediaMetadata(
       width: null,
       height: null,
       durationSeconds: null,
+      frameRate: null,
     };
   } finally {
     await fs.rm(tempFilePath, { force: true }).catch(() => undefined);
@@ -229,6 +267,7 @@ export async function backfillMissingMediaMetadata<T extends MediaMetadataBackfi
       width: row.width ?? extractedMetadata.width,
       height: row.height ?? extractedMetadata.height,
       durationSeconds: row.durationSeconds ?? extractedMetadata.durationSeconds,
+      frameRate: extractedMetadata.frameRate,
     };
 
     if (

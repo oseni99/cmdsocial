@@ -1,3 +1,5 @@
+import type { VariantSettings } from "@/lib/content/variant-settings";
+
 export type PublicationPreparationState = Record<string, unknown>;
 
 export type PublicationMediaSnapshot = {
@@ -25,17 +27,18 @@ export type PublishablePublication = {
   variantTitle: string | null;
   variantBody: string;
   variantStatus: "draft" | "ready" | "invalid";
-  variantPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads";
+  variantPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok";
+  variantSettings?: VariantSettings;
   contentItemTitle: string | null;
   connectedAccountId: number;
   connectedAccountPlatformAccountId: string;
   connectedAccountStatus: "active" | "reconnect_needed" | "disconnected" | "error";
-  connectedAccountPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads";
+  connectedAccountPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok";
   connectedAccountLabel: string;
   connectedAccountHandle: string | null;
   connectedAccountMetadata: Record<string, unknown>;
   authorizationId: number;
-  authorizationProvider: "x" | "linkedin" | "instagram" | "meta" | "threads";
+  authorizationProvider: "x" | "linkedin" | "instagram" | "meta" | "threads" | "tiktok";
   authorizationStatus: "active" | "expired" | "revoked" | "error";
   accessToken: string | null;
   refreshToken: string | null;
