@@ -126,6 +126,12 @@ export function buildSignedPublicationMediaUrl(mediaId: number) {
   return routeUrl.toString();
 }
 
+export function buildSignedTikTokPublicationPhotoUrl(mediaId: number) {
+  const routeUrl = new URL(buildSignedPublicationMediaUrl(mediaId));
+  routeUrl.searchParams.set("normalize", "tiktok_photo");
+  return routeUrl.toString();
+}
+
 export async function getPublicationMediaFileById(mediaId: number): Promise<PublicationMediaFile | null> {
   if (!Number.isInteger(mediaId) || mediaId <= 0) {
     throw new Error("A valid publication media id is required before reading media.");

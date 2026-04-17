@@ -28,6 +28,12 @@ import {
   getThreadsConnectStartUrl,
 } from "@/lib/connections/threads-oauth";
 import {
+  TIKTOK_OAUTH_SCOPES,
+  getConfiguredTikTokConnectAppUrl,
+  getDisplayedTikTokCallbackUrl,
+  getTikTokConnectStartUrl,
+} from "@/lib/connections/tiktok-oauth";
+import {
   X_OAUTH_SCOPES,
   getConfiguredXAppUrl,
   getDisplayedXCallbackUrl,
@@ -69,12 +75,13 @@ function getAvailabilityLabel(availability: "live" | "planned") {
 }
 
 function getReconnectHref(params: {
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads";
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
   xConnectStartUrl: string;
   linkedInConnectStartUrl: string;
   instagramConnectStartUrl: string;
   metaConnectStartUrl: string;
   threadsConnectStartUrl: string;
+  tikTokConnectStartUrl: string;
 }) {
   if (params.platform === "x") {
     return params.xConnectStartUrl;
@@ -92,11 +99,15 @@ function getReconnectHref(params: {
     return params.threadsConnectStartUrl;
   }
 
+  if (params.platform === "tiktok") {
+    return params.tikTokConnectStartUrl;
+  }
+
   return params.metaConnectStartUrl;
 }
 
 function getReconnectGuidance(params: {
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads";
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
   accountLabel: string;
   accountStatus: "active" | "reconnect_needed" | "disconnected" | "error";
   authorizationStatus: "active" | "expired" | "revoked" | "error";
@@ -146,6 +157,9 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   const threadsAppUrl = getConfiguredThreadsConnectAppUrl();
   const threadsCallbackUrl = getDisplayedThreadsCallbackUrl();
   const threadsConnectStartUrl = getThreadsConnectStartUrl();
+  const tikTokAppUrl = getConfiguredTikTokConnectAppUrl();
+  const tikTokCallbackUrl = getDisplayedTikTokCallbackUrl();
+  const tikTokConnectStartUrl = getTikTokConnectStartUrl();
   const focusedAccount =
     state.status === "ready" && Number.isInteger(focusAccountId) && focusAccountId > 0
       ? state.items.find((account) => account.id === focusAccountId) ?? null
@@ -168,7 +182,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               <p className="hero__eyebrow">Connections</p>
               <h1 className="hero__title">Keep publishing accounts healthy before the queue needs them.</h1>
               <p className="hero__copy">
-                X, LinkedIn, Instagram, Threads, and Facebook now feed the same
+                X, LinkedIn, Instagram, Threads, Facebook, and TikTok now feed the same
                 multi-account workspace model so the publishing layer can target
                 real connected accounts instead of seeded placeholders.
               </p>
@@ -194,11 +208,11 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               </article>
               <article className="stat">
                 <p className="stat__title">Platforms shown</p>
-                <p className="stat__value">{state.status === "ready" ? state.platformCards.length : 5}</p>
+                <p className="stat__value">{state.status === "ready" ? state.platformCards.length : 6}</p>
                 <p className="stat__copy">
                   {primaryXConnection
                     ? `${primaryXConnection.accountLabel} is one of the X accounts the publishing flow can use next.`
-                    : "X, LinkedIn, Instagram, Threads, and Facebook now live together in the same workspace model."}
+                    : "X, LinkedIn, Instagram, Threads, Facebook, and TikTok now live together in the same workspace model."}
                 </p>
               </article>
             </div>
@@ -256,6 +270,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                   instagramConnectStartUrl,
                   metaConnectStartUrl,
                   threadsConnectStartUrl,
+                  tikTokConnectStartUrl,
                 })}
               >
                 Reconnect {focusedAccount.accountLabel}
@@ -330,6 +345,11 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               <p className="table__subcopy">
                 Threads scopes: {THREADS_OAUTH_SCOPES.join(", ")}
               </p>
+              <p className="table__subcopy">TikTok app URL: {tikTokAppUrl}</p>
+              <p className="table__subcopy">TikTok callback URL: {tikTokCallbackUrl}</p>
+              <p className="table__subcopy">
+                TikTok scopes: {TIKTOK_OAUTH_SCOPES.join(", ")}
+              </p>
               <p className="table__subcopy">
                 Meta can use `META_APP_URL` when other providers still rely on the default `APP_URL`.
               </p>
@@ -337,9 +357,9 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
             <div className="content-workbench__stats">
               <article className="content-mini-card">
                 <p className="section__eyebrow">What is live</p>
-                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads</p>
+                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads, TikTok</p>
                 <p className="table__subcopy">
-                  Real direct connection flows are active on the text platforms and now on Instagram too.
+                  Real direct connection flows are active on the publishing platforms, and TikTok creator auth now joins that shared workspace model.
                 </p>
               </article>
               <article className="content-mini-card">
@@ -417,6 +437,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                                     instagramConnectStartUrl,
                                     metaConnectStartUrl,
                                     threadsConnectStartUrl,
+                                    tikTokConnectStartUrl,
                                   })}
                                 >
                                   Reconnect now
@@ -501,6 +522,8 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                               ? "No Instagram professional accounts are linked yet. Connect a business or creator account directly through Instagram Login to use Instagram publishing."
                             : card.platform === "threads"
                                 ? "No Threads profiles are linked yet. Connect a Threads account to use Threads publishing."
+                              : card.platform === "tiktok"
+                                ? "No TikTok creator accounts are linked yet. Connect one here so the direct video publishing slice can reuse a real creator token."
                               : "No linked accounts yet for this platform."}
                         </p>
                       </div>
@@ -522,6 +545,8 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                                   ? instagramConnectStartUrl
                                 : card.platform === "threads"
                                   ? threadsConnectStartUrl
+                                : card.platform === "tiktok"
+                                  ? tikTokConnectStartUrl
                                 : card.platform === "facebook"
                                   ? metaConnectStartUrl
                               : (card.actionHref ?? "/connections")

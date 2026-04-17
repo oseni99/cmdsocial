@@ -16,7 +16,7 @@ import {
 import { extractMediaMetadata } from "./media-metadata";
 import { getMediaStorage, type MediaStorage } from "./storage";
 
-export const MEDIA_ATTACHABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads"] as const;
+export const MEDIA_ATTACHABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"] as const;
 
 export type MediaAttachablePlatform = (typeof MEDIA_ATTACHABLE_PLATFORMS)[number];
 
@@ -471,6 +471,9 @@ export async function attachUploadedImageToVariant(params: {
           durationSeconds: mediaMetadata.durationSeconds,
           metadata: {
             uploadSource: "content_editor",
+            ...(typeof mediaMetadata.frameRate === "number"
+              ? { frameRate: mediaMetadata.frameRate }
+              : {}),
           },
         })
         .returning({
@@ -600,6 +603,9 @@ export async function attachUploadedImageToContent(params: {
           durationSeconds: mediaMetadata.durationSeconds,
           metadata: {
             uploadSource: "content_editor",
+            ...(typeof mediaMetadata.frameRate === "number"
+              ? { frameRate: mediaMetadata.frameRate }
+              : {}),
           },
         })
         .returning({

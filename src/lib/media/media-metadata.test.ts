@@ -33,10 +33,11 @@ test("extracts image dimensions from ffprobe output", async () => {
     width: 1200,
     height: 630,
     durationSeconds: null,
+    frameRate: null,
   });
 });
 
-test("extracts video dimensions and rounded duration from ffprobe output", async () => {
+test("extracts video dimensions, rounded duration, and frame rate from ffprobe output", async () => {
   const metadata = await extractMediaMetadata(
     {
       bytes: new TextEncoder().encode("fake-video").buffer,
@@ -52,6 +53,7 @@ test("extracts video dimensions and rounded duration from ffprobe output", async
             {
               width: 480,
               height: 848,
+              avg_frame_rate: "30000/1001",
             },
           ],
           format: {
@@ -66,6 +68,7 @@ test("extracts video dimensions and rounded duration from ffprobe output", async
     width: 480,
     height: 848,
     durationSeconds: 20,
+    frameRate: 29.97,
   });
 });
 
@@ -87,18 +90,20 @@ test("falls back to null metadata when ffprobe fails", async () => {
     width: null,
     height: null,
     durationSeconds: null,
+    frameRate: null,
   });
 });
 
 test("backfills missing media metadata from stored bytes", async () => {
   const persistedUpdates: Array<{
     mediaAssetId: number;
-    metadata: {
-      width: number | null;
-      height: number | null;
-      durationSeconds: number | null;
-    };
-  }> = [];
+        metadata: {
+          width: number | null;
+          height: number | null;
+          durationSeconds: number | null;
+          frameRate: number | null;
+        };
+      }> = [];
 
   const rows = await backfillMissingMediaMetadata(
     [
@@ -128,6 +133,7 @@ test("backfills missing media metadata from stored bytes", async () => {
             {
               width: 480,
               height: 848,
+              avg_frame_rate: "24/1",
             },
           ],
           format: {
@@ -158,6 +164,7 @@ test("backfills missing media metadata from stored bytes", async () => {
         width: 480,
         height: 848,
         durationSeconds: 20,
+        frameRate: 24,
       },
     },
   ]);

@@ -1,9 +1,20 @@
 import type { PublishablePublication } from "@/lib/publishing/platforms/types";
 import twitterText from "twitter-text";
 
-type SupportedPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads";
+type SupportedPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
 type VariantStatus = "draft" | "ready" | "invalid";
 const X_MAX_MEDIA_COUNT = 4;
+const TIKTOK_MAX_VIDEO_CAPTION_LENGTH = 2200;
+const TIKTOK_MAX_PHOTO_DESCRIPTION_LENGTH = 4000;
+const TIKTOK_MAX_PHOTO_COUNT = 35;
+const TIKTOK_MAX_PHOTO_BYTE_SIZE = 20 * 1024 * 1024;
+const TIKTOK_NORMALIZABLE_PHOTO_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/webp",
+  "image/png",
+  "image/heic",
+  "image/heif",
+]);
 
 export type VariantValidationAttachment = {
   kind: "image" | "video";
@@ -12,6 +23,7 @@ export type VariantValidationAttachment = {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  frameRate?: number | null;
 };
 
 export function getPlatformMediaSelectionLimit(platform: SupportedPlatform) {
@@ -23,6 +35,7 @@ export function getPlatformMediaSelectionLimit(platform: SupportedPlatform) {
     case "instagram":
     case "facebook":
     case "threads":
+    case "tiktok":
       return null;
   }
 }
@@ -39,6 +52,8 @@ function getPlatformLabel(platform: SupportedPlatform) {
       return "Facebook";
     case "threads":
       return "Threads";
+    case "tiktok":
+      return "TikTok";
   }
 }
 
@@ -65,6 +80,120 @@ export function getVariantValidationIssues(params: {
 
   if (!trimmedBody) {
     issues.push(`${getPlatformLabel(params.platform)} variants need text content.`);
+    return issues;
+  }
+
+  if (params.platform === "tiktok") {
+    const hasImageAttachment = imageAttachmentCount > 0;
+    const onlyVideos = videoAttachmentCount > 0 && imageAttachmentCount === 0;
+    const onlyImages = imageAttachmentCount > 0 && videoAttachmentCount === 0;
+
+    if (onlyVideos && trimmedBody.length > TIKTOK_MAX_VIDEO_CAPTION_LENGTH) {
+      issues.push(
+        "TikTok captions in this build must fit within the current 2200-character limit.",
+      );
+    }
+
+    if (onlyImages && trimmedBody.length > TIKTOK_MAX_PHOTO_DESCRIPTION_LENGTH) {
+      issues.push(
+        "TikTok photo descriptions in this build must fit within the current 4000-character limit.",
+      );
+    }
+
+    if (attachmentCount === 0) {
+      issues.push("TikTok direct posting currently requires either one selected video or 1 to 35 selected photos.");
+      return issues;
+    }
+
+    if (hasImageAttachment && videoAttachmentCount > 0) {
+      issues.push(
+        "TikTok direct posting in this build supports either one video or 1 to 35 selected photos, but not mixed image-and-video posts.",
+      );
+      return issues;
+    }
+
+    if (onlyImages) {
+      if (attachmentCount > TIKTOK_MAX_PHOTO_COUNT) {
+        issues.push("TikTok direct posting currently supports up to 35 selected photos per version.");
+        return issues;
+      }
+
+      if (
+        attachmentMetadata.some(
+          (attachment) =>
+            attachment.kind === "image"
+            && !TIKTOK_NORMALIZABLE_PHOTO_MIME_TYPES.has(attachment.mimeType),
+        )
+      ) {
+        issues.push(
+          "TikTok photo posts currently support JPEG, WEBP, PNG, HEIC, or HEIF image attachments in this build.",
+        );
+        return issues;
+      }
+
+      if (
+        attachmentMetadata.some(
+          (attachment) =>
+            attachment.kind === "image"
+            && attachment.byteSize != null
+            && attachment.byteSize > TIKTOK_MAX_PHOTO_BYTE_SIZE,
+        )
+      ) {
+        issues.push("TikTok photo posts currently support images up to 20MB each.");
+        return issues;
+      }
+
+      return issues;
+    }
+
+    if (!onlyVideos || attachmentCount !== 1) {
+      issues.push("TikTok direct posting currently supports exactly one selected video per version.");
+      return issues;
+    }
+
+    if (
+      attachmentMetadata.some(
+        (attachment) =>
+          attachment.kind === "video"
+          && attachment.mimeType !== "video/mp4"
+          && attachment.mimeType !== "video/quicktime"
+          && attachment.mimeType !== "video/webm",
+      )
+    ) {
+      issues.push("TikTok currently supports MP4, MOV, or WEBM video attachments only.");
+      return issues;
+    }
+
+    if (
+      attachmentMetadata.some(
+        (attachment) =>
+          attachment.kind === "video"
+          && (
+            (attachment.width != null && (attachment.width < 360 || attachment.width > 4096))
+            || (attachment.height != null && (attachment.height < 360 || attachment.height > 4096))
+          ),
+      )
+    ) {
+      issues.push(
+        "TikTok currently supports videos with width and height between 360px and 4096px.",
+      );
+      return issues;
+    }
+
+    if (
+      attachmentMetadata.some(
+        (attachment) =>
+          attachment.kind === "video"
+          && attachment.durationSeconds != null
+          && attachment.durationSeconds > 600,
+      )
+    ) {
+      issues.push(
+        "TikTok direct posting currently supports videos up to 10 minutes long.",
+      );
+      return issues;
+    }
+
     return issues;
   }
 
@@ -241,6 +370,10 @@ export function getPublicationValidationIssues(publication: Pick<
       width: media.width,
       height: media.height,
       durationSeconds: media.durationSeconds,
+      frameRate:
+        typeof media.metadata?.frameRate === "number" && Number.isFinite(media.metadata.frameRate)
+          ? media.metadata.frameRate
+          : null,
     })),
   });
 }

@@ -22,6 +22,7 @@ import {
   getVariantValidationIssues,
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
+import { isTikTokPhotoAutoAddMusicEnabled } from "@/lib/content/variant-settings";
 import { getPlatformMediaSelectionLimit } from "@/lib/content/variant-validation";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import { getDb } from "@/lib/db/client";
@@ -40,7 +41,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads"] as const;
+export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"] as const;
 
 type EditorPlatform = (typeof EDITOR_PLATFORMS)[number];
 type CloneSourceOption = {
@@ -63,6 +64,7 @@ type AttachedMediaRow = {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  metadata: Record<string, unknown>;
   sortOrder: number;
 };
 
@@ -76,6 +78,7 @@ type ContentMediaRow = {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  metadata: Record<string, unknown>;
   sortOrder: number;
 };
 
@@ -144,6 +147,8 @@ function getPlatformLabel(platform: EditorPlatform) {
       return "Facebook";
     case "threads":
       return "Threads";
+    case "tiktok":
+      return "TikTok";
   }
 }
 
@@ -238,6 +243,10 @@ export function getMediaCapabilitySummary(
         : "Facebook versions in this build can use multiple selected images or one video. Mixed image-and-video selections are not available.";
     }
 
+    if (platform === "tiktok") {
+      return "TikTok direct posting currently supports either one MP4, MOV, or WEBM video, or 1 to 35 JPEG/WEBP photos per version.";
+    }
+
     return "Videos can be uploaded and stored here, but publishing is not supported yet in this build.";
   }
 
@@ -269,6 +278,12 @@ export function getMediaCapabilitySummary(
     return attachmentCount > 0
       ? "Facebook versions in this build can use multiple selected images or one video. Mixed image-and-video selections are not available."
       : "Facebook can publish multiple selected images or one video in one post, but not a mixed image-and-video selection.";
+  }
+
+  if (platform === "tiktok") {
+    return attachmentCount > 0
+      ? "TikTok direct posting currently supports either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version."
+      : "TikTok direct posting requires either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.";
   }
 
   return attachmentCount > 0
@@ -373,6 +388,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       body: variants.body,
       status: variants.status,
       mediaMode: variants.mediaMode,
+      settings: variants.settings,
       validationIssues: variants.validationIssues,
       updatedAt: variants.updatedAt,
       publicationCount: publications.id,
@@ -468,6 +484,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           width: mediaAssets.width,
           height: mediaAssets.height,
           durationSeconds: mediaAssets.durationSeconds,
+          metadata: mediaAssets.metadata,
           sortOrder: variantMedia.sortOrder,
           })
           .from(variantMedia)
@@ -496,6 +513,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       width: mediaAssets.width,
       height: mediaAssets.height,
       durationSeconds: mediaAssets.durationSeconds,
+      metadata: mediaAssets.metadata,
       sortOrder: contentMedia.sortOrder,
     })
     .from(contentMedia)
@@ -571,6 +589,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       width: item.width,
       height: item.height,
       durationSeconds: item.durationSeconds,
+      frameRate:
+        typeof item.metadata?.frameRate === "number" && Number.isFinite(item.metadata.frameRate)
+          ? item.metadata.frameRate
+          : null,
     })),
   });
   const activeVariantIssues = activeVariant ? activeEditorValidationIssues : [];
@@ -616,6 +638,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         width: item.width,
         height: item.height,
         durationSeconds: item.durationSeconds,
+        frameRate:
+          typeof item.metadata?.frameRate === "number" && Number.isFinite(item.metadata.frameRate)
+            ? item.metadata.frameRate
+            : null,
       })),
       availableConnectedAccountIds:
         availableConnectedAccountIdsByPlatform.get(platform) ?? [],
@@ -1011,6 +1037,11 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               contentItemId={contentItem.id}
               initialBody={activeVariant?.body ?? contentItem.body}
               initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
+              initialTikTokPhotoMusicMode={
+                isTikTokPhotoAutoAddMusicEnabled(activeVariant?.settings)
+                  ? "recommended"
+                  : "none"
+              }
               platformOptions={EDITOR_PLATFORMS.map((platform) => ({
                 platform,
                 label: getPlatformLabel(platform),

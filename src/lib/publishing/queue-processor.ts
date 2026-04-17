@@ -14,6 +14,7 @@ import {
 import { createHash } from "node:crypto";
 
 import { getDb } from "@/lib/db/client";
+import { normalizeVariantSettings } from "@/lib/content/variant-settings";
 import {
   PermanentPublishError,
   ReconnectRequiredError,
@@ -311,6 +312,7 @@ async function loadClaimedPublication(publicationId: number) {
       variantBody: publications.bodySnapshot,
       variantStatus: variants.status,
       variantPlatform: variants.platform,
+      variantSettings: variants.settings,
       contentItemTitle: contentItems.title,
       connectedAccountId: connectedAccounts.id,
       connectedAccountPlatformAccountId: connectedAccounts.platformAccountId,
@@ -363,6 +365,7 @@ async function loadClaimedPublication(publicationId: number) {
 
   return {
     ...publication,
+    variantSettings: normalizeVariantSettings(publication.variantSettings),
     publicationMedia: publicationMediaRows,
   };
 }
