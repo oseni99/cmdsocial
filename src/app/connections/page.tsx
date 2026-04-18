@@ -34,6 +34,12 @@ import {
   getTikTokConnectStartUrl,
 } from "@/lib/connections/tiktok-oauth";
 import {
+  YOUTUBE_OAUTH_SCOPES,
+  getConfiguredYouTubeAppUrl,
+  getDisplayedYouTubeCallbackUrl,
+  getYouTubeConnectStartUrl,
+} from "@/lib/connections/youtube-oauth";
+import {
   X_OAUTH_SCOPES,
   getConfiguredXAppUrl,
   getDisplayedXCallbackUrl,
@@ -75,13 +81,14 @@ function getAvailabilityLabel(availability: "live" | "planned") {
 }
 
 function getReconnectHref(params: {
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
   xConnectStartUrl: string;
   linkedInConnectStartUrl: string;
   instagramConnectStartUrl: string;
   metaConnectStartUrl: string;
   threadsConnectStartUrl: string;
   tikTokConnectStartUrl: string;
+  youtubeConnectStartUrl: string;
 }) {
   if (params.platform === "x") {
     return params.xConnectStartUrl;
@@ -103,11 +110,15 @@ function getReconnectHref(params: {
     return params.tikTokConnectStartUrl;
   }
 
+  if (params.platform === "youtube") {
+    return params.youtubeConnectStartUrl;
+  }
+
   return params.metaConnectStartUrl;
 }
 
 function getReconnectGuidance(params: {
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
   accountLabel: string;
   accountStatus: "active" | "reconnect_needed" | "disconnected" | "error";
   authorizationStatus: "active" | "expired" | "revoked" | "error";
@@ -160,6 +171,9 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   const tikTokAppUrl = getConfiguredTikTokConnectAppUrl();
   const tikTokCallbackUrl = getDisplayedTikTokCallbackUrl();
   const tikTokConnectStartUrl = getTikTokConnectStartUrl();
+  const youtubeAppUrl = getConfiguredYouTubeAppUrl();
+  const youtubeCallbackUrl = getDisplayedYouTubeCallbackUrl();
+  const youtubeConnectStartUrl = getYouTubeConnectStartUrl();
   const focusedAccount =
     state.status === "ready" && Number.isInteger(focusAccountId) && focusAccountId > 0
       ? state.items.find((account) => account.id === focusAccountId) ?? null
@@ -182,7 +196,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               <p className="hero__eyebrow">Connections</p>
               <h1 className="hero__title">Keep publishing accounts healthy before the queue needs them.</h1>
               <p className="hero__copy">
-                X, LinkedIn, Instagram, Threads, Facebook, and TikTok now feed the same
+                X, LinkedIn, Instagram, Threads, Facebook, TikTok, and YouTube now feed the same
                 multi-account workspace model so the publishing layer can target
                 real connected accounts instead of seeded placeholders.
               </p>
@@ -212,7 +226,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                 <p className="stat__copy">
                   {primaryXConnection
                     ? `${primaryXConnection.accountLabel} is one of the X accounts the publishing flow can use next.`
-                    : "X, LinkedIn, Instagram, Threads, Facebook, and TikTok now live together in the same workspace model."}
+                    : "X, LinkedIn, Instagram, Threads, Facebook, TikTok, and YouTube now live together in the same workspace model."}
                 </p>
               </article>
             </div>
@@ -271,6 +285,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                   metaConnectStartUrl,
                   threadsConnectStartUrl,
                   tikTokConnectStartUrl,
+                  youtubeConnectStartUrl,
                 })}
               >
                 Reconnect {focusedAccount.accountLabel}
@@ -350,23 +365,28 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               <p className="table__subcopy">
                 TikTok scopes: {TIKTOK_OAUTH_SCOPES.join(", ")}
               </p>
+              <p className="table__subcopy">YouTube app URL: {youtubeAppUrl}</p>
+              <p className="table__subcopy">YouTube callback URL: {youtubeCallbackUrl}</p>
               <p className="table__subcopy">
-                Meta can use `META_APP_URL` when other providers still rely on the default `APP_URL`.
+                YouTube scopes: {YOUTUBE_OAUTH_SCOPES.join(", ")}
+              </p>
+              <p className="table__subcopy">
+                Provider-specific callback hosts like Meta and YouTube can use their own `*_APP_URL` values while start routes still use the default `APP_URL`.
               </p>
             </div>
             <div className="content-workbench__stats">
               <article className="content-mini-card">
                 <p className="section__eyebrow">What is live</p>
-                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads, TikTok</p>
+                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads, TikTok, YouTube auth</p>
                 <p className="table__subcopy">
-                  Real direct connection flows are active on the publishing platforms, and TikTok creator auth now joins that shared workspace model.
+                  Real direct connection flows are active on the publishing platforms, and YouTube channel auth now joins TikTok in the shared workspace model.
                 </p>
               </article>
               <article className="content-mini-card">
                 <p className="section__eyebrow">Meta today</p>
-                <p className="content-mini-card__value">Facebook Pages</p>
+                <p className="content-mini-card__value">Facebook Pages + YouTube auth</p>
                 <p className="table__subcopy">
-                  Meta now focuses on Facebook Page discovery and publishing, while Instagram uses its own direct professional-account login path.
+                  Meta now focuses on Facebook Page discovery and publishing, while YouTube is connected and ready for the single-video upload slice.
                 </p>
               </article>
             </div>
@@ -438,6 +458,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                                     metaConnectStartUrl,
                                     threadsConnectStartUrl,
                                     tikTokConnectStartUrl,
+                                    youtubeConnectStartUrl,
                                   })}
                                 >
                                   Reconnect now
@@ -524,6 +545,8 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                                 ? "No Threads profiles are linked yet. Connect a Threads account to use Threads publishing."
                               : card.platform === "tiktok"
                                 ? "No TikTok creator accounts are linked yet. Connect one here so the direct video publishing slice can reuse a real creator token."
+                              : card.platform === "youtube"
+                                ? "No YouTube channels are linked yet. Connect a YouTube channel here before the video-upload publishing slice lands."
                               : "No linked accounts yet for this platform."}
                         </p>
                       </div>
@@ -547,6 +570,8 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                                   ? threadsConnectStartUrl
                                 : card.platform === "tiktok"
                                   ? tikTokConnectStartUrl
+                                : card.platform === "youtube"
+                                  ? youtubeConnectStartUrl
                                 : card.platform === "facebook"
                                   ? metaConnectStartUrl
                               : (card.actionHref ?? "/connections")

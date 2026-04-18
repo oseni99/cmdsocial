@@ -13,6 +13,7 @@ import {
   variants,
 } from "@/lib/db/schema";
 import { getVariantValidationIssues } from "@/lib/content/variant-validation";
+import { isSupportedPublishingPlatform } from "@/lib/publishing/platforms/types";
 import { processDuePublications } from "@/lib/publishing/queue";
 
 function buildQueuePath(
@@ -175,6 +176,18 @@ export async function schedulePublication(formData: FormData) {
       buildQueuePath(
         "error",
         `That account is for ${connectedAccount.platform}, but the variant is for ${variant.platform}.`,
+        {
+          form: "schedule",
+        },
+      ),
+    );
+  }
+
+  if (!isSupportedPublishingPlatform(variant.platform)) {
+    redirect(
+      buildQueuePath(
+        "error",
+        `${variant.platform} scheduling is not supported in this build yet. Connect the account now, then wait for the publish slice.`,
         {
           form: "schedule",
         },

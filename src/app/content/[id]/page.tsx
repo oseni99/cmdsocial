@@ -22,7 +22,17 @@ import {
   getVariantValidationIssues,
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
-import { isTikTokPhotoAutoAddMusicEnabled } from "@/lib/content/variant-settings";
+import {
+  getYouTubePrivacyStatus,
+  getYouTubePlaylistSelection,
+  isTikTokPhotoAutoAddMusicEnabled,
+} from "@/lib/content/variant-settings";
+import {
+  getYouTubePlaylistReconnectMessage,
+  hasYouTubePlaylistWriteScope,
+  listYouTubePlaylists,
+  type YouTubePlaylistOption,
+} from "@/lib/connections/youtube-api";
 import { getPlatformMediaSelectionLimit } from "@/lib/content/variant-validation";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import { getDb } from "@/lib/db/client";
@@ -34,6 +44,7 @@ import {
   contentItems,
   mediaAssets,
   publications,
+  providerAuthorizations,
   variantPreferredAccounts,
   variantMedia,
   variants,
@@ -41,7 +52,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"] as const;
+export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditorPlatform = (typeof EDITOR_PLATFORMS)[number];
 type CloneSourceOption = {
@@ -87,6 +98,11 @@ type VariantMediaMode = "inherit" | "none" | "custom";
 type ContentPageProps = {
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+type YouTubePlaylistLoadState = {
+  options: readonly YouTubePlaylistOption[];
+  error: string | null;
 };
 
 function formatDate(date: Date | null) {
@@ -149,6 +165,8 @@ function getPlatformLabel(platform: EditorPlatform) {
       return "Threads";
     case "tiktok":
       return "TikTok";
+    case "youtube":
+      return "YouTube";
   }
 }
 
@@ -247,6 +265,10 @@ export function getMediaCapabilitySummary(
       return "TikTok direct posting currently supports either one MP4, MOV, or WEBM video, or 1 to 35 JPEG/WEBP photos per version.";
     }
 
+    if (platform === "youtube") {
+      return "YouTube currently supports exactly one selected video per version in this build.";
+    }
+
     return "Videos can be uploaded and stored here, but publishing is not supported yet in this build.";
   }
 
@@ -284,6 +306,12 @@ export function getMediaCapabilitySummary(
     return attachmentCount > 0
       ? "TikTok direct posting currently supports either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version."
       : "TikTok direct posting requires either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.";
+  }
+
+  if (platform === "youtube") {
+    return attachmentCount > 0
+      ? "YouTube currently supports exactly one selected video per version in this build."
+      : "YouTube can publish exactly one selected video in one post in this build.";
   }
 
   return attachmentCount > 0
@@ -549,6 +577,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   const availableAccounts = connectedAccountRows.filter(
     (account) => account.platform === activePlatform && account.status !== "disconnected",
   );
+  const youtubePlaylistOptionsByAccountId = new Map<number, YouTubePlaylistLoadState>();
   const activeVariantPublications = activeVariant
     ? (publicationsByVariantId.get(activeVariant.id) ?? [])
     : [];
@@ -567,6 +596,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       : availableAccounts.length === 1
         ? [availableAccounts[0].id]
         : [];
+  const activeYouTubePlaylistSelection = getYouTubePlaylistSelection(activeVariant?.settings);
   const activeAccountCount = effectiveSelectedConnectedAccountIds.length;
   const activeVariantMedia = activeVariant ? (mediaByVariantId.get(activeVariant.id) ?? []) : [];
   const activeMediaMode = (activeVariant?.mediaMode ?? "inherit") as VariantMediaMode;
@@ -577,6 +607,76 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         ? activeVariantMedia
         : contentMediaRows;
   const activeVariantMediaCount = activeEffectiveMedia.length;
+
+  if (activePlatform === "youtube" && availableAccounts.length > 0) {
+    const youtubeAccountRows = await db
+      .select({
+        connectedAccountId: connectedAccounts.id,
+        accessToken: providerAuthorizations.accessToken,
+        refreshToken: providerAuthorizations.refreshToken,
+        tokenExpiresAt: providerAuthorizations.tokenExpiresAt,
+        authorizationId: providerAuthorizations.id,
+        scopes: providerAuthorizations.scopes,
+      })
+      .from(connectedAccounts)
+      .innerJoin(
+        providerAuthorizations,
+        eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
+      )
+      .where(inArray(connectedAccounts.id, availableAccounts.map((account) => account.id)));
+
+    const playlistEntries = await Promise.all(
+      youtubeAccountRows.map(async (accountRow) => {
+        const scopes = Array.isArray(accountRow.scopes)
+          ? accountRow.scopes.filter((scope): scope is string => typeof scope === "string")
+          : [];
+
+        if (!hasYouTubePlaylistWriteScope(scopes)) {
+          return [
+            accountRow.connectedAccountId,
+            {
+              options: [],
+              error: getYouTubePlaylistReconnectMessage(),
+            },
+          ] as const;
+        }
+
+        try {
+          const options = await listYouTubePlaylists({
+            authorizationId: accountRow.authorizationId,
+            connectedAccountId: accountRow.connectedAccountId,
+            accessToken: accountRow.accessToken,
+            refreshToken: accountRow.refreshToken,
+            tokenExpiresAt: accountRow.tokenExpiresAt,
+          });
+
+          return [
+            accountRow.connectedAccountId,
+            {
+              options,
+              error: null,
+            },
+          ] as const;
+        } catch (error) {
+          return [
+            accountRow.connectedAccountId,
+            {
+              options: [],
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "We couldn't load playlists for this YouTube channel right now.",
+            },
+          ] as const;
+        }
+      }),
+    );
+
+    for (const [connectedAccountId, loadState] of playlistEntries) {
+      youtubePlaylistOptionsByAccountId.set(connectedAccountId, loadState);
+    }
+  }
+
   const activeEditorValidationIssues = getVariantValidationIssues({
     platform: activePlatform,
     body: activeVariant?.body ?? contentItem.body,
@@ -1035,6 +1135,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               availableAccounts={availableAccounts}
               cloneSourceOptions={cloneSourceOptions}
               contentItemId={contentItem.id}
+              initialTitle={activeVariant?.title ?? ""}
               initialBody={activeVariant?.body ?? contentItem.body}
               initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
               initialTikTokPhotoMusicMode={
@@ -1042,10 +1143,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   ? "recommended"
                   : "none"
               }
+              initialYouTubePrivacyStatus={getYouTubePrivacyStatus(activeVariant?.settings)}
+              initialYouTubePlaylistId={activeYouTubePlaylistSelection?.playlistId ?? ""}
+              initialYouTubePlaylistConnectedAccountId={
+                activeYouTubePlaylistSelection?.connectedAccountId ?? null
+              }
               platformOptions={EDITOR_PLATFORMS.map((platform) => ({
                 platform,
                 label: getPlatformLabel(platform),
               }))}
+              youtubePlaylistLoadStates={Object.fromEntries(youtubePlaylistOptionsByAccountId)}
               scheduleAllEligiblePlatformCount={scheduleAllEligiblePlatformCount}
               scheduleAllEligiblePublicationCount={scheduleAllEligiblePublicationCount}
               scheduleAllErrorMessage={message}

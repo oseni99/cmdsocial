@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { YouTubePlaylistOption } from "@/lib/connections/youtube-api";
+import type { YouTubePrivacyStatus } from "@/lib/content/variant-settings";
+
 import {
   autosaveVariant,
   cloneVariantIntoPlatform,
@@ -11,7 +14,7 @@ import {
   upsertVariant,
 } from "./actions";
 
-type EditorPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
+type EditorPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
 
 type PlatformOption = {
   platform: EditorPlatform;
@@ -49,8 +52,12 @@ type PlatformEditorAutosaveFormProps = {
   activePlatform: EditorPlatform;
   activePlatformLabel: string;
   activeVariantId: number | null;
+  initialTitle: string;
   initialBody: string;
   initialTikTokPhotoMusicMode: "recommended" | "none";
+  initialYouTubePrivacyStatus: YouTubePrivacyStatus;
+  initialYouTubePlaylistId: string;
+  initialYouTubePlaylistConnectedAccountId: number | null;
   availableAccounts: AvailableAccount[];
   cloneSourceOptions: CloneSourceOption[];
   initialSelectedConnectedAccountIds: number[];
@@ -58,6 +65,13 @@ type PlatformEditorAutosaveFormProps = {
   scheduleAllRows: ScheduleAllRow[];
   scheduleAllEligiblePlatformCount: number;
   scheduleAllEligiblePublicationCount: number;
+  youtubePlaylistLoadStates: Record<
+    string,
+    {
+      options: readonly YouTubePlaylistOption[];
+      error: string | null;
+    }
+  >;
   showVariantError: boolean;
   variantErrorMessage: string | undefined;
   showScheduleError: boolean;
@@ -73,14 +87,22 @@ type TikTokPhotoMusicMode = "recommended" | "none";
 const AUTOSAVE_DELAY_MS = 900;
 
 function buildSnapshot(
+  title: string,
   body: string,
   connectedAccountIds: number[],
   tiktokPhotoMusicMode: TikTokPhotoMusicMode,
+  youtubePrivacyStatus: YouTubePrivacyStatus,
+  youtubePlaylistId: string,
+  youtubePlaylistConnectedAccountId: number | null,
 ) {
   return JSON.stringify({
+    title,
     body,
     connectedAccountIds: [...connectedAccountIds].sort((left, right) => left - right),
     tiktokPhotoMusicMode,
+    youtubePrivacyStatus,
+    youtubePlaylistId,
+    youtubePlaylistConnectedAccountId,
   });
 }
 
@@ -153,8 +175,12 @@ export function PlatformEditorAutosaveForm({
   activePlatform,
   activePlatformLabel,
   activeVariantId,
+  initialTitle,
   initialBody,
   initialTikTokPhotoMusicMode,
+  initialYouTubePrivacyStatus,
+  initialYouTubePlaylistId,
+  initialYouTubePlaylistConnectedAccountId,
   availableAccounts,
   cloneSourceOptions,
   initialSelectedConnectedAccountIds,
@@ -162,6 +188,7 @@ export function PlatformEditorAutosaveForm({
   scheduleAllRows,
   scheduleAllEligiblePlatformCount,
   scheduleAllEligiblePublicationCount,
+  youtubePlaylistLoadStates,
   showVariantError,
   variantErrorMessage,
   showScheduleError,
@@ -169,6 +196,7 @@ export function PlatformEditorAutosaveForm({
   showScheduleAllError,
   scheduleAllErrorMessage,
 }: PlatformEditorAutosaveFormProps) {
+  const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [variantId, setVariantId] = useState<number | null>(activeVariantId);
   const [selectedConnectedAccountIds, setSelectedConnectedAccountIds] = useState(
@@ -177,11 +205,26 @@ export function PlatformEditorAutosaveForm({
   const [tiktokPhotoMusicMode, setTikTokPhotoMusicMode] = useState<TikTokPhotoMusicMode>(
     initialTikTokPhotoMusicMode,
   );
+  const [youtubePrivacyStatus, setYouTubePrivacyStatus] = useState<YouTubePrivacyStatus>(
+    initialYouTubePrivacyStatus,
+  );
+  const [youtubePlaylistId, setYouTubePlaylistId] = useState(initialYouTubePlaylistId);
+  const [youtubePlaylistConnectedAccountId, setYouTubePlaylistConnectedAccountId] = useState<
+    number | null
+  >(initialYouTubePlaylistConnectedAccountId);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [autosaveMessage, setAutosaveMessage] = useState("Version saved");
   const latestRequestIdRef = useRef(0);
   const lastSavedSnapshotRef = useRef(
-    buildSnapshot(initialBody, initialSelectedConnectedAccountIds, initialTikTokPhotoMusicMode),
+    buildSnapshot(
+      initialTitle,
+      initialBody,
+      initialSelectedConnectedAccountIds,
+      initialTikTokPhotoMusicMode,
+      initialYouTubePrivacyStatus,
+      initialYouTubePlaylistId,
+      initialYouTubePlaylistConnectedAccountId,
+    ),
   );
   const scheduleAllStorageKey = buildScheduleAllOverridesStorageKey(contentItemId);
   const [scheduleAllOverrides, setScheduleAllOverrides] = useState<ScheduleAllOverrides>(() =>
@@ -189,8 +232,25 @@ export function PlatformEditorAutosaveForm({
   );
 
   const currentSnapshot = useMemo(
-    () => buildSnapshot(body, selectedConnectedAccountIds, tiktokPhotoMusicMode),
-    [body, selectedConnectedAccountIds, tiktokPhotoMusicMode],
+    () =>
+      buildSnapshot(
+        title,
+        body,
+        selectedConnectedAccountIds,
+        tiktokPhotoMusicMode,
+        youtubePrivacyStatus,
+        youtubePlaylistId,
+        youtubePlaylistConnectedAccountId,
+      ),
+    [
+      body,
+      selectedConnectedAccountIds,
+      tiktokPhotoMusicMode,
+      title,
+      youtubePlaylistConnectedAccountId,
+      youtubePlaylistId,
+      youtubePrivacyStatus,
+    ],
   );
   const scheduleAllIncludedPlatforms = useMemo(
     () => new Set(resolveScheduleAllIncludedPlatforms(scheduleAllRows, scheduleAllOverrides)),
@@ -198,12 +258,24 @@ export function PlatformEditorAutosaveForm({
   );
 
   function updateDirtyState(
+    nextTitle: string,
     nextBody: string,
     nextConnectedAccountIds: number[],
     nextTikTokPhotoMusicMode: TikTokPhotoMusicMode,
+    nextYouTubePrivacyStatus: YouTubePrivacyStatus,
+    nextYouTubePlaylistId: string,
+    nextYouTubePlaylistConnectedAccountId: number | null,
   ) {
     if (
-      buildSnapshot(nextBody, nextConnectedAccountIds, nextTikTokPhotoMusicMode)
+      buildSnapshot(
+        nextTitle,
+        nextBody,
+        nextConnectedAccountIds,
+        nextTikTokPhotoMusicMode,
+        nextYouTubePrivacyStatus,
+        nextYouTubePlaylistId,
+        nextYouTubePlaylistConnectedAccountId,
+      )
       === lastSavedSnapshotRef.current
     ) {
       setSaveState("saved");
@@ -245,9 +317,13 @@ export function PlatformEditorAutosaveForm({
         contentItemId,
         variantId,
         platform: activePlatform,
+        title,
         body,
         preferredConnectedAccountIds: selectedConnectedAccountIds,
         tiktokPhotoMusicMode,
+        youtubePrivacyStatus,
+        youtubePlaylistId,
+        youtubePlaylistConnectedAccountId,
       })
         .then((result) => {
           if (latestRequestIdRef.current !== requestId) {
@@ -287,8 +363,24 @@ export function PlatformEditorAutosaveForm({
     currentSnapshot,
     selectedConnectedAccountIds,
     tiktokPhotoMusicMode,
+    title,
     variantId,
+    youtubePlaylistConnectedAccountId,
+    youtubePlaylistId,
+    youtubePrivacyStatus,
   ]);
+
+  const activeYouTubePlaylistAccountId =
+    activePlatform === "youtube" && selectedConnectedAccountIds.length === 1
+      ? selectedConnectedAccountIds[0] ?? null
+      : null;
+  const activeYouTubePlaylistLoadState =
+    activeYouTubePlaylistAccountId != null
+      ? youtubePlaylistLoadStates[activeYouTubePlaylistAccountId] ?? {
+          options: [],
+          error: null,
+        }
+      : null;
 
   return (
     <form className="platform-editor-stack">
@@ -433,15 +525,53 @@ export function PlatformEditorAutosaveForm({
               </button>
             </div>
           ) : null}
+          {activePlatform === "youtube" ? (
+            <label className="field">
+              <span className="field__label">YouTube title</span>
+              <input
+                className="field__input"
+                name="title"
+                onChange={(event) => {
+                  const nextTitle = event.target.value;
+                  setTitle(nextTitle);
+                  updateDirtyState(
+                    nextTitle,
+                    body,
+                    selectedConnectedAccountIds,
+                    tiktokPhotoMusicMode,
+                    youtubePrivacyStatus,
+                    youtubePlaylistId,
+                    youtubePlaylistConnectedAccountId,
+                  );
+                }}
+                type="text"
+                value={title}
+              />
+              <span className="table__subcopy">
+                Leave this blank only if you want YouTube to fall back to the content title or
+                description.
+              </span>
+            </label>
+          ) : null}
           <label className="field">
-            <span className="field__label">{activePlatformLabel} version</span>
+            <span className="field__label">
+              {activePlatform === "youtube" ? "YouTube description" : `${activePlatformLabel} version`}
+            </span>
             <textarea
               className="field__textarea"
               name="body"
               onChange={(event) => {
                 const nextBody = event.target.value;
                 setBody(nextBody);
-                updateDirtyState(nextBody, selectedConnectedAccountIds, tiktokPhotoMusicMode);
+                updateDirtyState(
+                  title,
+                  nextBody,
+                  selectedConnectedAccountIds,
+                  tiktokPhotoMusicMode,
+                  youtubePrivacyStatus,
+                  youtubePlaylistId,
+                  youtubePlaylistConnectedAccountId,
+                );
               }}
               rows={8}
               value={body}
@@ -466,7 +596,15 @@ export function PlatformEditorAutosaveForm({
                 onChange={(event) => {
                   const nextMode = event.target.value === "none" ? "none" : "recommended";
                   setTikTokPhotoMusicMode(nextMode);
-                  updateDirtyState(body, selectedConnectedAccountIds, nextMode);
+                  updateDirtyState(
+                    title,
+                    body,
+                    selectedConnectedAccountIds,
+                    nextMode,
+                    youtubePrivacyStatus,
+                    youtubePlaylistId,
+                    youtubePlaylistConnectedAccountId,
+                  );
                 }}
                 value={tiktokPhotoMusicMode}
               >
@@ -478,6 +616,100 @@ export function PlatformEditorAutosaveForm({
                 uploaded file.
               </span>
             </label>
+          ) : null}
+          {activePlatform === "youtube" ? (
+            <label className="field">
+              <span className="field__label">YouTube privacy</span>
+              <select
+                className="field__input"
+                name="youtubePrivacyStatus"
+                onChange={(event) => {
+                  const nextPrivacyStatus =
+                    event.target.value === "public"
+                      ? "public"
+                      : event.target.value === "unlisted"
+                        ? "unlisted"
+                        : "private";
+                  setYouTubePrivacyStatus(nextPrivacyStatus);
+                  updateDirtyState(
+                    title,
+                    body,
+                    selectedConnectedAccountIds,
+                    tiktokPhotoMusicMode,
+                    nextPrivacyStatus,
+                    youtubePlaylistId,
+                    youtubePlaylistConnectedAccountId,
+                  );
+                }}
+                value={youtubePrivacyStatus}
+              >
+                <option value="private">Private</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="public">Public</option>
+              </select>
+              <span className="table__subcopy">
+                Use private as the safe default while the Google project is still in testing or
+                unverified review states.
+              </span>
+            </label>
+          ) : null}
+          {activePlatform === "youtube" ? (
+            <div className="field">
+              <span className="field__label">YouTube playlist</span>
+              {activeYouTubePlaylistAccountId == null ? (
+                <span className="table__subcopy">
+                  Select exactly one YouTube channel below before choosing a playlist for this
+                  upload.
+                </span>
+              ) : activeYouTubePlaylistLoadState?.error ? (
+                <span className="table__subcopy">{activeYouTubePlaylistLoadState.error}</span>
+              ) : (
+                <>
+                  <input
+                    name="youtubePlaylistConnectedAccountId"
+                    type="hidden"
+                    value={youtubePlaylistConnectedAccountId ?? ""}
+                  />
+                  <select
+                    className="field__input"
+                    name="youtubePlaylistId"
+                    onChange={(event) => {
+                      const nextPlaylistId = event.target.value;
+                      const nextPlaylistConnectedAccountId = nextPlaylistId
+                        ? activeYouTubePlaylistAccountId
+                        : null;
+                      setYouTubePlaylistId(nextPlaylistId);
+                      setYouTubePlaylistConnectedAccountId(nextPlaylistConnectedAccountId);
+                      updateDirtyState(
+                        title,
+                        body,
+                        selectedConnectedAccountIds,
+                        tiktokPhotoMusicMode,
+                        youtubePrivacyStatus,
+                        nextPlaylistId,
+                        nextPlaylistConnectedAccountId,
+                      );
+                    }}
+                    value={
+                      youtubePlaylistConnectedAccountId === activeYouTubePlaylistAccountId
+                        ? youtubePlaylistId
+                        : ""
+                    }
+                  >
+                    <option value="">No playlist</option>
+                    {activeYouTubePlaylistLoadState?.options.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="table__subcopy">
+                    The uploaded video will be added after processing succeeds on the selected
+                    channel.
+                  </span>
+                </>
+              )}
+            </div>
           ) : null}
           <button className="button--ghost" formAction={upsertVariant} type="submit">
             Save version
@@ -503,8 +735,28 @@ export function PlatformEditorAutosaveForm({
                           const nextConnectedAccountIds = event.target.checked
                             ? [...selectedConnectedAccountIds, account.id]
                             : selectedConnectedAccountIds.filter((id) => id !== account.id);
+                          const nextYouTubePlaylistAccountId =
+                            activePlatform === "youtube" && nextConnectedAccountIds.length === 1
+                              ? nextConnectedAccountIds[0] ?? null
+                              : null;
+                          const shouldKeepPlaylist =
+                            nextYouTubePlaylistAccountId != null
+                            && youtubePlaylistConnectedAccountId === nextYouTubePlaylistAccountId;
+                          const nextYouTubePlaylistId = shouldKeepPlaylist ? youtubePlaylistId : "";
                           setSelectedConnectedAccountIds(nextConnectedAccountIds);
-                          updateDirtyState(body, nextConnectedAccountIds, tiktokPhotoMusicMode);
+                          setYouTubePlaylistConnectedAccountId(
+                            shouldKeepPlaylist ? youtubePlaylistConnectedAccountId : nextYouTubePlaylistAccountId,
+                          );
+                          setYouTubePlaylistId(nextYouTubePlaylistId);
+                          updateDirtyState(
+                            title,
+                            body,
+                            nextConnectedAccountIds,
+                            tiktokPhotoMusicMode,
+                            youtubePrivacyStatus,
+                            nextYouTubePlaylistId,
+                            shouldKeepPlaylist ? youtubePlaylistConnectedAccountId : nextYouTubePlaylistAccountId,
+                          );
                         }}
                         type="checkbox"
                         value={account.id}

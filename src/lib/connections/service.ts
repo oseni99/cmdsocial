@@ -25,6 +25,10 @@ import type {
   TikTokOAuthTokens,
 } from "@/lib/connections/tiktok-oauth";
 import type {
+  YouTubeAuthenticatedChannel,
+  YouTubeOAuthTokens,
+} from "@/lib/connections/youtube-oauth";
+import type {
   XAuthenticatedUser,
   XOAuth1AccessTokens,
   XOAuthTokens,
@@ -37,7 +41,8 @@ export type ConnectablePlatform =
   | "instagram"
   | "facebook"
   | "threads"
-  | "tiktok";
+  | "tiktok"
+  | "youtube";
 
 export type WorkspaceConnection = {
   id: number;
@@ -50,7 +55,8 @@ export type WorkspaceConnection = {
     | "instagram_business"
     | "facebook_page"
     | "threads_profile"
-    | "tiktok_creator";
+    | "tiktok_creator"
+    | "youtube_channel";
   accountLabel: string;
   platformHandle: string | null;
   platformDisplayName: string | null;
@@ -118,6 +124,7 @@ const PLATFORM_ORDER: ConnectablePlatform[] = [
   "instagram",
   "facebook",
   "tiktok",
+  "youtube",
 ];
 
 function getMetaApiVersion() {
@@ -281,6 +288,18 @@ function buildDefaultTikTokAccountLabel(user: TikTokAuthenticatedUser) {
   }
 
   return `tiktok_${user.id}`;
+}
+
+function buildDefaultYouTubeAccountLabel(channel: YouTubeAuthenticatedChannel) {
+  if (channel.customUrl?.trim()) {
+    return channel.customUrl.trim();
+  }
+
+  if (channel.title?.trim()) {
+    return channel.title.trim();
+  }
+
+  return `youtube_channel_${channel.id}`;
 }
 
 function buildDefaultFacebookAccountLabel(page: { name: string | null; id: string }) {
@@ -467,6 +486,26 @@ function buildPlatformCard(
     };
   }
 
+  if (platform === "youtube") {
+    return {
+      platform,
+      label: "YouTube",
+      availability: "live",
+      status,
+      statusLabel: getStatusLabel(status),
+      headline:
+        connectedCount > 0
+          ? `${connectedCount} YouTube channel${connectedCount === 1 ? "" : "s"} linked to this workspace.`
+          : "Connect a YouTube channel here so future uploads can target a real destination.",
+      description:
+        "OAuth is live for YouTube channel connections. Single-video upload is the next YouTube publishing slice.",
+      actionLabel: "Connect another YouTube channel",
+      actionHref: "/api/auth/youtube/start",
+      actionDisabled: false,
+      accounts,
+    };
+  }
+
   return {
     platform,
     label: "Facebook",
@@ -488,7 +527,7 @@ function buildPlatformCard(
 
 async function findProviderAuthorization(
   workspaceId: number,
-  provider: "x" | "linkedin" | "meta" | "threads" | "tiktok",
+  provider: "x" | "linkedin" | "meta" | "threads" | "tiktok" | "youtube",
   providerUserId: string,
 ) {
   const db = getDb();
@@ -1251,6 +1290,110 @@ export async function saveTikTokConnectionForDefaultWorkspace(params: {
       platformAccountId: params.user.id,
       platformHandle: null,
       platformDisplayName: params.user.displayName,
+      userLabel: generatedUserLabel,
+      status: "active",
+      lastValidatedAt: now,
+      metadata,
+    })
+    .returning({
+      id: connectedAccounts.id,
+    });
+
+  return {
+    connectedAccountId: insertedAccountRows[0].id,
+    accountLabel: generatedUserLabel,
+    action: "created",
+  } as const;
+}
+
+export async function saveYouTubeConnectionForDefaultWorkspace(params: {
+  channel: YouTubeAuthenticatedChannel;
+  tokens: YouTubeOAuthTokens;
+}) {
+  const workspace = await requireDefaultWorkspace();
+  const db = getDb();
+  const now = new Date();
+  const provider = "youtube" as const;
+  const existingAuthorization = await findProviderAuthorization(workspace.id, provider, params.channel.id);
+
+  let authorizationId = existingAuthorization?.id ?? null;
+
+  if (authorizationId) {
+    await db
+      .update(providerAuthorizations)
+      .set({
+        providerUserName: params.channel.title,
+        accessToken: params.tokens.accessToken,
+        refreshToken: params.tokens.refreshToken,
+        tokenExpiresAt: params.tokens.tokenExpiresAt,
+        scopes: params.tokens.scope ? params.tokens.scope.split(" ").filter(Boolean) : [],
+        status: "active",
+        lastValidatedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(providerAuthorizations.id, authorizationId));
+  } else {
+    const insertedAuthorizationRows = await db
+      .insert(providerAuthorizations)
+      .values({
+        workspaceId: workspace.id,
+        provider,
+        providerUserId: params.channel.id,
+        providerUserName: params.channel.title,
+        accessToken: params.tokens.accessToken,
+        refreshToken: params.tokens.refreshToken,
+        tokenExpiresAt: params.tokens.tokenExpiresAt,
+        scopes: params.tokens.scope ? params.tokens.scope.split(" ").filter(Boolean) : [],
+        status: "active",
+        lastValidatedAt: now,
+      })
+      .returning({
+        id: providerAuthorizations.id,
+      });
+
+    authorizationId = insertedAuthorizationRows[0].id;
+  }
+
+  const exactAccount = await findConnectedAccount(workspace.id, "youtube", params.channel.id);
+  const accountLabel = buildDefaultYouTubeAccountLabel(params.channel);
+  const metadata = params.channel.thumbnailUrl ? { thumbnailUrl: params.channel.thumbnailUrl } : {};
+
+  if (exactAccount) {
+    await db
+      .update(connectedAccounts)
+      .set({
+        providerAuthorizationId: authorizationId,
+        platform: "youtube",
+        accountType: "youtube_channel",
+        platformAccountId: params.channel.id,
+        platformHandle: params.channel.customUrl ? `@${params.channel.customUrl}` : null,
+        platformDisplayName: params.channel.title,
+        userLabel: exactAccount.userLabel,
+        status: "active",
+        lastValidatedAt: now,
+        metadata,
+        updatedAt: now,
+      })
+      .where(eq(connectedAccounts.id, exactAccount.id));
+
+    return {
+      connectedAccountId: exactAccount.id,
+      accountLabel: exactAccount.userLabel,
+      action: "refreshed",
+    } as const;
+  }
+
+  const generatedUserLabel = await buildUniqueUserLabel(workspace.id, accountLabel);
+  const insertedAccountRows = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId: workspace.id,
+      providerAuthorizationId: authorizationId,
+      platform: "youtube",
+      accountType: "youtube_channel",
+      platformAccountId: params.channel.id,
+      platformHandle: params.channel.customUrl ? `@${params.channel.customUrl}` : null,
+      platformDisplayName: params.channel.title,
       userLabel: generatedUserLabel,
       status: "active",
       lastValidatedAt: now,

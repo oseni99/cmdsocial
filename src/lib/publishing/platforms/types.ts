@@ -27,18 +27,18 @@ export type PublishablePublication = {
   variantTitle: string | null;
   variantBody: string;
   variantStatus: "draft" | "ready" | "invalid";
-  variantPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok";
+  variantPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
   variantSettings?: VariantSettings;
   contentItemTitle: string | null;
   connectedAccountId: number;
   connectedAccountPlatformAccountId: string;
   connectedAccountStatus: "active" | "reconnect_needed" | "disconnected" | "error";
-  connectedAccountPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok";
+  connectedAccountPlatform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
   connectedAccountLabel: string;
   connectedAccountHandle: string | null;
   connectedAccountMetadata: Record<string, unknown>;
   authorizationId: number;
-  authorizationProvider: "x" | "linkedin" | "instagram" | "meta" | "threads" | "tiktok";
+  authorizationProvider: "x" | "linkedin" | "instagram" | "meta" | "threads" | "tiktok" | "youtube";
   authorizationStatus: "active" | "expired" | "revoked" | "error";
   accessToken: string | null;
   refreshToken: string | null;
@@ -60,4 +60,18 @@ export interface PublishingAdapter {
   canPrepareBeforeScheduledTime?(publication: PublishablePublication): boolean;
   prepare?(publication: PublishablePublication): Promise<PublishPreparationResult>;
   publishPrepared?(publication: PublishablePublication): Promise<PublishResult>;
+}
+
+export function isSupportedPublishingPlatform(
+  platform: string,
+): platform is PublishablePublication["variantPlatform"] {
+  return [
+    "linkedin",
+    "x",
+    "instagram",
+    "facebook",
+    "threads",
+    "tiktok",
+    "youtube",
+  ].includes(platform);
 }

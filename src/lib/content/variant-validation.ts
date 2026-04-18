@@ -1,7 +1,14 @@
 import type { PublishablePublication } from "@/lib/publishing/platforms/types";
 import twitterText from "twitter-text";
 
-type SupportedPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
+type SupportedPlatform =
+  | "x"
+  | "linkedin"
+  | "instagram"
+  | "facebook"
+  | "threads"
+  | "tiktok"
+  | "youtube";
 type VariantStatus = "draft" | "ready" | "invalid";
 const X_MAX_MEDIA_COUNT = 4;
 const TIKTOK_MAX_VIDEO_CAPTION_LENGTH = 2200;
@@ -37,6 +44,8 @@ export function getPlatformMediaSelectionLimit(platform: SupportedPlatform) {
     case "threads":
     case "tiktok":
       return null;
+    case "youtube":
+      return 1;
   }
 }
 
@@ -54,6 +63,8 @@ function getPlatformLabel(platform: SupportedPlatform) {
       return "Threads";
     case "tiktok":
       return "TikTok";
+    case "youtube":
+      return "YouTube";
   }
 }
 
@@ -194,6 +205,15 @@ export function getVariantValidationIssues(params: {
       return issues;
     }
 
+    return issues;
+  }
+
+  if (params.platform === "youtube") {
+    if (videoAttachmentCount === 1 && imageAttachmentCount === 0 && attachmentCount === 1) {
+      return issues;
+    }
+
+    issues.push("YouTube publishing currently supports exactly one selected video and no images.");
     return issues;
   }
 

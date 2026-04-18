@@ -176,6 +176,13 @@
       "when": 1776205200000,
       "tag": "0024_variant_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1776463200000,
+      "tag": "0025_youtube_connections",
+      "breakpoints": true
     }
   ]
 }

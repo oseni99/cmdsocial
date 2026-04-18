@@ -31,12 +31,12 @@ export type QueueWorkspaceState =
       scheduler: {
         readyVariants: Array<{
           id: number;
-          platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok";
+          platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
           title: string;
         }>;
         connectedAccounts: Array<{
           id: number;
-          platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
+          platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
           accountLabel: string;
           status: "active" | "reconnect_needed" | "disconnected" | "error";
         }>;
