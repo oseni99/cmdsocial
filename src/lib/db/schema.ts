@@ -20,6 +20,7 @@ export const platformEnum = pgEnum("platform", [
   "facebook",
   "threads",
   "tiktok",
+  "youtube",
 ]);
 export const providerEnum = pgEnum("provider", [
   "x",
@@ -28,6 +29,7 @@ export const providerEnum = pgEnum("provider", [
   "meta",
   "threads",
   "tiktok",
+  "youtube",
 ]);
 export const contentStageEnum = pgEnum("content_stage", [
   "idea",
@@ -52,7 +54,7 @@ export const authorizationStatusEnum = pgEnum("authorization_status", [
 ]);
 export const connectedAccountPlatformEnum = pgEnum(
   "connected_account_platform",
-  ["linkedin", "x", "instagram", "facebook", "threads", "tiktok"],
+  ["linkedin", "x", "instagram", "facebook", "threads", "tiktok", "youtube"],
 );
 export const connectedAccountStatusEnum = pgEnum("connected_account_status", [
   "active",
@@ -68,6 +70,7 @@ export const connectedAccountTypeEnum = pgEnum("connected_account_type", [
   "facebook_page",
   "threads_profile",
   "tiktok_creator",
+  "youtube_channel",
 ]);
 export const publicationStatusEnum = pgEnum("publication_status", [
   "scheduled",

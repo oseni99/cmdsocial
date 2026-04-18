@@ -6,6 +6,7 @@ import { MockPublishingAdapter } from "@/lib/publishing/platforms/mock";
 import { TikTokPublishingAdapter } from "@/lib/publishing/platforms/tiktok";
 import { ThreadsPublishingAdapter } from "@/lib/publishing/platforms/threads";
 import { XPublishingAdapter } from "@/lib/publishing/platforms/x";
+import { YouTubePublishingAdapter } from "@/lib/publishing/platforms/youtube";
 
 const facebookAdapter = new FacebookPublishingAdapter();
 const instagramAdapter = new InstagramPublishingAdapter();
@@ -14,9 +15,10 @@ const linkedInAdapter = new LinkedInPublishingAdapter();
 const threadsAdapter = new ThreadsPublishingAdapter();
 const tikTokAdapter = new TikTokPublishingAdapter();
 const xAdapter = new XPublishingAdapter();
+const youtubeAdapter = new YouTubePublishingAdapter();
 
 export function getPublishingAdapter(
-  platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok",
+  platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
 ): PublishingAdapter {
   if (platform === "linkedin") {
     return linkedInAdapter;
@@ -40,6 +42,10 @@ export function getPublishingAdapter(
 
   if (platform === "tiktok") {
     return tikTokAdapter;
+  }
+
+  if (platform === "youtube") {
+    return youtubeAdapter;
   }
 
   return mockAdapter;

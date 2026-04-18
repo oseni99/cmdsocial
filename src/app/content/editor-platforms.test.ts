@@ -8,8 +8,8 @@ import {
   getMediaCapabilitySummary,
 } from "./[id]/page";
 
-test("threads and tiktok are exposed as real content editor platforms", () => {
-  assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"]);
+test("threads, tiktok, and youtube are exposed as real content editor platforms", () => {
+  assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"]);
 });
 
 test("clone sources only include other saved platform versions", () => {
@@ -51,6 +51,18 @@ test("tiktok media copy reflects the video-or-photo direct-post constraint", () 
   assert.equal(
     getMediaCapabilitySummary("tiktok", 3, ["image", "image", "image"]),
     "TikTok direct posting currently supports either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.",
+  );
+});
+
+test("youtube media copy reflects the narrow single-video upload slice", () => {
+  assert.equal(
+    getMediaCapabilitySummary("youtube", 1, ["video"]),
+    "YouTube currently supports exactly one selected video per version in this build.",
+  );
+
+  assert.equal(
+    getMediaCapabilitySummary("youtube", 2, ["image", "video"]),
+    "YouTube currently supports exactly one selected video per version in this build.",
   );
 });
 

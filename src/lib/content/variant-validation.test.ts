@@ -405,6 +405,40 @@ test("allows a single attached video on Facebook", () => {
   );
 });
 
+test("allows YouTube when exactly one attached video is selected", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "youtube",
+      body: "YouTube draft with one video attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["video"],
+    }),
+    [],
+  );
+});
+
+test("blocks YouTube when images are attached or more than one media item is selected", () => {
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "youtube",
+      body: "YouTube draft with an image attached.",
+      attachmentCount: 1,
+      attachmentKinds: ["image"],
+    }),
+    ["YouTube publishing currently supports exactly one selected video and no images."],
+  );
+
+  assert.deepEqual(
+    getVariantValidationIssues({
+      platform: "youtube",
+      body: "YouTube draft with mixed media attached.",
+      attachmentCount: 2,
+      attachmentKinds: ["video", "image"],
+    }),
+    ["YouTube publishing currently supports exactly one selected video and no images."],
+  );
+});
+
 test("allows Instagram when one image is attached", () => {
   assert.deepEqual(
     getVariantValidationIssues({

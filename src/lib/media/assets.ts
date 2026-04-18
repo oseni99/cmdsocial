@@ -16,7 +16,7 @@ import {
 import { extractMediaMetadata } from "./media-metadata";
 import { getMediaStorage, type MediaStorage } from "./storage";
 
-export const MEDIA_ATTACHABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"] as const;
+export const MEDIA_ATTACHABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 export type MediaAttachablePlatform = (typeof MEDIA_ATTACHABLE_PLATFORMS)[number];
 

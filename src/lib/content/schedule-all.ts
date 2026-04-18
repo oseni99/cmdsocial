@@ -3,7 +3,14 @@ import {
   type VariantValidationAttachment,
 } from "./variant-validation";
 
-export type ScheduleAllPlatform = "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok";
+export type ScheduleAllPlatform =
+  | "x"
+  | "linkedin"
+  | "instagram"
+  | "facebook"
+  | "threads"
+  | "tiktok"
+  | "youtube";
 type VariantStatus = "draft" | "ready" | "invalid";
 
 type ExistingVariantState = {

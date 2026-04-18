@@ -1,5 +1,13 @@
+export type YouTubePrivacyStatus = "private" | "unlisted" | "public";
+export type YouTubePlaylistSelection = {
+  connectedAccountId: number;
+  playlistId: string;
+};
+
 export type VariantSettings = {
   tiktokPhotoAutoAddMusic?: boolean;
+  youtubePrivacyStatus?: YouTubePrivacyStatus;
+  youtubePlaylistSelection?: YouTubePlaylistSelection;
 };
 
 export function normalizeVariantSettings(
@@ -15,6 +23,34 @@ export function normalizeVariantSettings(
     normalized.tiktokPhotoAutoAddMusic = settings.tiktokPhotoAutoAddMusic;
   }
 
+  if (
+    settings.youtubePrivacyStatus === "private"
+    || settings.youtubePrivacyStatus === "unlisted"
+    || settings.youtubePrivacyStatus === "public"
+  ) {
+    normalized.youtubePrivacyStatus = settings.youtubePrivacyStatus;
+  }
+
+  const playlistSelection = settings.youtubePlaylistSelection as
+    | Record<string, unknown>
+    | undefined;
+
+  if (
+    playlistSelection
+    && typeof playlistSelection === "object"
+    && !Array.isArray(playlistSelection)
+    && typeof playlistSelection.connectedAccountId === "number"
+    && Number.isInteger(playlistSelection.connectedAccountId)
+    && playlistSelection.connectedAccountId > 0
+    && typeof playlistSelection.playlistId === "string"
+    && playlistSelection.playlistId.trim().length > 0
+  ) {
+    normalized.youtubePlaylistSelection = {
+      connectedAccountId: playlistSelection.connectedAccountId,
+      playlistId: playlistSelection.playlistId.trim(),
+    };
+  }
+
   return normalized;
 }
 
@@ -22,4 +58,16 @@ export function isTikTokPhotoAutoAddMusicEnabled(
   settings: Record<string, unknown> | VariantSettings | null | undefined,
 ) {
   return normalizeVariantSettings(settings).tiktokPhotoAutoAddMusic !== false;
+}
+
+export function getYouTubePrivacyStatus(
+  settings: Record<string, unknown> | VariantSettings | null | undefined,
+): YouTubePrivacyStatus {
+  return normalizeVariantSettings(settings).youtubePrivacyStatus ?? "private";
+}
+
+export function getYouTubePlaylistSelection(
+  settings: Record<string, unknown> | VariantSettings | null | undefined,
+): YouTubePlaylistSelection | null {
+  return normalizeVariantSettings(settings).youtubePlaylistSelection ?? null;
 }

@@ -37,7 +37,10 @@ import {
   getVariantValidationIssues,
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
-import type { VariantSettings } from "@/lib/content/variant-settings";
+import type {
+  VariantSettings,
+  YouTubePrivacyStatus,
+} from "@/lib/content/variant-settings";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import {
   buildPublicationMediaSnapshotRows,
@@ -54,7 +57,7 @@ import {
 import { appendPublicationEvents } from "@/lib/publishing/publication-events";
 
 type FeedbackKind = "success" | "error";
-const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok"] as const;
+const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditablePlatform = (typeof EDITABLE_PLATFORMS)[number];
 type ContentStage = "idea" | "draft" | "ready";
@@ -191,14 +194,38 @@ function buildContentListPath(options?: { feedback?: FeedbackKind; message?: str
 function getVariantSettings(params: {
   platform: EditablePlatform;
   tiktokPhotoMusicMode?: TikTokPhotoMusicMode | null;
+  youtubePrivacyStatus?: YouTubePrivacyStatus | null;
+  youtubePlaylistId?: string | null;
+  youtubePlaylistConnectedAccountId?: number | null;
 }): VariantSettings {
-  if (params.platform !== "tiktok") {
-    return {};
+  if (params.platform === "tiktok") {
+    return {
+      tiktokPhotoAutoAddMusic: params.tiktokPhotoMusicMode !== "none",
+    };
   }
 
-  return {
-    tiktokPhotoAutoAddMusic: params.tiktokPhotoMusicMode !== "none",
-  };
+  if (params.platform === "youtube") {
+    return {
+      youtubePrivacyStatus:
+        params.youtubePrivacyStatus === "public"
+        || params.youtubePrivacyStatus === "unlisted"
+        || params.youtubePrivacyStatus === "private"
+          ? params.youtubePrivacyStatus
+          : "private",
+      ...(params.youtubePlaylistId?.trim()
+        && Number.isInteger(params.youtubePlaylistConnectedAccountId)
+        && (params.youtubePlaylistConnectedAccountId ?? 0) > 0
+        ? {
+            youtubePlaylistSelection: {
+              connectedAccountId: params.youtubePlaylistConnectedAccountId!,
+              playlistId: params.youtubePlaylistId.trim(),
+            },
+          }
+        : {}),
+    };
+  }
+
+  return {};
 }
 
 async function ensureContentItemInWorkspace(contentItemId: number) {
@@ -611,6 +638,10 @@ function getPlatformLabel(platform: EditablePlatform) {
       return "Facebook";
     case "threads":
       return "Threads";
+    case "tiktok":
+      return "TikTok";
+    case "youtube":
+      return "YouTube";
   }
 }
 
@@ -745,6 +776,7 @@ async function savePlatformVariant(params: {
   contentItemId: number;
   platform: EditablePlatform;
   requestedStatus: VariantStatus;
+  title?: string | null;
   body: string;
   variantId: number | null;
   workspaceId: number;
@@ -801,6 +833,8 @@ async function savePlatformVariant(params: {
     throw new Error("variant_platform_mismatch");
   }
 
+  const persistedTitle = params.platform === "youtube" ? params.title?.trim() || null : null;
+
   const preferredConnectedAccounts =
     params.preferredConnectedAccountIds === undefined
       ? undefined
@@ -809,16 +843,28 @@ async function savePlatformVariant(params: {
           workspaceId: params.workspaceId,
           platform: params.platform,
         });
+  const sanitizedSettings =
+    params.platform === "youtube"
+    && params.settings?.youtubePlaylistSelection
+    && preferredConnectedAccounts !== undefined
+    && !preferredConnectedAccounts.some(
+      (account) => account.id === params.settings?.youtubePlaylistSelection?.connectedAccountId,
+    )
+      ? (({
+          youtubePlaylistSelection: _ignoredPlaylistSelection,
+          ...remainingSettings
+        }) => remainingSettings)(params.settings)
+      : params.settings;
 
   if (existingVariant) {
     await db.transaction(async (tx) => {
       await tx
         .update(variants)
         .set({
-          title: null,
+          title: persistedTitle,
           body: params.body,
           status: persistedStatus,
-          settings: params.settings ?? {},
+          settings: sanitizedSettings ?? {},
           validationIssues,
           updatedAt: new Date(),
         })
@@ -856,10 +902,10 @@ async function savePlatformVariant(params: {
       .values({
         contentItemId: params.contentItemId,
         platform: params.platform,
-        title: null,
+        title: persistedTitle,
         body: params.body,
         status: persistedStatus,
-        settings: params.settings ?? {},
+        settings: sanitizedSettings ?? {},
         validationIssues,
       })
       .returning({
@@ -1018,9 +1064,13 @@ export async function autosaveVariant(input: {
   contentItemId: number;
   variantId: number | null;
   platform: EditablePlatform;
+  title?: string;
   body: string;
   preferredConnectedAccountIds: number[];
   tiktokPhotoMusicMode?: TikTokPhotoMusicMode;
+  youtubePrivacyStatus?: YouTubePrivacyStatus;
+  youtubePlaylistId?: string;
+  youtubePlaylistConnectedAccountId?: number | null;
 }): Promise<AutosaveVariantResult> {
   const contentItemId = input.contentItemId;
   const variantId = input.variantId;
@@ -1069,6 +1119,7 @@ export async function autosaveVariant(input: {
       contentItemId,
       platform,
       requestedStatus: "ready",
+      title: input.title,
       body,
       variantId,
       workspaceId: workspace.id,
@@ -1076,6 +1127,9 @@ export async function autosaveVariant(input: {
       settings: getVariantSettings({
         platform,
         tiktokPhotoMusicMode: input.tiktokPhotoMusicMode,
+        youtubePrivacyStatus: input.youtubePrivacyStatus,
+        youtubePlaylistId: input.youtubePlaylistId,
+        youtubePlaylistConnectedAccountId: input.youtubePlaylistConnectedAccountId,
       }),
     });
     const savedAt = new Date().toISOString();
@@ -2053,9 +2107,15 @@ export async function upsertVariant(formData: FormData) {
   const rawVariantId = readText(formData, "variantId");
   const variantId = rawVariantId ? Number(rawVariantId) : null;
   const platform = readText(formData, "platform") as EditablePlatform;
+  const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
   const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
+  const youtubePrivacyStatus = readText(formData, "youtubePrivacyStatus") as YouTubePrivacyStatus;
+  const youtubePlaylistId = readText(formData, "youtubePlaylistId");
+  const youtubePlaylistConnectedAccountId = Number(
+    readText(formData, "youtubePlaylistConnectedAccountId"),
+  );
   const preferredConnectedAccountIds = readNumberList(formData, "connectedAccountIds");
 
   if (!contentItemId) {
@@ -2107,6 +2167,7 @@ export async function upsertVariant(formData: FormData) {
       contentItemId,
       platform,
       requestedStatus: status,
+      title,
       body,
       variantId,
       workspaceId: workspace.id,
@@ -2114,6 +2175,12 @@ export async function upsertVariant(formData: FormData) {
       settings: getVariantSettings({
         platform,
         tiktokPhotoMusicMode,
+        youtubePrivacyStatus,
+        youtubePlaylistId,
+        youtubePlaylistConnectedAccountId: Number.isInteger(youtubePlaylistConnectedAccountId)
+          && youtubePlaylistConnectedAccountId > 0
+          ? youtubePlaylistConnectedAccountId
+          : null,
       }),
     });
   } catch (error) {
@@ -2173,9 +2240,15 @@ export async function scheduleVariantPublication(formData: FormData) {
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
   const platform = readText(formData, "platform") as EditablePlatform;
   const scheduledForInput = readText(formData, "scheduledFor");
+  const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
   const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
+  const youtubePrivacyStatus = readText(formData, "youtubePrivacyStatus") as YouTubePrivacyStatus;
+  const youtubePlaylistId = readText(formData, "youtubePlaylistId");
+  const youtubePlaylistConnectedAccountId = Number(
+    readText(formData, "youtubePlaylistConnectedAccountId"),
+  );
 
   if (!contentItemId) {
     redirect("/queue?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
@@ -2226,6 +2299,7 @@ export async function scheduleVariantPublication(formData: FormData) {
       contentItemId,
       platform,
       requestedStatus: status,
+      title,
       body,
       variantId,
       workspaceId: workspace.id,
@@ -2233,6 +2307,12 @@ export async function scheduleVariantPublication(formData: FormData) {
       settings: getVariantSettings({
         platform,
         tiktokPhotoMusicMode,
+        youtubePrivacyStatus,
+        youtubePlaylistId,
+        youtubePlaylistConnectedAccountId: Number.isInteger(youtubePlaylistConnectedAccountId)
+          && youtubePlaylistConnectedAccountId > 0
+          ? youtubePlaylistConnectedAccountId
+          : null,
       }),
     });
   } catch (error) {
@@ -2430,11 +2510,17 @@ export async function scheduleAllPublications(formData: FormData) {
     ? (rawActivePlatform as EditablePlatform)
     : undefined;
   const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
+  const youtubePrivacyStatus = readText(formData, "youtubePrivacyStatus") as YouTubePrivacyStatus;
+  const youtubePlaylistId = readText(formData, "youtubePlaylistId");
+  const youtubePlaylistConnectedAccountId = Number(
+    readText(formData, "youtubePlaylistConnectedAccountId"),
+  );
   const includedPlatforms = readTextList(formData, "includedPlatforms").filter((platform) =>
     isEditablePlatform(platform),
   ) as EditablePlatform[];
   const rawVariantId = readText(formData, "variantId");
   const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
@@ -2535,6 +2621,7 @@ export async function scheduleAllPublications(formData: FormData) {
         contentItemId,
         platform: activePlatform,
         requestedStatus: status,
+        title,
         body,
         variantId,
         workspaceId: workspace.id,
@@ -2542,6 +2629,12 @@ export async function scheduleAllPublications(formData: FormData) {
         settings: getVariantSettings({
           platform: activePlatform,
           tiktokPhotoMusicMode,
+          youtubePrivacyStatus,
+          youtubePlaylistId,
+          youtubePlaylistConnectedAccountId: Number.isInteger(youtubePlaylistConnectedAccountId)
+            && youtubePlaylistConnectedAccountId > 0
+            ? youtubePlaylistConnectedAccountId
+            : null,
         }),
       });
     } catch (error) {
