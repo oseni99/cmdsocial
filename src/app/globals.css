@@ -170,6 +170,28 @@ main {
   transform: translateY(-1px);
 }
 
+.workspace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.74);
+  padding: 0.5rem 0.85rem;
+}
+
+.workspace-chip__label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.workspace-chip__name {
+  font-weight: 700;
+}
+
 .stats {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }

@@ -1,5 +1,7 @@
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { and, asc, eq, sql } from "drizzle-orm";
 
+import { AuthRequiredError } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { getDatabaseSetupHint } from "@/lib/db/config";
 import {
@@ -158,7 +160,15 @@ export async function getQueueWorkspaceState(): Promise<QueueWorkspaceState> {
       },
       items,
     };
-  } catch {
+  } catch (error) {
+    if (isRedirectError(error)) {
+      throw error;
+    }
+
+    if (error instanceof AuthRequiredError) {
+      throw error;
+    }
+
     return {
       status: "error",
       message: `Database unavailable. ${getDatabaseSetupHint()}`,

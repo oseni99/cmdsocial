@@ -93,6 +93,16 @@ export const publicationEventActorTypeEnum = pgEnum("publication_event_actor_typ
   "worker",
   "system",
 ]);
+export const workspaceMembershipRoleEnum = pgEnum("workspace_membership_role", [
+  "owner",
+  "member",
+]);
+export const workspaceInvitationStatusEnum = pgEnum("workspace_invitation_status", [
+  "pending",
+  "accepted",
+  "revoked",
+  "expired",
+]);
 export const providerWebhookStatusEnum = pgEnum("provider_webhook_status", [
   "received",
   "handled",
@@ -108,6 +118,10 @@ export const users = pgTable(
     id: serial("id").primaryKey(),
     email: varchar("email", { length: 255 }).notNull(),
     displayName: varchar("display_name", { length: 255 }),
+    googleSubject: varchar("google_subject", { length: 255 }),
+    passwordHash: text("password_hash"),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    activeWorkspaceId: integer("active_workspace_id"),
     timezone: varchar("timezone", { length: 100 }).notNull().default("UTC"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -118,6 +132,54 @@ export const users = pgTable(
   },
   (table) => ({
     emailUnique: uniqueIndex("users_email_unique").on(table.email),
+    googleSubjectUnique: uniqueIndex("users_google_subject_unique").on(table.googleSubject),
+  }),
+);
+
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    userIdx: index("user_sessions_user_idx").on(table.userId),
+    expiresAtIdx: index("user_sessions_expires_at_idx").on(table.expiresAt),
+    tokenHashUnique: uniqueIndex("user_sessions_token_hash_unique").on(
+      table.tokenHash,
+    ),
+  }),
+);
+
+export const authMagicLinks = pgTable(
+  "auth_magic_links",
+  {
+    id: serial("id").primaryKey(),
+    email: varchar("email", { length: 255 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    redirectTo: varchar("redirect_to", { length: 1024 }).notNull().default("/content"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    emailIdx: index("auth_magic_links_email_idx").on(table.email),
+    expiresAtIdx: index("auth_magic_links_expires_at_idx").on(table.expiresAt),
+    tokenHashUnique: uniqueIndex("auth_magic_links_token_hash_unique").on(
+      table.tokenHash,
+    ),
   }),
 );
 
@@ -139,6 +201,66 @@ export const workspaces = pgTable(
   },
   (table) => ({
     userIdx: index("workspaces_user_idx").on(table.userId),
+  }),
+);
+
+export const workspaceMemberships = pgTable(
+  "workspace_memberships",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: workspaceMembershipRoleEnum("role").notNull().default("member"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    workspaceIdx: index("workspace_memberships_workspace_idx").on(table.workspaceId),
+    userIdx: index("workspace_memberships_user_idx").on(table.userId),
+    userWorkspaceUnique: uniqueIndex("workspace_memberships_user_workspace_unique").on(
+      table.workspaceId,
+      table.userId,
+    ),
+  }),
+);
+
+export const workspaceInvitations = pgTable(
+  "workspace_invitations",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    invitedByUserId: integer("invited_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    invitedEmail: varchar("invited_email", { length: 255 }).notNull(),
+    role: workspaceMembershipRoleEnum("role").notNull().default("member"),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    status: workspaceInvitationStatusEnum("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    workspaceIdx: index("workspace_invitations_workspace_idx").on(table.workspaceId),
+    invitedEmailIdx: index("workspace_invitations_invited_email_idx").on(table.invitedEmail),
+    statusIdx: index("workspace_invitations_status_idx").on(table.status),
+    tokenHashUnique: uniqueIndex("workspace_invitations_token_hash_unique").on(table.tokenHash),
   }),
 );
 

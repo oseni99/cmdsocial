@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { getCurrentSession } from "@/lib/auth/session";
+
 const workspaceAreas = [
   {
     title: "Ideas Inbox",
@@ -41,7 +43,9 @@ const milestones = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const session = await getCurrentSession();
+
   return (
     <main>
       <div className="shell">
@@ -56,15 +60,28 @@ export default function Home() {
                 posts move through publishing with clear health and history.
               </p>
               <div className="hero__actions">
-                <Link className="button" href="/content">
-                  Create content
-                </Link>
-                <Link className="button--ghost" href="/publishing">
-                  Open publishing
-                </Link>
-                <Link className="button--ghost" href="/connections">
-                  Manage connections
-                </Link>
+                {session ? (
+                  <>
+                    <Link className="button" href="/content">
+                      Create content
+                    </Link>
+                    <Link className="button--ghost" href="/publishing">
+                      Open publishing
+                    </Link>
+                    <Link className="button--ghost" href="/connections">
+                      Manage connections
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link className="button" href="/signup">
+                      Create account
+                    </Link>
+                    <Link className="button--ghost" href="/login">
+                      Log in
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
             <div className="stats">

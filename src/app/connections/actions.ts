@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getDb } from "@/lib/db/client";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireWorkspaceOwner } from "@/lib/db/workspace";
 import { connectedAccounts } from "@/lib/db/schema";
 
 type FeedbackKind = "success" | "error";
@@ -70,7 +70,7 @@ export async function renameConnectedAccount(formData: FormData) {
     );
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
 
   const accountRows = await db
