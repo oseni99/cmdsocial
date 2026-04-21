@@ -1,5 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
+import { hashPassword } from "../src/lib/auth/password";
+import { normalizeEmail } from "../src/lib/auth/user-provisioning";
 import { getDb } from "../src/lib/db/client";
 import {
   connectedAccounts,
@@ -8,12 +10,15 @@ import {
   providerAuthorizations,
   users,
   variants,
+  workspaceMemberships,
   workspaces,
 } from "../src/lib/db/schema";
 
 async function seed() {
   const db = getDb();
-  const seededEmail = "demo@cmdsocial.app";
+  const seededEmail = normalizeEmail("demo@cmdsocial.app");
+  const demoPassword = process.env.DEMO_USER_PASSWORD?.trim() || "demo12345";
+  const demoPasswordHash = await hashPassword(demoPassword);
   const demoXAccessToken = process.env.DEMO_X_ACCESS_TOKEN?.trim() || null;
   const demoXRefreshToken = process.env.DEMO_X_REFRESH_TOKEN?.trim() || null;
   const demoXTokenExpiresAt = process.env.DEMO_X_TOKEN_EXPIRES_AT
@@ -36,6 +41,7 @@ async function seed() {
       .values({
         email: seededEmail,
         displayName: "Demo Creator",
+        passwordHash: demoPasswordHash,
         timezone: "America/Chicago",
       })
       .returning({ id: users.id });
@@ -65,6 +71,42 @@ async function seed() {
 
     workspaceId = insertedWorkspaces[0].id;
   }
+
+  await db
+    .update(users)
+    .set({
+      activeWorkspaceId: workspaceId,
+      passwordHash: demoPasswordHash,
+    })
+    .where(eq(users.id, userId));
+
+  const existingMemberships = await db
+    .select({
+      id: workspaceMemberships.id,
+    })
+    .from(workspaceMemberships)
+    .where(
+      and(
+        eq(workspaceMemberships.workspaceId, workspaceId),
+        eq(workspaceMemberships.userId, userId),
+      ),
+    )
+    .limit(1);
+
+  if (!existingMemberships[0]) {
+    await db.insert(workspaceMemberships).values({
+      workspaceId,
+      userId,
+      role: "owner",
+    });
+  }
+
+  await db
+    .update(users)
+    .set({
+      activeWorkspaceId: workspaceId,
+    })
+    .where(eq(users.id, userId));
 
   await db.delete(publications);
   await db.delete(connectedAccounts);

@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { renameConnectedAccount } from "./actions";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
+import { canManageWorkspaceConnections } from "@/lib/workspaces/settings";
 import {
   INSTAGRAM_OAUTH_SCOPES,
   getConfiguredInstagramAppUrl,
@@ -186,6 +187,8 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
     state.status === "ready"
       ? state.platformCards.filter((card) => card.availability === "planned").length
       : 0;
+  const canManageConnections =
+    state.status === "ready" ? canManageWorkspaceConnections(state.workspace.role) : false;
 
   return (
     <main>
@@ -392,13 +395,27 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
             </div>
             <div className="content-card__actions">
               <div className="action-cluster">
-                <Link className="button" href={xConnectStartUrl}>
-                  {primaryXConnection ? "Reconnect X" : "Connect X"}
-                </Link>
+                {canManageConnections ? (
+                  <Link className="button" href={xConnectStartUrl}>
+                    {primaryXConnection ? "Reconnect X" : "Connect X"}
+                  </Link>
+                ) : (
+                  <span aria-disabled="true" className="button--disabled">
+                    Connection changes are owner-only
+                  </span>
+                )}
                 <Link className="button--ghost" href="/publishing">
                   Open publishing history
                 </Link>
               </div>
+              {!canManageConnections ? (
+                <div className="empty-state" style={{ marginTop: "1rem" }}>
+                  <p className="table__copy">
+                    Members can review connection health here, but only workspace owners can connect,
+                    reconnect, or relabel shared publishing accounts.
+                  </p>
+                </div>
+              ) : null}
             </div>
           </article>
 
@@ -503,33 +520,39 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                               open={focusAccountId === account.id}
                             >
                               <summary className="editor-panel__summary">Rename label</summary>
-                              <form action={renameConnectedAccount} className="compact-form form-stack">
-                                <input name="accountId" type="hidden" value={account.id} />
-                                <label className="field">
-                                  <span className="field__label">Custom label</span>
-                                  <input
-                                    className="field__input"
-                                    defaultValue={account.accountLabel}
-                                    maxLength={255}
-                                    name="userLabel"
-                                    placeholder="myrand4acct"
-                                    type="text"
-                                  />
-                                </label>
-                                {feedback === "error" &&
-                                focusAccountId === account.id &&
-                                activeForm === "rename" ? (
-                                  <p className="form-feedback form-feedback--error">{message}</p>
-                                ) : null}
-                                <div className="action-row">
-                                  <button className="button" type="submit">
-                                    Save label
-                                  </button>
-                                  <p className="table__subcopy">
-                                    Use the name you want to see later in the scheduler dropdown.
-                                  </p>
-                                </div>
-                              </form>
+                              {canManageConnections ? (
+                                <form action={renameConnectedAccount} className="compact-form form-stack">
+                                  <input name="accountId" type="hidden" value={account.id} />
+                                  <label className="field">
+                                    <span className="field__label">Custom label</span>
+                                    <input
+                                      className="field__input"
+                                      defaultValue={account.accountLabel}
+                                      maxLength={255}
+                                      name="userLabel"
+                                      placeholder="myrand4acct"
+                                      type="text"
+                                    />
+                                  </label>
+                                  {feedback === "error" &&
+                                  focusAccountId === account.id &&
+                                  activeForm === "rename" ? (
+                                    <p className="form-feedback form-feedback--error">{message}</p>
+                                  ) : null}
+                                  <div className="action-row">
+                                    <button className="button" type="submit">
+                                      Save label
+                                    </button>
+                                    <p className="table__subcopy">
+                                      Use the name you want to see later in the scheduler dropdown.
+                                    </p>
+                                  </div>
+                                </form>
+                              ) : (
+                                <p className="table__subcopy">
+                                  Only workspace owners can relabel or reconnect shared publishing accounts.
+                                </p>
+                              )}
                             </details>
                           </div>
                         ))}
@@ -557,28 +580,34 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                           {card.actionLabel}
                         </span>
                       ) : (
-                        <Link
-                          className="button"
-                          href={
-                            card.platform === "x"
-                              ? xConnectStartUrl
-                              : card.platform === "linkedin"
-                                ? linkedInConnectStartUrl
-                                : card.platform === "instagram"
-                                  ? instagramConnectStartUrl
-                                : card.platform === "threads"
-                                  ? threadsConnectStartUrl
-                                : card.platform === "tiktok"
-                                  ? tikTokConnectStartUrl
-                                : card.platform === "youtube"
-                                  ? youtubeConnectStartUrl
-                                : card.platform === "facebook"
-                                  ? metaConnectStartUrl
-                              : (card.actionHref ?? "/connections")
-                          }
-                        >
-                          {card.actionLabel}
-                        </Link>
+                        canManageConnections ? (
+                          <Link
+                            className="button"
+                            href={
+                              card.platform === "x"
+                                ? xConnectStartUrl
+                                : card.platform === "linkedin"
+                                  ? linkedInConnectStartUrl
+                                  : card.platform === "instagram"
+                                    ? instagramConnectStartUrl
+                                    : card.platform === "threads"
+                                      ? threadsConnectStartUrl
+                                      : card.platform === "tiktok"
+                                        ? tikTokConnectStartUrl
+                                        : card.platform === "youtube"
+                                          ? youtubeConnectStartUrl
+                                          : card.platform === "facebook"
+                                            ? metaConnectStartUrl
+                                            : (card.actionHref ?? "/connections")
+                            }
+                          >
+                            {card.actionLabel}
+                          </Link>
+                        ) : (
+                          <span aria-disabled="true" className="button--disabled">
+                            {card.actionLabel}
+                          </span>
+                        )
                       )}
                       <p className="table__subcopy platform-card__footnote">
                         {card.availability === "live"

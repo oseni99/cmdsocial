@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isAuthRequiredError } from "@/lib/auth/session";
 import { requireDefaultWorkspace } from "@/lib/db/workspace";
 import { getWorkspaceMediaAssetFile } from "@/lib/media/assets";
 import { getMediaStorage } from "@/lib/media/storage";
@@ -19,7 +20,7 @@ export async function GET(_request: Request, { params }: MediaRouteProps) {
   }
 
   try {
-    const workspace = await requireDefaultWorkspace();
+    const workspace = await requireDefaultWorkspace({ onMissing: "throw" });
     const asset = await getWorkspaceMediaAssetFile({
       workspaceId: workspace.id,
       mediaAssetId,
@@ -44,7 +45,11 @@ export async function GET(_request: Request, { params }: MediaRouteProps) {
         "content-disposition": `inline; filename="${asset.originalFilename ?? `asset-${asset.assetId}`}"`,
       },
     });
-  } catch {
+  } catch (error) {
+    if (isAuthRequiredError(error)) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+
     return NextResponse.json({ error: "Media preview unavailable." }, { status: 503 });
   }
 }

@@ -1,8 +1,14 @@
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { and, desc, eq } from "drizzle-orm";
 
+import { AuthRequiredError } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { getDatabaseSetupHint } from "@/lib/db/config";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import {
+  requireCurrentUserWorkspaceAccess,
+  requireDefaultWorkspace,
+  requireWorkspaceOwner,
+} from "@/lib/db/workspace";
 import {
   connectedAccounts,
   providerAuthorizations,
@@ -35,6 +41,7 @@ import type {
 } from "@/lib/connections/x-oauth";
 
 type DefaultWorkspace = Awaited<ReturnType<typeof requireDefaultWorkspace>>;
+type WorkspaceAccess = Awaited<ReturnType<typeof requireCurrentUserWorkspaceAccess>>;
 export type ConnectablePlatform =
   | "x"
   | "linkedin"
@@ -88,7 +95,7 @@ export type PlatformConnectionCard = {
 export type ConnectionsWorkspaceState =
   | {
       status: "ready";
-      workspace: DefaultWorkspace;
+      workspace: WorkspaceAccess;
       items: WorkspaceConnection[];
       platformCards: PlatformConnectionCard[];
       summary: {
@@ -616,7 +623,7 @@ async function findSeedPlaceholderLinkedInAccount(workspaceId: number) {
 
 export async function getConnectionsWorkspaceState(): Promise<ConnectionsWorkspaceState> {
   try {
-    const workspace = await requireDefaultWorkspace();
+    const workspace = await requireCurrentUserWorkspaceAccess();
     const db = getDb();
 
     const rows = await db
@@ -672,6 +679,14 @@ export async function getConnectionsWorkspaceState(): Promise<ConnectionsWorkspa
       primaryXConnection: items.find((item) => item.platform === "x") ?? null,
     };
   } catch (error) {
+    if (isRedirectError(error)) {
+      throw error;
+    }
+
+    if (error instanceof AuthRequiredError) {
+      throw error;
+    }
+
     if (error instanceof Error && error.message.includes("No default workspace found")) {
       return {
         status: "empty",
@@ -690,7 +705,7 @@ export async function saveXConnectionForDefaultWorkspace(params: {
   user: XAuthenticatedUser;
   tokens: XOAuthTokens;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const provider = "x" as const;
@@ -797,7 +812,7 @@ export async function saveXOAuth1MediaCredentialsForDefaultWorkspace(params: {
   providerUserId: string;
   tokens: XOAuth1AccessTokens;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const existingAuthorization = await findProviderAuthorization(
@@ -831,7 +846,7 @@ export async function saveLinkedInConnectionForDefaultWorkspace(params: {
   user: LinkedInAuthenticatedUser;
   tokens: LinkedInOAuthTokens;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const provider = "linkedin" as const;
@@ -942,7 +957,7 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
   tokens: MetaOAuthTokens;
   destinations: MetaDiscoveredDestinations;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const provider = "meta" as const;
@@ -1103,7 +1118,7 @@ export async function saveThreadsConnectionForDefaultWorkspace(params: {
   user: ThreadsAuthenticatedUser;
   tokens: ThreadsOAuthTokens;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const provider = "threads" as const;
@@ -1206,7 +1221,7 @@ export async function saveTikTokConnectionForDefaultWorkspace(params: {
   user: TikTokAuthenticatedUser;
   tokens: TikTokOAuthTokens;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const provider = "tiktok" as const;
@@ -1310,7 +1325,7 @@ export async function saveYouTubeConnectionForDefaultWorkspace(params: {
   channel: YouTubeAuthenticatedChannel;
   tokens: YouTubeOAuthTokens;
 }) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceOwner();
   const db = getDb();
   const now = new Date();
   const provider = "youtube" as const;

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isAuthRequiredError } from "@/lib/auth/session";
 import { getDatabaseSetupHint } from "@/lib/db/config";
 import { requireDefaultWorkspace } from "@/lib/db/workspace";
 import {
@@ -90,7 +91,7 @@ function getSummary(status: WorkerHealthStatus, params: {
 
 export async function GET() {
   try {
-    const workspace = await requireDefaultWorkspace();
+    const workspace = await requireDefaultWorkspace({ onMissing: "throw" });
     const [queueHealth, workerHeartbeat] = await Promise.all([
       getQueueWorkerHealthSummary(workspace.id),
       getQueueWorkerHeartbeatStatus(),
@@ -135,6 +136,22 @@ export async function GET() {
       },
     );
   } catch (error) {
+    if (isAuthRequiredError(error)) {
+      return NextResponse.json(
+        {
+          status: "error",
+          checkedAt: new Date().toISOString(),
+          summary: "Authentication required.",
+        },
+        {
+          status: 401,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
+
     const message =
       error instanceof Error && error.message.includes("No default workspace found")
         ? error.message

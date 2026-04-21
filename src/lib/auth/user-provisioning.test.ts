@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  buildDefaultWorkspaceName,
+  isValidEmail,
+  normalizeEmail,
+} from "./user-provisioning";
+
+test("normalizeEmail trims and lowercases email addresses", () => {
+  assert.equal(normalizeEmail("  OluwaTosin@Example.COM "), "oluwatosin@example.com");
+});
+
+test("isValidEmail requires basic email shape", () => {
+  assert.equal(isValidEmail("missing-at-symbol"), false);
+  assert.equal(isValidEmail("creator@example.com"), true);
+});
+
+test("buildDefaultWorkspaceName always uses the standard default workspace name", () => {
+  assert.equal(
+    buildDefaultWorkspaceName({
+      displayName: "Oluwatosin",
+      email: "creator@example.com",
+    }),
+    "default-cmd",
+  );
+  assert.equal(
+    buildDefaultWorkspaceName({
+      displayName: "",
+      email: "cmd.social@example.com",
+    }),
+    "default-cmd",
+  );
+});

@@ -1,14 +1,35 @@
+import { redirect } from "next/navigation";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+
+import {
+  AuthRequiredError,
+  getCurrentUserDefaultWorkspace,
+  getCurrentSession,
+  getSessionCookieState,
+} from "@/lib/auth/session";
 
 import { getDb } from "./client";
 import { getDatabaseSetupHint } from "./config";
-import { contentItems, users, variants, workspaces } from "./schema";
+import {
+  contentItems,
+  users,
+  variants,
+  workspaceMemberships,
+  workspaces,
+} from "./schema";
 
 type WorkspaceSummary = {
   id: number;
   name: string;
   ownerName: string | null;
   ownerEmail: string;
+};
+
+export type WorkspaceAccess = WorkspaceSummary & {
+  membershipId: number;
+  role: "owner" | "member";
+  currentUserId: number;
 };
 
 export type WorkspaceState<T> =
@@ -26,7 +47,13 @@ export type WorkspaceState<T> =
       message: string;
     };
 
-async function getDefaultWorkspace() {
+export function hasWorkspaceAccessSession(
+  session: Awaited<ReturnType<typeof getCurrentSession>>,
+): session is NonNullable<Awaited<ReturnType<typeof getCurrentSession>>> {
+  return session !== null;
+}
+
+async function getSystemDefaultWorkspace() {
   const db = getDb();
 
   const rows = await db
@@ -45,14 +72,147 @@ async function getDefaultWorkspace() {
   return rows[0] ?? null;
 }
 
-export async function requireDefaultWorkspace() {
+export async function getCurrentUserWorkspaceAccess() {
+  const session = await getCurrentSession();
+
+  if (!hasWorkspaceAccessSession(session)) {
+    return null;
+  }
+
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      id: workspaces.id,
+      name: workspaces.name,
+      ownerName: users.displayName,
+      ownerEmail: users.email,
+      membershipId: workspaceMemberships.id,
+      role: workspaceMemberships.role,
+    })
+    .from(workspaces)
+    .innerJoin(
+      workspaceMemberships,
+      eq(workspaceMemberships.workspaceId, workspaces.id),
+    )
+    .innerJoin(users, eq(users.id, workspaces.userId))
+    .where(
+      and(
+        eq(workspaceMemberships.userId, session.userId),
+        eq(workspaces.id, session.activeWorkspaceId ?? -1),
+      ),
+    )
+    .orderBy(workspaces.id)
+    .limit(1);
+
+  const row = rows[0];
+
+  if (!row) {
+    const fallbackRows = await db
+      .select({
+        id: workspaces.id,
+        name: workspaces.name,
+        ownerName: users.displayName,
+        ownerEmail: users.email,
+        membershipId: workspaceMemberships.id,
+        role: workspaceMemberships.role,
+      })
+      .from(workspaces)
+      .innerJoin(
+        workspaceMemberships,
+        eq(workspaceMemberships.workspaceId, workspaces.id),
+      )
+      .innerJoin(users, eq(users.id, workspaces.userId))
+      .where(eq(workspaceMemberships.userId, session.userId))
+      .orderBy(workspaces.id)
+      .limit(1);
+
+    const fallbackRow = fallbackRows[0];
+
+    if (!fallbackRow) {
+      return null;
+    }
+
+    await db
+      .update(users)
+      .set({
+        activeWorkspaceId: fallbackRow.id,
+      })
+      .where(eq(users.id, session.userId));
+
+    return {
+      ...fallbackRow,
+      role: fallbackRow.role as "owner" | "member",
+      currentUserId: session.userId,
+    } satisfies WorkspaceAccess;
+  }
+
+  return {
+    ...row,
+    role: row.role as "owner" | "member",
+    currentUserId: session.userId,
+  } satisfies WorkspaceAccess;
+}
+
+async function getDefaultWorkspace() {
+  const cookieState = await getSessionCookieState();
+
+  if (cookieState.available) {
+    const workspace = await getCurrentUserDefaultWorkspace();
+    return workspace;
+  }
+
+  return getSystemDefaultWorkspace();
+}
+
+export async function requireDefaultWorkspace(options?: {
+  onMissing?: "redirect" | "throw";
+}) {
   const workspace = await getDefaultWorkspace();
 
   if (!workspace) {
+    const cookieState = await getSessionCookieState();
+
+    if (cookieState.available) {
+      if (options?.onMissing === "throw") {
+        throw new AuthRequiredError("No signed-in workspace found.");
+      }
+
+      redirect("/login");
+    }
+
     throw new Error("No default workspace found. Run `pnpm db:seed` to create one.");
   }
 
   return workspace;
+}
+
+export async function requireCurrentUserWorkspaceAccess(options?: {
+  onMissing?: "redirect" | "throw";
+}) {
+  const access = await getCurrentUserWorkspaceAccess();
+
+  if (access) {
+    return access;
+  }
+
+  if (options?.onMissing === "throw") {
+    throw new AuthRequiredError("No signed-in workspace found.");
+  }
+
+  redirect("/login");
+}
+
+export async function requireWorkspaceOwner(options?: {
+  onMissing?: "redirect" | "throw";
+}) {
+  const access = await requireCurrentUserWorkspaceAccess(options);
+
+  if (access.role === "owner") {
+    return access;
+  }
+
+  throw new Error("Workspace owner access required.");
 }
 
 export async function getIdeasWorkspaceState(): Promise<
@@ -70,15 +230,8 @@ export async function getIdeasWorkspaceState(): Promise<
   >
 > {
   try {
-    const workspace = await getDefaultWorkspace();
+    const workspace = await requireDefaultWorkspace();
     const db = getDb();
-
-    if (!workspace) {
-      return {
-        status: "empty",
-        message: "No workspace data yet. Start Postgres, run the seed, and reload this page.",
-      };
-    }
 
     const rows = await db
       .select({
@@ -107,7 +260,15 @@ export async function getIdeasWorkspaceState(): Promise<
         status: row.archivedAt ? "archived" : "active",
       })),
     };
-  } catch {
+  } catch (error) {
+    if (isRedirectError(error)) {
+      throw error;
+    }
+
+    if (error instanceof AuthRequiredError) {
+      throw error;
+    }
+
     return {
       status: "error",
       message: `Database unavailable. ${getDatabaseSetupHint()}`,
@@ -129,15 +290,8 @@ export async function getContentWorkspaceState(): Promise<
   >
 > {
   try {
-    const workspace = await getDefaultWorkspace();
+    const workspace = await requireDefaultWorkspace();
     const db = getDb();
-
-    if (!workspace) {
-      return {
-        status: "empty",
-        message: "No workspace data yet. Start Postgres, run the seed, and reload this page.",
-      };
-    }
 
     const rows = await db
       .select({
@@ -174,7 +328,15 @@ export async function getContentWorkspaceState(): Promise<
         variantCount: row.variantCount,
       })),
     };
-  } catch {
+  } catch (error) {
+    if (isRedirectError(error)) {
+      throw error;
+    }
+
+    if (error instanceof AuthRequiredError) {
+      throw error;
+    }
+
     return {
       status: "error",
       message: `Database unavailable. ${getDatabaseSetupHint()}`,
