@@ -8,6 +8,8 @@ import {
   updateContentListItem,
 } from "./actions";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
+import { getConnectionsWorkspaceState } from "@/lib/connections/service";
+import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +64,7 @@ function getSingleParam(
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getContentWorkspaceState();
+  const connectionsState = state.status === "ready" ? await getConnectionsWorkspaceState() : null;
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const form = getSingleParam(resolvedSearchParams, "form");
@@ -78,6 +81,13 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
     state.status === "ready"
       ? state.items.filter((item) => item.status === "archived").length
       : 0;
+  const firstRunGuidance =
+    state.status === "ready" && connectionsState?.status === "ready"
+      ? getFirstRunGuidance({
+          contentCount: state.items.length,
+          connectionCount: connectionsState.summary.totalConnections,
+        })
+      : null;
 
   return (
     <main>
@@ -85,12 +95,12 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
         <section className="hero">
           <div className="hero__content">
             <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Content workspace</p>
-              <h1 className="hero__title">Create once, refine in one place.</h1>
+              <p className="hero__eyebrow">Content library</p>
+              <h1 className="hero__title">Write the main post once, then tailor it where you need to.</h1>
               <p className="hero__copy">
-                This is the main authoring hub. Start a post from scratch, keep the
-                core message central, and open the content item directly to shape
-                platform versions and scheduling.
+                This is where your posts start. Write the main version here, then open a
+                post when you want to fine-tune the wording, media, or publishing setup for
+                a specific channel.
               </p>
             </div>
             <div className="stats">
@@ -106,15 +116,18 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                 </p>
               </article>
               <article className="stat">
-                <p className="stat__title">Content loaded</p>
+                <p className="stat__title">Posts in progress</p>
                 <p className="stat__value">{state.status === "ready" ? state.items.length : 0}</p>
-                <p className="stat__copy">Draft-stage and ready-to-publish posts now share one content lifecycle.</p>
+                <p className="stat__copy">
+                  Drafts, ready posts, and archived work all stay in one place so your
+                  publishing plan is easier to manage.
+                </p>
               </article>
             </div>
           </div>
           <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
+            <Link className="nav__link" href="/dashboard">
+              Dashboard
             </Link>
             <Link className="nav__link" href="/ideas">
               Ideas
@@ -148,10 +161,11 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           <article className="card form-card">
             <div>
               <p className="section__eyebrow">New content</p>
-              <h2 className="section__title form-card__title">Start a new post from scratch</h2>
+              <h2 className="section__title form-card__title">Start with the post you want to share.</h2>
             </div>
             <p className="card__copy">
-              Start with the message itself and move straight into the content detail view to adapt it for each platform.
+              Capture the core message first. Once it feels right, open the post and make
+              only the channel-specific changes that actually improve it.
             </p>
             {feedback === "error" && form === "create" && message ? (
               <p className="form-feedback form-feedback--error">{message}</p>
@@ -176,7 +190,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           <article className="panel section">
             <div>
               <p className="section__eyebrow">Content library</p>
-              <h2 className="section__title form-card__title">Posts already in the workspace</h2>
+              <h2 className="section__title form-card__title">Everything your workspace is planning to publish.</h2>
             </div>
             {state.status === "ready" ? (
               <div className="content-library__summary">
@@ -198,9 +212,23 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               </div>
             ) : state.items.length === 0 ? (
               <div className="empty-state">
-                <p className="table__copy">
-                  No content yet. Create one here or turn an idea into content to start the publishing pipeline.
+                <p className="section__eyebrow">
+                  {firstRunGuidance?.eyebrow ?? "First content"}
                 </p>
+                <h3 className="card__title">
+                  {firstRunGuidance?.title ?? "Create your first post"}
+                </h3>
+                <p className="table__copy">
+                  {firstRunGuidance?.copy ??
+                    "No posts yet. Start one here or turn an idea into a post so you can begin scheduling."}
+                </p>
+                {firstRunGuidance?.secondaryAction ? (
+                  <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                    <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
+                      {firstRunGuidance.secondaryAction.label}
+                    </Link>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="list-stack">

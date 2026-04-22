@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { renameConnectedAccount } from "./actions";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
+import { getContentWorkspaceState } from "@/lib/db/workspace";
+import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { canManageWorkspaceConnections } from "@/lib/workspaces/settings";
 import {
   INSTAGRAM_OAUTH_SCOPES,
@@ -149,6 +151,7 @@ function getReconnectGuidance(params: {
 export default async function ConnectionsPage({ searchParams }: ConnectionsPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getConnectionsWorkspaceState();
+  const contentState = state.status === "ready" ? await getContentWorkspaceState() : null;
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const focusAccountId = Number(getSingleParam(resolvedSearchParams, "focusAccountId"));
@@ -189,6 +192,13 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
       : 0;
   const canManageConnections =
     state.status === "ready" ? canManageWorkspaceConnections(state.workspace.role) : false;
+  const firstRunGuidance =
+    state.status === "ready" && contentState?.status === "ready"
+      ? getFirstRunGuidance({
+          contentCount: contentState.items.length,
+          connectionCount: state.summary.totalConnections,
+        })
+      : null;
 
   return (
     <main>
@@ -197,11 +207,11 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           <div className="hero__content">
             <div className="hero__copy-wrap">
               <p className="hero__eyebrow">Connections</p>
-              <h1 className="hero__title">Keep publishing accounts healthy before the queue needs them.</h1>
+              <h1 className="hero__title">Connect the accounts you publish to and keep them ready.</h1>
               <p className="hero__copy">
-                X, LinkedIn, Instagram, Threads, Facebook, TikTok, and YouTube now feed the same
-                multi-account workspace model so the publishing layer can target
-                real connected accounts instead of seeded placeholders.
+                This is where your workspace keeps every publishing account in one
+                place, so your team can connect new channels, spot a needed reconnect,
+                and stay ready before it is time to post.
               </p>
             </div>
             <div className="stats">
@@ -217,26 +227,29 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                 </p>
               </article>
               <article className="stat">
-                <p className="stat__title">Saved accounts</p>
+                <p className="stat__title">Connected accounts</p>
                 <p className="stat__value">
                   {state.status === "ready" ? state.summary.totalConnections : 0}
                 </p>
-                <p className="stat__copy">Each connection records token health and reconnect state.</p>
+                <p className="stat__copy">
+                  See every account this workspace can publish through and keep the
+                  labels clear for the rest of the team.
+                </p>
               </article>
               <article className="stat">
-                <p className="stat__title">Platforms shown</p>
+                <p className="stat__title">Channels available</p>
                 <p className="stat__value">{state.status === "ready" ? state.platformCards.length : 6}</p>
                 <p className="stat__copy">
                   {primaryXConnection
-                    ? `${primaryXConnection.accountLabel} is one of the X accounts the publishing flow can use next.`
-                    : "X, LinkedIn, Instagram, Threads, Facebook, TikTok, and YouTube now live together in the same workspace model."}
+                    ? `${primaryXConnection.accountLabel} is one of the accounts this workspace can use the next time you publish to X.`
+                    : "You can manage X, LinkedIn, Instagram, Threads, Facebook, TikTok, and YouTube from the same workspace."}
                 </p>
               </article>
             </div>
           </div>
           <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
+            <Link className="nav__link" href="/dashboard">
+              Dashboard
             </Link>
             <Link className="nav__link" href="/ideas">
               Ideas
@@ -300,16 +313,33 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           </section>
         ) : null}
 
+        {state.status === "ready" && state.summary.totalConnections === 0 && firstRunGuidance ? (
+          <section className="panel feedback-banner">
+            <p className="feedback-banner__title">{firstRunGuidance.title}</p>
+            <p className="feedback-banner__copy">{firstRunGuidance.copy}</p>
+            <div className="action-row">
+              <Link className="button" href={firstRunGuidance.primaryAction.href}>
+                {firstRunGuidance.primaryAction.label}
+              </Link>
+              {firstRunGuidance.secondaryAction ? (
+                <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
+                  {firstRunGuidance.secondaryAction.label}
+                </Link>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
         <section className="panel section split-layout">
           <article className="card form-card">
             <div>
               <p className="section__eyebrow">Connection Hub</p>
-              <h2 className="section__title form-card__title">One page for every social account users will connect</h2>
+              <h2 className="section__title form-card__title">See which accounts are ready before you schedule a post.</h2>
             </div>
             <p className="card__copy">
-              The dashboard now mirrors the product direction more closely: each
-              platform gets its own card with a connect action, a status, and room
-              for account-specific health details.
+              Each platform now has one home for its connect flow, saved accounts, and
+              reconnect status. By the time you schedule a post, the account picture
+              should already be obvious.
             </p>
             <div className="content-library__summary">
               <span className="content-summary-pill">
@@ -335,64 +365,54 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               <p className="table__subcopy">
                 Active connections: {state.status === "ready" ? state.summary.activeConnections : 0}
               </p>
-              <p className="table__subcopy">X app URL: {xAppUrl}</p>
-              <p className="table__subcopy">X callback URL: {callbackUrl}</p>
-              <p className="table__subcopy">
-                X scopes: {X_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">LinkedIn app URL: {linkedInAppUrl}</p>
-              <p className="table__subcopy">LinkedIn callback URL: {linkedInCallbackUrl}</p>
-              <p className="table__subcopy">
-                LinkedIn scopes: {LINKEDIN_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">Instagram app URL: {instagramAppUrl}</p>
-              <p className="table__subcopy">Instagram callback URL: {instagramCallbackUrl}</p>
-              <p className="table__subcopy">
-                Instagram scopes: {INSTAGRAM_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">Meta app URL: {metaAppUrl}</p>
-              <p className="table__subcopy">Meta callback URL: {metaCallbackUrl}</p>
-              <p className="table__subcopy">
-                Facebook scopes: {META_FACEBOOK_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">
-                Full Meta scopes: {META_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">Threads app URL: {threadsAppUrl}</p>
-              <p className="table__subcopy">Threads callback URL: {threadsCallbackUrl}</p>
-              <p className="table__subcopy">
-                Threads scopes: {THREADS_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">TikTok app URL: {tikTokAppUrl}</p>
-              <p className="table__subcopy">TikTok callback URL: {tikTokCallbackUrl}</p>
-              <p className="table__subcopy">
-                TikTok scopes: {TIKTOK_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">YouTube app URL: {youtubeAppUrl}</p>
-              <p className="table__subcopy">YouTube callback URL: {youtubeCallbackUrl}</p>
-              <p className="table__subcopy">
-                YouTube scopes: {YOUTUBE_OAUTH_SCOPES.join(", ")}
-              </p>
-              <p className="table__subcopy">
-                Provider-specific callback hosts like Meta and YouTube can use their own `*_APP_URL` values while start routes still use the default `APP_URL`.
-              </p>
             </div>
             <div className="content-workbench__stats">
               <article className="content-mini-card">
                 <p className="section__eyebrow">What is live</p>
-                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads, TikTok, YouTube auth</p>
+                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads, TikTok, YouTube</p>
                 <p className="table__subcopy">
-                  Real direct connection flows are active on the publishing platforms, and YouTube channel auth now joins TikTok in the shared workspace model.
+                  These channels are ready for real connection flows inside the same workspace.
                 </p>
               </article>
               <article className="content-mini-card">
                 <p className="section__eyebrow">Meta today</p>
-                <p className="content-mini-card__value">Facebook Pages + YouTube auth</p>
+                <p className="content-mini-card__value">Facebook Pages and Threads live in the same account picture</p>
                 <p className="table__subcopy">
-                  Meta now focuses on Facebook Page discovery and publishing, while YouTube is connected and ready for the single-video upload slice.
+                  Facebook Pages and Threads stay grouped in one place so the team can manage them together.
                 </p>
               </article>
             </div>
+            <details className="editor-panel compact-form">
+              <summary className="editor-panel__summary">Integration details</summary>
+              <div className="metadata-grid connection-config-grid">
+                <p className="table__subcopy">X app URL: {xAppUrl}</p>
+                <p className="table__subcopy">X callback URL: {callbackUrl}</p>
+                <p className="table__subcopy">X scopes: {X_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">LinkedIn app URL: {linkedInAppUrl}</p>
+                <p className="table__subcopy">LinkedIn callback URL: {linkedInCallbackUrl}</p>
+                <p className="table__subcopy">LinkedIn scopes: {LINKEDIN_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">Instagram app URL: {instagramAppUrl}</p>
+                <p className="table__subcopy">Instagram callback URL: {instagramCallbackUrl}</p>
+                <p className="table__subcopy">Instagram scopes: {INSTAGRAM_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">Meta app URL: {metaAppUrl}</p>
+                <p className="table__subcopy">Meta callback URL: {metaCallbackUrl}</p>
+                <p className="table__subcopy">Facebook scopes: {META_FACEBOOK_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">Full Meta scopes: {META_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">Threads app URL: {threadsAppUrl}</p>
+                <p className="table__subcopy">Threads callback URL: {threadsCallbackUrl}</p>
+                <p className="table__subcopy">Threads scopes: {THREADS_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">TikTok app URL: {tikTokAppUrl}</p>
+                <p className="table__subcopy">TikTok callback URL: {tikTokCallbackUrl}</p>
+                <p className="table__subcopy">TikTok scopes: {TIKTOK_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">YouTube app URL: {youtubeAppUrl}</p>
+                <p className="table__subcopy">YouTube callback URL: {youtubeCallbackUrl}</p>
+                <p className="table__subcopy">YouTube scopes: {YOUTUBE_OAUTH_SCOPES.join(", ")}</p>
+                <p className="table__subcopy">
+                  Provider-specific callback hosts like Meta and YouTube can use their own `*_APP_URL`
+                  values while start routes still use the default `APP_URL`.
+                </p>
+              </div>
+            </details>
             <div className="content-card__actions">
               <div className="action-cluster">
                 {canManageConnections ? (
@@ -411,8 +431,8 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               {!canManageConnections ? (
                 <div className="empty-state" style={{ marginTop: "1rem" }}>
                   <p className="table__copy">
-                    Members can review connection health here, but only workspace owners can connect,
-                    reconnect, or relabel shared publishing accounts.
+                    Members can review connected accounts here, but only workspace owners can connect,
+                    reconnect, or relabel the shared accounts the team publishes through.
                   </p>
                 </div>
               ) : null}
@@ -422,7 +442,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           <article className="panel section">
             <div>
               <p className="section__eyebrow">Platform Cards</p>
-              <h2 className="section__title form-card__title">Connect each platform from the same dashboard</h2>
+              <h2 className="section__title form-card__title">Review each platform and the accounts connected to it.</h2>
             </div>
             {state.status !== "ready" ? (
               <div className="empty-state">
@@ -458,7 +478,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                     {card.accounts.length > 0 ? (
                       <div className="list-stack">
                         {card.accounts.map((account) => (
-                          <div className="attempt-panel" key={account.id}>
+                          <div className="attempt-panel attempt-panel--account" key={account.id}>
                             <p className="attempt-panel__title">{account.accountLabel}</p>
                             {focusedAccount?.id === account.id ? (
                               <div className="action-row">

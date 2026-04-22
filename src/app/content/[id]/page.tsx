@@ -880,30 +880,38 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               <p className="hero__eyebrow">Content editor</p>
               <h1 className="hero__title">{getContentLabel(contentItem.body)}</h1>
               <p className="hero__copy">
-                Keep one base post at the center, then shape platform variants and schedule them to the exact accounts that should publish them.
+                Start with one main post, then make only the changes each channel needs.
+                This is where the wording, media, connected accounts, and scheduling all
+                come together before you publish.
               </p>
             </div>
             <div className="stats">
               <article className="stat">
                 <p className="stat__title">Stage</p>
                 <p className="stat__value">{baseStatus}</p>
-                <p className="stat__copy">Archive is separate, so the content lifecycle still stays clear.</p>
+                <p className="stat__copy">
+                  Keep this post in draft, mark it ready, or archive it when the work is done.
+                </p>
               </article>
               <article className="stat">
-                <p className="stat__title">Variants</p>
+                <p className="stat__title">Channel versions</p>
                 <p className="stat__value">{variantsByPlatform.size}</p>
-                <p className="stat__copy">One card per supported platform keeps the publishing surface visible.</p>
+                <p className="stat__copy">
+                  Work on one channel at a time so the message stays easy to review.
+                </p>
               </article>
               <article className="stat">
-                <p className="stat__title">Publications</p>
+                <p className="stat__title">Scheduled posts</p>
                 <p className="stat__value">{publicationRows.length}</p>
-                <p className="stat__copy">Schedules and publish outcomes stay attached to the content item.</p>
+                <p className="stat__copy">
+                  All scheduling and publishing activity for this post stays attached here.
+                </p>
               </article>
             </div>
           </div>
           <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
+            <Link className="nav__link" href="/dashboard">
+              Dashboard
             </Link>
             <Link className="nav__link" href="/ideas">
               Ideas
@@ -936,11 +944,12 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         <section className="panel section split-layout split-layout--content-detail">
           <article className="card form-card content-sidebar">
             <div>
-              <p className="section__eyebrow">Base content</p>
-              <h2 className="section__title form-card__title">Edit the source post once</h2>
+              <p className="section__eyebrow">Main post</p>
+              <h2 className="section__title form-card__title">Write the version every channel can start from.</h2>
             </div>
             <p className="card__copy">
-              This is the main post object. Lead with the message itself and let each platform adapt from here.
+              Keep the core message strong here first. Every channel version can branch
+              from this post, but the main version should still make sense on its own.
             </p>
             <BaseContentAutosaveForm
               contentItemId={contentItem.id}
@@ -950,13 +959,13 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               manualErrorMessage={message}
               showManualError={feedback === "error" && activeForm === "content"}
             />
-            <div className="attempt-panel">
+            <div className="attempt-panel attempt-panel--media-hub">
               <p className="attempt-panel__title">Source media</p>
               <p className="table__subcopy">
-                Upload here once. Platforms use this media by default unless they already have their own override.
+                Upload media here once. Channels use it by default unless you choose a custom selection later.
               </p>
               <p className="table__subcopy">
-                Images can publish now. Videos are stored here too, but publishing support is still rolling out platform by platform.
+                Images and videos live here together, and each channel can decide whether to use them, replace them, or skip them.
               </p>
               <form action={uploadContentImage} className="form-stack compact-form">
                 <input name="contentItemId" type="hidden" value={contentItem.id} />
@@ -1037,7 +1046,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 </div>
               ) : (
                 <div className="empty-state empty-state--subtle">
-                  <p className="table__copy">No source media attached to this content item yet.</p>
+                  <p className="table__copy">No media added to this post yet.</p>
                 </div>
               )}
             </div>
@@ -1093,36 +1102,37 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           <article className="panel section content-workbench">
             <div className="content-workbench__header">
               <div>
-              <p className="section__eyebrow">Platform versions</p>
-              <h2 className="section__title form-card__title">Adapt one platform at a time</h2>
+                <p className="section__eyebrow">Platform versions</p>
+                <h2 className="section__title form-card__title">Tailor this post for each channel when it matters.</h2>
                 <p className="section__copy content-workbench__copy">
-                  Keep the base post steady, work in one platform at a time, and use the current platform snapshot below to see whether it is ready to schedule.
+                  Stay focused on one channel at a time. Adjust the wording, media,
+                  account choice, and schedule only where that channel needs something different.
                 </p>
               </div>
               <div className="content-workbench__stats">
                 <article className="content-mini-card">
-                  <p className="section__eyebrow">Active platform</p>
+                  <p className="section__eyebrow">Current channel</p>
                   <p className="content-mini-card__value">{activePlatformLabel}</p>
                   <p className="table__subcopy">
-                    {activeVariant ? "Saved version in progress." : "Using the source post until you save a version."}
+                    {activeVariant ? "Saved version in progress." : "Still using the main post until you save a channel-specific version."}
                   </p>
                 </article>
                 <article className="content-mini-card">
-                  <p className="section__eyebrow">Accounts ready</p>
+                  <p className="section__eyebrow">Accounts available</p>
                   <p className="content-mini-card__value">{activeAccountCount}</p>
                   <p className="table__subcopy">
                     {availableAccounts.length === 0
-                      ? "No connected accounts for this platform yet."
-                      : `${availableAccounts.length} available on this platform.`}
+                      ? "No connected accounts for this channel yet."
+                      : `${availableAccounts.length} connected account${availableAccounts.length === 1 ? "" : "s"} available on this channel.`}
                   </p>
                 </article>
                 <article className="content-mini-card">
-                  <p className="section__eyebrow">Schedules</p>
+                  <p className="section__eyebrow">Publish history</p>
                   <p className="content-mini-card__value">{activeVariantPublications.length}</p>
                   <p className="table__subcopy">
                     {activeVariantPublications.length > 0
-                      ? "This platform already has publishing history."
-                      : "No schedules recorded for this platform yet."}
+                      ? "This channel already has scheduled or published activity."
+                      : "Nothing scheduled for this channel yet."}
                   </p>
                 </article>
               </div>
@@ -1164,21 +1174,24 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               variantErrorMessage={message}
             />
 
-              <div className="content-workbench__support">
-              <div className="metadata-grid">
+            <div className="content-workbench__support">
+              <div className="metadata-grid content-detail-meta">
                 <p className="table__subcopy">
-                  Version updated: {activeVariant ? formatDate(activeVariant.updatedAt) : "Not created yet"}
+                  Version updated:{" "}
+                  {activeVariant ? formatDate(activeVariant.updatedAt) : "Not created yet"}
                 </p>
                 <p className="table__subcopy">
-                  Publications: {activeVariant ? (variantPublicationCounts.get(activeVariant.id) ?? 0) : 0}
+                  Publications:{" "}
+                  {activeVariant ? (variantPublicationCounts.get(activeVariant.id) ?? 0) : 0}
                 </p>
                 <p className="table__subcopy">Available accounts: {availableAccounts.length}</p>
               </div>
 
-              <div className="attempt-panel">
-                <p className="attempt-panel__title">Media source</p>
+              <div className="attempt-panel attempt-panel--media-hub">
+                <p className="attempt-panel__title">Media for this channel</p>
                 <p className="table__subcopy">
-                  Manage source media in the base content column. This platform can inherit it, skip it entirely, or use a custom platform-specific selection.
+                  Start with the media from the main post, then decide whether this
+                  channel should use it, skip it, or choose a custom selection.
                 </p>
                 <p className="table__subcopy">{activeMediaSourceLabel}</p>
                 <p className="table__subcopy">{activeMediaCapabilitySummary}</p>
@@ -1225,7 +1238,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <div className="attempt-panel">
                       <p className="attempt-panel__title">Available source media</p>
                       <p className="table__subcopy">
-                        Pick specific source media for {activePlatformLabel}. This does not upload the file again.
+                        Choose which of the main post's media should appear on {activePlatformLabel}. This does not upload the file again.
                       </p>
                       {activeMediaSelectionLimit !== null ? (
                         <p className="table__subcopy">
@@ -1284,7 +1297,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                       ) : (
                         <div className="empty-state empty-state--subtle">
                           <p className="table__copy">
-                            No source media is attached yet, so there is nothing to select for {activePlatformLabel}.
+                            Add media to the main post first, then you can choose what {activePlatformLabel} should use.
                           </p>
                         </div>
                       )}
@@ -1293,7 +1306,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <div className="attempt-panel">
                       <p className="attempt-panel__title">Custom selection</p>
                       <p className="table__subcopy">
-                        Reorder the selected media for this platform, or remove any items you do not want.
+                        Reorder the media for this channel, or remove anything you no longer want to include.
                       </p>
                       {activeVariantMedia.length > 0 ? (
                         <div className="list-stack">
@@ -1353,7 +1366,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                       ) : (
                         <div className="empty-state empty-state--subtle">
                           <p className="table__copy">
-                            No custom media is selected for {activePlatformLabel} yet.
+                            No custom media selected for {activePlatformLabel} yet.
                           </p>
                         </div>
                       )}
@@ -1387,7 +1400,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <p className="table__copy">
                       {activeMediaMode === "none"
                         ? `${activePlatformLabel} is set to skip media right now.`
-                        : `No media attached to this content item yet, so ${activePlatformLabel} is still text-only right now.`}
+                        : `No media added to this post yet, so ${activePlatformLabel} is text-only right now.`}
                     </p>
                   </div>
                 )}
@@ -1428,7 +1441,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               ) : activeVariant ? (
                 <div className="empty-state empty-state--subtle">
                   <p className="table__copy">
-                    No schedules yet for {activePlatformLabel}. Save the version when it looks right, then schedule it from this platform panel.
+                    Nothing scheduled for {activePlatformLabel} yet. Save the version when it looks right, then schedule it from this channel panel.
                   </p>
                 </div>
               ) : null}

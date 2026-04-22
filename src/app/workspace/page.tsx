@@ -60,12 +60,11 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
         <section className="hero">
           <div className="hero__content">
             <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Workspace</p>
-              <h1 className="hero__title">Manage the people inside this workspace.</h1>
+              <p className="hero__eyebrow">Team and access</p>
+              <h1 className="hero__title">Manage the team behind this workspace.</h1>
               <p className="hero__copy">
-                This is the first collaboration slice: owners can add existing users directly,
-                create invite links for future teammates, promote another owner, or remove members
-                when access should end.
+                This is where you name the workspace, invite teammates, and manage who can
+                help create, schedule, and publish posts for this brand or client.
               </p>
             </div>
             <div className="stats">
@@ -88,15 +87,15 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
                 <p className="stat__value">{state.workspace.role}</p>
                 <p className="stat__copy">
                   {isOwner
-                    ? "You can add, promote, or remove workspace members."
-                    : "You can view the current team, but only owners can change access."}
+                    ? "You can invite teammates and manage access."
+                    : "You can see the current team, but only owners can change access."}
                 </p>
               </article>
             </div>
           </div>
           <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
+            <Link className="nav__link" href="/dashboard">
+              Dashboard
             </Link>
             <Link className="nav__link" href="/content">
               Content
@@ -131,13 +130,13 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
             <div>
               <p className="section__eyebrow">Workspace settings</p>
               <h2 className="section__title form-card__title">
-                {isStarterName ? "Give this workspace a real name" : "Keep the workspace name clear"}
+                {isStarterName ? "Give this workspace a real name" : "Keep the workspace easy to recognize"}
               </h2>
             </div>
             <p className="card__copy">
               {isStarterName
-                ? "New accounts start on the shared starter name `default-cmd`. Rename it to the brand, client, or team this workspace actually represents."
-                : "A clear workspace name makes switching between brands or teams much less confusing once you belong to more than one."}
+                ? "New accounts start with the shared starter name `default-cmd`. Rename it to the brand, client, or team this workspace actually represents."
+                : "A clear workspace name makes it easier to move between brands, clients, or teams without second-guessing where you are."}
             </p>
             {isStarterName ? (
               <div className="empty-state">
@@ -178,12 +177,11 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
           <article className="card form-card">
             <div>
               <p className="section__eyebrow">Add member</p>
-              <h2 className="section__title form-card__title">Bring an existing user into this workspace</h2>
+              <h2 className="section__title form-card__title">Add someone who already uses CMD Social.</h2>
             </div>
             <p className="card__copy">
-              This is the fastest path when the teammate already has a CMD Social account. If they do
-              not, use the invite-link flow below so they can sign up first and still land in the
-              right workspace.
+              This is the quickest option when the teammate already has a CMD Social account. If they do
+              not, use the invite flow below so they can sign up first and still land in the right workspace.
             </p>
             {isOwner ? (
               <form action={addWorkspaceMember} className="form-stack">
@@ -214,7 +212,7 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
           <article className="panel section">
             <div>
               <p className="section__eyebrow">Current team</p>
-              <h2 className="section__title form-card__title">Everyone who can access this workspace</h2>
+              <h2 className="section__title form-card__title">Everyone who can work in this workspace.</h2>
             </div>
             <div className="list-stack">
               {state.members.map((member) => {
@@ -265,16 +263,16 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
         <section className="panel section split-layout">
           <article className="card form-card">
             <div>
-              <p className="section__eyebrow">Invite by link</p>
-              <h2 className="section__title form-card__title">Create and send a pending invitation</h2>
+              <p className="section__eyebrow">Invite teammate</p>
+              <h2 className="section__title form-card__title">Create an invite for someone who has not joined yet.</h2>
             </div>
             <p className="card__copy">
-              This invitation can be created before the teammate signs up. They will still need to create or use an account with the same email before they can accept it.
+              You can send this before the teammate signs up. They will still need to use the same email when they create or access their account.
             </p>
             <p className="card__copy">
               {mailDeliveryMode === "smtp"
                 ? "Email delivery is configured, so CMD Social will send the invite automatically and still show the link here as a backup."
-                : "Email delivery is not configured in this environment yet, so CMD Social will create the invite and show you the link to share manually."}
+                : "Email delivery is not configured in this environment yet, so CMD Social will create the invite and show you a link to share manually."}
             </p>
             {isOwner ? (
               <>
@@ -315,11 +313,11 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
           <article className="panel section">
             <div>
               <p className="section__eyebrow">Pending invites</p>
-              <h2 className="section__title form-card__title">Invitation history for this workspace</h2>
+              <h2 className="section__title form-card__title">Invites waiting to be accepted.</h2>
             </div>
             {invitations.length === 0 ? (
               <div className="empty-state">
-                <p className="table__copy">No invitations yet.</p>
+                <p className="table__copy">No pending invites yet.</p>
               </div>
             ) : (
               <div className="list-stack">

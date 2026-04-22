@@ -44,9 +44,9 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           <div className="hero__content">
             <div className="hero__copy-wrap">
               <p className="hero__eyebrow">Create account</p>
-              <h1 className="hero__title">Create your account.</h1>
+              <h1 className="hero__title">Create your account and start planning content right away.</h1>
               <p className="hero__copy">
-                Start with Google or email, and we&apos;ll set up your first workspace automatically.
+                Start with Google or email, and we&apos;ll create your first workspace automatically so you can get into the product quickly.
               </p>
             </div>
           </div>
@@ -65,80 +65,80 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           </section>
         ) : null}
 
-        <section className="panel section split-layout">
-          <article className="card form-card">
+        <section className="panel section auth-flow auth-flow--single">
+          <article className="card form-card auth-surface auth-surface--focused">
             <div>
-              <p className="section__eyebrow">Recommended</p>
-              <h2 className="section__title form-card__title">Start with Google</h2>
+              <p className="section__eyebrow">Best way to start</p>
+              <h2 className="section__title form-card__title">Create your account with one simple choice.</h2>
             </div>
             <p className="card__copy">
-              Fastest path into CMD Social. We&apos;ll create your account, verify the email through Google, and start your default workspace automatically.
+              Most people should start with Google. If you prefer email, we can send you a secure sign-in link and create your account from there.
             </p>
-            <div className="content-card__actions">
+            <div className="auth-primary-actions">
               <Link className="button" href={googleSignInHref}>
                 Continue with Google
               </Link>
             </div>
-            <div className="empty-state" style={{ marginTop: "1.5rem" }}>
+
+            <div className="empty-state auth-note auth-note--soft" style={{ marginTop: "1.5rem" }}>
               <p className="table__copy">
-                Prefer not to use Google? We can email you a secure sign-in link and create your workspace from there.
+                Prefer email? Enter it below and we&apos;ll send a secure sign-in link.
               </p>
             </div>
             <form action={requestMagicLink} className="form-stack" style={{ marginTop: "1rem" }}>
               <input name="redirectTo" type="hidden" value={redirectTo} />
               <input name="source" type="hidden" value="signup" />
               <label className="field">
-                <span className="field__label">Email me a sign-in link</span>
-                <input className="field__input" name="email" type="email" required />
-              </label>
-              <button className="button--ghost" type="submit">
-                Send magic link instead
-              </button>
-            </form>
-            <form action={signup} className="form-stack" style={{ marginTop: "1rem" }}>
-              <input name="redirectTo" type="hidden" value={redirectTo} />
-              <label className="field">
-                <span className="field__label">Display name</span>
-                <input className="field__input" name="displayName" placeholder="Oluwatosin" />
-              </label>
-              <label className="field">
-                <span className="field__label">Email</span>
-                <input className="field__input" name="email" type="email" required />
-              </label>
-              <label className="field">
-                <span className="field__label">Password</span>
+                <span className="field__label">Email address</span>
                 <input
                   className="field__input"
-                  name="password"
-                  type="password"
-                  minLength={8}
+                  name="email"
+                  placeholder="you@example.com"
+                  type="email"
                   required
                 />
               </label>
               <button className="button--ghost" type="submit">
-                Use email and password
+                Email me a sign-in link
               </button>
             </form>
-          </article>
 
-          <article className="panel section">
-            <div>
-              <p className="section__eyebrow">Already have access?</p>
-              <h2 className="section__title form-card__title">Sign in instead</h2>
-            </div>
-            <p className="card__copy">
-              If you already use Google or a sign-in link with this email, you can jump straight back into your workspace.
-            </p>
-            <div className="content-card__actions">
-              <Link className="button" href={googleSignInHref}>
-                Sign in with Google
-              </Link>
-              <Link className="button" href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}>
-                Go to login
-              </Link>
-              <Link className="button--ghost" href="/">
-                Back to overview
-              </Link>
+            <details className="editor-panel compact-form auth-secondary-panel">
+              <summary className="editor-panel__summary">Use email and password instead</summary>
+              <form action={signup} className="form-stack">
+                <input name="redirectTo" type="hidden" value={redirectTo} />
+                <label className="field">
+                  <span className="field__label">Display name</span>
+                  <input className="field__input" name="displayName" placeholder="Oluwatosin" />
+                </label>
+                <label className="field">
+                  <span className="field__label">Email</span>
+                  <input className="field__input" name="email" type="email" required />
+                </label>
+                <label className="field">
+                  <span className="field__label">Password</span>
+                  <input
+                    className="field__input"
+                    name="password"
+                    type="password"
+                    minLength={8}
+                    required
+                  />
+                </label>
+                <button className="button--ghost" type="submit">
+                  Create with email and password
+                </button>
+              </form>
+            </details>
+
+            <div className="auth-footnote">
+              <p className="table__copy">
+                Already have an account?{" "}
+                <Link href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}>Sign in</Link>
+              </p>
+              <p className="table__subcopy">
+                <Link href="/">Back to home</Link>
+              </p>
             </div>
           </article>
         </section>

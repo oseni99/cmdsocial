@@ -5,6 +5,9 @@ import {
   reschedulePublication,
   retryPublicationNow,
 } from "@/app/publishing/actions";
+import { getConnectionsWorkspaceState } from "@/lib/connections/service";
+import { getContentWorkspaceState } from "@/lib/db/workspace";
+import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import {
   getQueueWorkerHeartbeatStatus,
   getQueueWorkerHealthSummary,
@@ -258,8 +261,8 @@ function getPublishingSections(
         copy: "Every scheduled, published, and attention-needed publication in one list.",
       },
       scheduled: {
-        title: "Scheduled and in-progress publications",
-        copy: "Upcoming posts and any deliveries the worker is actively moving through.",
+        title: "Scheduled and sending now",
+        copy: "Upcoming posts and anything currently moving through the publishing flow.",
       },
       published: {
         title: "Published posts",
@@ -271,11 +274,11 @@ function getPublishingSections(
       },
       needs_attention: {
         title: "Posts that need attention",
-        copy: "Failed and reconnect-needed publications that still need a fix.",
+        copy: "Posts that failed or still need a reconnect before they can go out.",
       },
       reconnect_needed: {
-        title: "Reconnect-needed posts",
-        copy: "Posts blocked because the connected account needs a fresh authorization.",
+        title: "Posts waiting on a reconnect",
+        copy: "Posts blocked because the connected account needs to be connected again.",
       },
     } satisfies Record<
       PublishingStatusFilter,
@@ -299,7 +302,7 @@ function getPublishingSections(
     {
       id: "needs_attention",
       title: "Needs attention",
-      copy: "Failures and reconnect-needed posts stay at the top so the team can fix them fast.",
+      copy: "Posts that failed or need a reconnect stay at the top so the team can fix them fast.",
       items: items.filter(
         (publication) =>
           publication.status === "failed" || publication.status === "reconnect_needed",
@@ -307,8 +310,8 @@ function getPublishingSections(
     },
     {
       id: "scheduled",
-      title: "Scheduled and publishing",
-      copy: "These posts are queued for future delivery or currently being processed by the worker.",
+      title: "Scheduled and sending",
+      copy: "These posts are queued for later or already moving through the publishing flow.",
       items: items.filter(
         (publication) =>
           publication.status === "scheduled" || publication.status === "publishing",
@@ -441,48 +444,48 @@ function canCancelPublication(publication: PublicationItem) {
 
 function getWorkerHealthHeadline(workerHealth: WorkerHealthSummary) {
   if (workerHealth.stalePublishing > 0) {
-    return "Worker needs attention";
+    return "Publishing needs a closer look";
   }
 
   if (workerHealth.overdueScheduled > 0) {
-    return "Worker has due work waiting";
+    return "Some scheduled posts are waiting longer than expected";
   }
 
   if (workerHealth.publishingNow > 0) {
-    return "Worker is actively publishing";
+    return "Posts are actively being sent";
   }
 
-  return "Worker looks healthy";
+  return "Publishing looks healthy";
 }
 
 function getWorkerHealthCopy(workerHealth: WorkerHealthSummary) {
   if (workerHealth.stalePublishing > 0) {
-    return "Some publications have been stuck in publishing long enough to look stale. Check the worker logs and the affected publication cards below.";
+    return "A few posts have been stuck in publishing long enough to need a closer look. Review the affected posts below first.";
   }
 
   if (workerHealth.overdueScheduled > 0) {
-    return "There are due publications waiting to be claimed. If this count stays elevated, the worker may be paused or falling behind.";
+    return "Some posts are due now but still waiting to be picked up. If this count stays high, publishing may be paused or falling behind.";
   }
 
   if (workerHealth.publishingNow > 0) {
-    return "The worker is actively moving publications through provider delivery right now.";
+    return "Publishing is actively sending posts right now.";
   }
 
-  return "No overdue or stale publications are visible right now, so the queue looks clear from the database side.";
+  return "No due or stuck posts need attention right now.";
 }
 
 function getWorkerHeartbeatTitle(workerHeartbeat: WorkerHeartbeatStatus) {
   if (workerHeartbeat.activeWorkerCount > 0) {
-    return `${workerHeartbeat.activeWorkerCount} active worker${
+    return `${workerHeartbeat.activeWorkerCount} active sender${
       workerHeartbeat.activeWorkerCount === 1 ? "" : "s"
     }`;
   }
 
   if (workerHeartbeat.lastSeenAt) {
-    return "No active worker heartbeat";
+    return "Nothing is actively sending right now";
   }
 
-  return "No worker heartbeat recorded yet";
+  return "Publishing has not started sending posts yet";
 }
 
 function getWorkerRuntimeStatus(workerHeartbeat: WorkerHeartbeatStatus) {
@@ -499,7 +502,7 @@ function getWorkerRuntimeStatus(workerHeartbeat: WorkerHeartbeatStatus) {
 
 function getWorkerHeartbeatCopy(workerHeartbeat: WorkerHeartbeatStatus) {
   if (!workerHeartbeat.lastSeenAt) {
-    return "Start the publication worker to begin recording explicit liveness data here.";
+    return "Start publishing when you want scheduled posts to begin moving automatically.";
   }
 
   const staleCopy =
@@ -509,8 +512,8 @@ function getWorkerHeartbeatCopy(workerHeartbeat: WorkerHeartbeatStatus) {
         } from older runs.`
       : "";
 
-  return `Last heartbeat ${formatRelativeTime(workerHeartbeat.lastSeenAt)} from ${
-    workerHeartbeat.latestWorkerId ?? "the worker"
+  return `Last activity ${formatRelativeTime(workerHeartbeat.lastSeenAt)} from ${
+    workerHeartbeat.latestWorkerId ?? "publishing"
   }.${staleCopy}`;
 }
 
@@ -520,26 +523,29 @@ function getWorkerActionGuidance(params: {
 }) {
   if (params.workerHeartbeat.activeWorkerCount > 0) {
     if (params.workerHealth.overdueScheduled > 0) {
-      return "The worker is alive, but due publications are still waiting. If this count does not fall on the next pass, check worker logs for a stuck provider or claim issue.";
+      return "Posts are trying to move, but some due items are still waiting. If the count does not drop soon, something in publishing may be stuck.";
     }
 
-    return "The worker is running and no immediate operator action is needed.";
+    return "Publishing is running and nothing urgent needs action right now.";
   }
 
   if (params.workerHealth.overdueScheduled > 0) {
-    return "Due publications are waiting with no active worker heartbeat. Start the worker before those posts can move forward.";
+    return "Some posts are due, but publishing is not actively running. Start publishing before those posts can move forward.";
   }
 
   if (params.workerHeartbeat.lastSeenAt) {
-    return "No active worker is running right now. That is okay if nothing is due, but scheduled posts will wait until the worker starts again.";
+    return "Nothing is actively sending right now. That is fine if nothing is due, but scheduled posts will wait until publishing starts again.";
   }
 
-  return "No worker heartbeat has been recorded yet. Start the worker once you want scheduled posts to begin processing automatically.";
+  return "Publishing has not started yet. Start it once you want scheduled posts to process automatically.";
 }
 
 export default async function PublishingPage({ searchParams }: PublishingPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getQueueWorkspaceState();
+  const contentState = state.status === "ready" ? await getContentWorkspaceState() : null;
+  const connectionsState =
+    state.status === "ready" ? await getConnectionsWorkspaceState() : null;
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const activeFilter = getPublishingStatusFilter(
@@ -551,6 +557,15 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     state.status === "ready" ? await getQueueWorkerHealthSummary(state.workspace.id) : null;
   const workerHeartbeat =
     state.status === "ready" ? await getQueueWorkerHeartbeatStatus() : null;
+  const firstRunGuidance =
+    state.status === "ready" &&
+    contentState?.status === "ready" &&
+    connectionsState?.status === "ready"
+      ? getFirstRunGuidance({
+          contentCount: contentState.items.length,
+          connectionCount: connectionsState.summary.totalConnections,
+        })
+      : null;
 
   return (
     <main>
@@ -559,35 +574,36 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           <div className="hero__content">
             <div className="hero__copy-wrap">
               <p className="hero__eyebrow">Publishing</p>
-              <h1 className="hero__title">Track every scheduled post and its latest delivery state.</h1>
+              <h1 className="hero__title">See what is scheduled, what went live, and what still needs attention.</h1>
               <p className="hero__copy">
-                Scheduled publications now run through the background worker. This page is
-                for visibility: what is scheduled, what published, and what needs attention.
+                This page keeps your posting schedule readable. You can review upcoming
+                posts, published history, and anything that still needs a reconnect,
+                retry, or schedule change.
               </p>
             </div>
             <div className="stats">
               <article className="stat">
-                <p className="stat__title">Due now</p>
+                <p className="stat__title">Up next</p>
                 <p className="stat__value">{state.status === "ready" ? state.summary.dueNow : 0}</p>
-                <p className="stat__copy">Items the worker can claim on its next pass.</p>
+                <p className="stat__copy">Posts that are ready to go out as soon as publishing picks them up.</p>
               </article>
               <article className="stat">
                 <p className="stat__title">Scheduled</p>
                 <p className="stat__value">
                   {state.status === "ready" ? state.summary.scheduled : 0}
                 </p>
-                <p className="stat__copy">Future publications waiting for their scheduled time.</p>
+                <p className="stat__copy">Posts planned for later and waiting for their scheduled time.</p>
               </article>
               <article className="stat">
                 <p className="stat__title">Needs attention</p>
                 <p className="stat__value">{state.status === "ready" ? state.summary.failed : 0}</p>
-                <p className="stat__copy">Failed or reconnect-needed deliveries stay visible here.</p>
+                <p className="stat__copy">Posts that failed or still need a reconnect stay visible here.</p>
               </article>
             </div>
           </div>
           <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
+            <Link className="nav__link" href="/dashboard">
+              Dashboard
             </Link>
             <Link className="nav__link" href="/ideas">
               Ideas
@@ -621,10 +637,10 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           <div className="split-layout split-layout--top">
             <div>
               <p className="section__eyebrow">Publishing history</p>
-              <h2 className="section__title form-card__title">Publications and their latest attempts</h2>
+              <h2 className="section__title form-card__title">Keep every scheduled and published post in one place.</h2>
               <p className="section__copy">
-                Schedule from a content item, then come here to watch it move through scheduled,
-                published, failed, or reconnect-needed states.
+                After you schedule a post, this is where you come back to see whether
+                it is queued, sending, published, canceled, or waiting on a reconnect.
               </p>
             </div>
             {state.status === "ready" ? (
@@ -643,7 +659,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
               </div>
             ) : (
               <div className="content-library__summary">
-                <span className="content-summary-pill">Background worker</span>
+                <span className="content-summary-pill">Scheduled posts</span>
                 <span className="content-summary-pill">Attempt history</span>
                 <span className="content-summary-pill">Retry visibility</span>
               </div>
@@ -654,7 +670,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
             <div className="list-stack publishing-health">
               <div className="publishing-health__header">
                 <div>
-                  <p className="section__eyebrow">Worker health</p>
+                  <p className="section__eyebrow">Publishing status</p>
                   <p className="section__copy publishing-health__copy">
                     {getWorkerHealthHeadline(workerHealth)} {getWorkerHealthCopy(workerHealth)}
                   </p>
@@ -669,35 +685,34 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                   <span className="content-summary-pill">
                     {workerHealth.stalePublishing > 0 ? "Needs attention" : "Healthy"}
                   </span>
-                  <span className="content-summary-pill">Concurrency-backed</span>
                   {workerHeartbeat ? (
                     <span className="content-summary-pill">
-                      Worker status {getWorkerRuntimeStatus(workerHeartbeat)}
+                      Publishing status {getWorkerRuntimeStatus(workerHeartbeat)}
                     </span>
                   ) : null}
                   {workerHeartbeat ? (
                     <span className="content-summary-pill">
-                      Active workers {workerHeartbeat.activeWorkerCount}
+                      Active senders {workerHeartbeat.activeWorkerCount}
                     </span>
                   ) : null}
                 </div>
               </div>
               <div className="stats">
                 <article className="stat">
-                  <p className="stat__title">Ready to claim</p>
+                  <p className="stat__title">Ready now</p>
                   <p className="stat__value">{workerHealth.overdueScheduled}</p>
-                  <p className="stat__copy">Due publications waiting for the next worker pass.</p>
+                  <p className="stat__copy">Posts that are due now and waiting for the next publishing pass.</p>
                 </article>
                 <article className="stat">
-                  <p className="stat__title">Publishing now</p>
+                  <p className="stat__title">Sending now</p>
                   <p className="stat__value">{workerHealth.publishingNow}</p>
-                  <p className="stat__copy">Rows currently claimed by an active worker loop.</p>
+                  <p className="stat__copy">Posts currently being sent through the publishing flow.</p>
                 </article>
                 <article className="stat">
-                  <p className="stat__title">Stale claims</p>
+                  <p className="stat__title">Stuck posts</p>
                   <p className="stat__value">{workerHealth.stalePublishing}</p>
                   <p className="stat__copy">
-                    Publishing rows older than the stale-claim window.
+                    Posts that have been in publishing too long and likely need a closer look.
                   </p>
                 </article>
                 <article className="stat">
@@ -706,14 +721,14 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     {workerHealth.reconnectNeeded + workerHealth.failed}
                   </p>
                   <p className="stat__copy">
-                    Reconnect-needed or failed publications waiting on intervention.
+                    Failed posts plus reconnect-needed posts that still need a person to step in.
                   </p>
                 </article>
               </div>
               {workerHeartbeat ? (
                 <>
-                  <div className="attempt-panel">
-                    <p className="attempt-panel__title">Worker status</p>
+                  <div className="attempt-panel attempt-panel--worker">
+                    <p className="attempt-panel__title">Publishing activity</p>
                     <p className="table__subcopy">
                       {getWorkerActionGuidance({
                         workerHealth,
@@ -721,22 +736,22 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                       })}
                     </p>
                   </div>
-                  <div className="metadata-grid">
+                  <div className="metadata-grid publishing-health__meta">
                     <p className="table__subcopy">
                       Last seen: {formatDate(workerHeartbeat.lastSeenAt)} (
                       {formatRelativeTime(workerHeartbeat.lastSeenAt)})
                     </p>
                     <p className="table__subcopy">
-                      Latest worker: {workerHeartbeat.latestWorkerId ?? "Not recorded"}
+                      Latest sender: {workerHeartbeat.latestWorkerId ?? "Not recorded"}
                     </p>
                     <p className="table__subcopy">
-                      Latest config:{" "}
+                      Latest settings:{" "}
                       {workerHeartbeat.latestWorkerConfig
                         ? `limit ${workerHeartbeat.latestWorkerConfig.limit}, concurrency ${workerHeartbeat.latestWorkerConfig.concurrency}, poll ${workerHeartbeat.latestWorkerConfig.pollIntervalMs}ms`
                         : "Not recorded"}
                     </p>
                     <p className="table__subcopy">
-                      Inactive worker rows: {workerHeartbeat.staleWorkerCount}
+                      Inactive sender records: {workerHeartbeat.staleWorkerCount}
                     </p>
                   </div>
                 </>
@@ -750,10 +765,29 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
             </div>
           ) : state.items.length === 0 ? (
             <div className="empty-state">
-              <p className="table__copy">
-                No publications yet. Schedule a post from{" "}
-                <Link href="/content">Content</Link> to start building publishing history.
+              <p className="section__eyebrow">
+                {firstRunGuidance?.eyebrow ?? "First publish"}
               </p>
+              <h3 className="card__title">
+                {firstRunGuidance?.title ?? "No publications yet"}
+              </h3>
+              <p className="table__copy">
+                {firstRunGuidance?.copy ??
+                  "No publications yet. Schedule a post from Content to start building publishing history."}
+              </p>
+              <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                <Link
+                  className="button"
+                  href={firstRunGuidance?.primaryAction.href ?? "/content"}
+                >
+                  {firstRunGuidance?.primaryAction.label ?? "Create or schedule a post"}
+                </Link>
+                {firstRunGuidance?.secondaryAction ? (
+                  <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
+                    {firstRunGuidance.secondaryAction.label}
+                  </Link>
+                ) : null}
+              </div>
             </div>
           ) : (
             <div className="list-stack">
@@ -804,12 +838,12 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     </div>
                   ) : (
                     section.items.map((publication) => (
-                      <article className="record-card" key={publication.id}>
+                      <article className="record-card record-card--publication" key={publication.id}>
                         {(() => {
                           const reconnectGuidance = getReconnectGuidance(publication);
 
                           return reconnectGuidance ? (
-                            <div className="attempt-panel">
+                            <div className="attempt-panel attempt-panel--worker">
                               <p className="attempt-panel__title">Reconnect needed</p>
                               <p className="table__subcopy">{reconnectGuidance}</p>
                             </div>
@@ -905,7 +939,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                               <input type="hidden" name="publicationId" value={publication.id} />
                               <input type="hidden" name="returnStatus" value={activeFilter} />
                               <p className="table__subcopy">
-                                Retrying moves this failed publication back into the worker queue
+                                Retrying moves this failed publication back into the publishing flow
                                 immediately. Keep the current content and connected account as-is
                                 if you just want another delivery attempt.
                               </p>
@@ -932,7 +966,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                           </details>
                         ) : null}
                         {publication.latestAttempt ? (
-                          <div className="attempt-panel">
+                          <div className="attempt-panel attempt-panel--worker">
                             {(() => {
                               const platformResponseDetail = getPlatformResponseDetail(
                                 publication.latestAttempt.platformResponse ?? null,
@@ -944,7 +978,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                                     Latest attempt #{publication.latestAttempt.attemptNumber}
                                   </p>
                                   <p className="table__subcopy">
-                                    Result: {publication.latestAttempt.result} · Worker{" "}
+                                    Result: {publication.latestAttempt.result} · Sender{" "}
                                     {publication.latestAttempt.workerId}
                                   </p>
                                   <p className="table__subcopy">
