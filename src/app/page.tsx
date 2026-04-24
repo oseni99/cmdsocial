@@ -21,6 +21,18 @@ const landingPrinciples = [
   },
 ];
 
+const landingProof = [
+  "Built around separate workspaces for brands, clients, and teams",
+  "Google sign-in and email sign-in links built in",
+  "Connected accounts, scheduled posts, and publishing history in one product",
+];
+
+const landingAudience = [
+  "Creators running multiple channels",
+  "Small social teams keeping work in one place",
+  "Agencies managing client workspaces separately",
+];
+
 const supportedPlatforms = [
   { name: "TikTok", note: "Publish videos and photo posts from the same shared workflow." },
   { name: "YouTube", note: "Upload videos with privacy controls and optional playlist placement." },
@@ -49,10 +61,9 @@ const landingSteps = [
 ];
 
 const landingSignals = [
-  "Google sign-in and email sign-in links",
-  "Invite teammates into the same workspace",
-  "See scheduled, published, and blocked posts in one place",
-  "Tailor each platform without losing the main post",
+  "Write the main post once",
+  "Tailor it per platform only where needed",
+  "Keep accounts connected and publishing visible",
 ];
 
 export const dynamic = "force-dynamic";
@@ -86,22 +97,29 @@ export default async function Home() {
           <div className="landing-hero__content">
             <div className="landing-kicker">MULTI-PLATFORM PUBLISHING WORKSPACE</div>
             <h1 className="landing-title">
-              Plan once.
+              Plan your content once.
               <br />
-              Publish everywhere with less friction.
+              Publish across channels without the usual mess.
             </h1>
             <p className="landing-copy">
-              CMD Social gives creators and teams one place to write the post, tailor
-              it for each platform, connect the right accounts, and keep track of what
-              is scheduled, published, or still needs attention.
+              CMD Social gives creators, teams, and client workspaces one place to write
+              the post, tailor it for each platform, connect the right accounts, and
+              keep track of what is scheduled, published, or still needs attention.
             </p>
             <div className="landing-actions">
               <Link className="landing-button landing-button--dark" href="/signup">
-                Create account
+                Start your workspace
               </Link>
               <Link className="landing-button landing-button--ghost" href="/login">
                 Log in
               </Link>
+            </div>
+            <div className="landing-proof" aria-label="Trust signals">
+              {landingProof.map((item) => (
+                <span className="landing-proof__item" key={item}>
+                  {item}
+                </span>
+              ))}
             </div>
             <div className="landing-signals" aria-label="Product highlights">
               {landingSignals.map((signal) => (
@@ -110,6 +128,24 @@ export default async function Home() {
                 </span>
               ))}
             </div>
+          </div>
+        </section>
+
+        <section className="landing-section landing-section--audience">
+          <div className="landing-section__intro">
+            <p className="landing-section__label">WHO IT IS FOR</p>
+            <h2 className="landing-section__title">A better fit for the teams actually doing the posting.</h2>
+            <p className="landing-section__copy">
+              CMD Social is built for the people who need a cleaner workflow than scattered docs,
+              disconnected accounts, and last-minute publishing surprises.
+            </p>
+          </div>
+          <div className="landing-grid landing-grid--three">
+            {landingAudience.map((item) => (
+              <article className="landing-card landing-card--audience" key={item}>
+                <h3 className="landing-card__title">{item}</h3>
+              </article>
+            ))}
           </div>
         </section>
 
@@ -211,7 +247,7 @@ export default async function Home() {
             </p>
             <div className="landing-actions">
               <Link className="landing-button landing-button--dark" href="/signup">
-                Create account
+                Start your workspace
               </Link>
               <Link className="landing-button landing-button--ghost" href="/login">
                 Log in

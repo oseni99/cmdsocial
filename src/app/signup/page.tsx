@@ -7,6 +7,12 @@ import { getCurrentSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
+const signupSignals = [
+  "Create the account and first workspace in one step",
+  "Invite teammates later without sharing one login",
+  "Start with Google or email and get into the product quickly",
+];
+
 type SignupPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
@@ -44,10 +50,18 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           <div className="hero__content">
             <div className="hero__copy-wrap">
               <p className="hero__eyebrow">Create account</p>
-              <h1 className="hero__title">Create your account and start planning content right away.</h1>
+              <h1 className="hero__title">Create your account and start with one clean workspace.</h1>
               <p className="hero__copy">
-                Start with Google or email, and we&apos;ll create your first workspace automatically so you can get into the product quickly.
+                Start with Google or email, and we&apos;ll create your first workspace automatically
+                so you can start planning content without extra setup work.
               </p>
+              <div className="dashboard-signals" aria-label="Signup reassurance">
+                {signupSignals.map((signal) => (
+                  <span className="content-summary-pill" key={signal}>
+                    {signal}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -66,13 +80,14 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
         ) : null}
 
         <section className="panel section auth-flow auth-flow--single">
-          <article className="card form-card auth-surface auth-surface--focused">
+          <article className="card form-card auth-surface auth-surface--focused auth-surface--trust">
             <div>
               <p className="section__eyebrow">Best way to start</p>
-              <h2 className="section__title form-card__title">Create your account with one simple choice.</h2>
+              <h2 className="section__title form-card__title">Start with the option that gets you in fastest.</h2>
             </div>
             <p className="card__copy">
-              Most people should start with Google. If you prefer email, we can send you a secure sign-in link and create your account from there.
+              Most people should start with Google. If you prefer email, we can send
+              a secure sign-in link and create your account from there instead.
             </p>
             <div className="auth-primary-actions">
               <Link className="button" href={googleSignInHref}>
@@ -82,7 +97,7 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
 
             <div className="empty-state auth-note auth-note--soft" style={{ marginTop: "1.5rem" }}>
               <p className="table__copy">
-                Prefer email? Enter it below and we&apos;ll send a secure sign-in link.
+                Prefer email? Enter it below and we&apos;ll send a secure sign-in link to this inbox.
               </p>
             </div>
             <form action={requestMagicLink} className="form-stack" style={{ marginTop: "1rem" }}>
@@ -135,6 +150,9 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
               <p className="table__copy">
                 Already have an account?{" "}
                 <Link href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}>Sign in</Link>
+              </p>
+              <p className="table__subcopy">
+                Your first workspace is created automatically, and you can rename it once you are in.
               </p>
               <p className="table__subcopy">
                 <Link href="/">Back to home</Link>

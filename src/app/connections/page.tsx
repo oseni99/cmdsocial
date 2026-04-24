@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { renameConnectedAccount } from "./actions";
@@ -6,50 +7,34 @@ import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { canManageWorkspaceConnections } from "@/lib/workspaces/settings";
 import {
-  INSTAGRAM_OAUTH_SCOPES,
-  getConfiguredInstagramAppUrl,
-  getDisplayedInstagramCallbackUrl,
   getInstagramConnectStartUrl,
 } from "@/lib/connections/instagram-oauth";
 import {
-  LINKEDIN_OAUTH_SCOPES,
-  getConfiguredLinkedInAppUrl,
-  getDisplayedLinkedInCallbackUrl,
   getLinkedInConnectStartUrl,
 } from "@/lib/connections/linkedin-oauth";
 import {
-  META_FACEBOOK_OAUTH_SCOPES,
-  META_OAUTH_SCOPES,
-  getConfiguredMetaAppUrl,
-  getDisplayedMetaCallbackUrl,
   getMetaConnectStartUrl,
 } from "@/lib/connections/meta-oauth";
 import {
-  THREADS_OAUTH_SCOPES,
-  getConfiguredThreadsConnectAppUrl,
-  getDisplayedThreadsCallbackUrl,
   getThreadsConnectStartUrl,
 } from "@/lib/connections/threads-oauth";
 import {
-  TIKTOK_OAUTH_SCOPES,
-  getConfiguredTikTokConnectAppUrl,
-  getDisplayedTikTokCallbackUrl,
   getTikTokConnectStartUrl,
 } from "@/lib/connections/tiktok-oauth";
 import {
-  YOUTUBE_OAUTH_SCOPES,
-  getConfiguredYouTubeAppUrl,
-  getDisplayedYouTubeCallbackUrl,
   getYouTubeConnectStartUrl,
 } from "@/lib/connections/youtube-oauth";
 import {
-  X_OAUTH_SCOPES,
-  getConfiguredXAppUrl,
-  getDisplayedXCallbackUrl,
   getXConnectStartUrl,
 } from "@/lib/connections/x-oauth";
 
 export const dynamic = "force-dynamic";
+
+const connectionSignals = [
+  "All accounts in one workspace",
+  "Catch reconnect issues early",
+  "Stay ready before publish day",
+];
 
 type ConnectionsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -79,8 +64,172 @@ function getSingleParam(
   return value;
 }
 
-function getAvailabilityLabel(availability: "live" | "planned") {
-  return availability === "live" ? "Live now" : "Coming next";
+function getPlatformCardSentence(
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
+) {
+  switch (platform) {
+    case "x":
+      return "Connect your X account to publish directly to your timeline.";
+    case "linkedin":
+      return "Connect your LinkedIn account so your workspace can publish company or profile posts.";
+    case "instagram":
+      return "Connect your Instagram professional account to prepare direct publishing.";
+    case "facebook":
+      return "Connect the Facebook Pages your team publishes to from this workspace.";
+    case "threads":
+      return "Connect your Threads account to keep short-form publishing ready.";
+    case "tiktok":
+      return "Connect your TikTok creator account so video publishing is ready when you need it.";
+    case "youtube":
+      return "Connect your YouTube channel to prepare direct video publishing from the same workspace.";
+    default:
+      return "Connect this platform to make it available for publishing.";
+  }
+}
+
+function getPlatformCardSubtitle(
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
+) {
+  switch (platform) {
+    case "x":
+      return "Post directly to timeline";
+    case "linkedin":
+      return "Share updates to your audience";
+    case "instagram":
+      return "Prepare direct visual publishing";
+    case "facebook":
+      return "Manage Page publishing access";
+    case "threads":
+      return "Keep short-form posting ready";
+    case "tiktok":
+      return "Prepare creator video publishing";
+    case "youtube":
+      return "Connect channels for video uploads";
+    default:
+      return "Publishing connection";
+  }
+}
+
+function getPlatformIcon(
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
+): ReactNode {
+  switch (platform) {
+    case "x":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <path
+            d="M18.9 3H21.92L15.31 10.56L23.08 21H16.99L12.22 14.67L6.69 21H3.67L10.74 12.91L3.28 3H9.53L13.84 8.8L18.9 3ZM17.84 19.2H19.51L8.62 4.7H6.82L17.84 19.2Z"
+            fill="#111827"
+          />
+        </svg>
+      );
+    case "linkedin":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <path
+            d="M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3Z"
+            fill="#0A66C2"
+          />
+          <path
+            d="M8.33 10.01H6.22V16.8H8.33V10.01ZM7.28 7C6.6 7 6 7.57 6 8.28C6 8.98 6.59 9.56 7.27 9.56H7.29C7.98 9.56 8.57 8.98 8.57 8.28C8.56 7.57 7.98 7 7.28 7ZM18 12.66C18 10.57 16.89 9.59 15.41 9.59C14.22 9.59 13.69 10.25 13.39 10.71V10.01H11.28C11.31 10.47 11.28 16.8 11.28 16.8H13.39V13.01C13.39 12.81 13.4 12.61 13.47 12.47C13.64 12.07 14.03 11.65 14.69 11.65C15.55 11.65 15.9 12.31 15.9 13.28V16.8H18V12.66Z"
+            fill="#fff"
+          />
+        </svg>
+      );
+    case "instagram":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <defs>
+            <linearGradient id="ig-gradient" x1="4" x2="20" y1="20" y2="4">
+              <stop offset="0%" stopColor="#F58529" />
+              <stop offset="45%" stopColor="#DD2A7B" />
+              <stop offset="100%" stopColor="#515BD4" />
+            </linearGradient>
+          </defs>
+          <rect fill="url(#ig-gradient)" height="17" rx="5" width="17" x="3.5" y="3.5" />
+          <rect height="10.6" rx="3.4" stroke="#fff" strokeWidth="1.8" width="10.6" x="6.7" y="6.7" />
+          <circle cx="12" cy="12" fill="none" r="2.55" stroke="#fff" strokeWidth="1.8" />
+          <circle cx="16.55" cy="7.45" fill="#fff" r="1.15" />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" fill="#1877F2" r="9" />
+          <path
+            d="M13.2 17V12.2H15.1L15.4 10.1H13.2V8.8C13.2 8.2 13.5 7.8 14.4 7.8H15.5V5.9C15.3 5.9 14.8 5.8 14 5.8C12.3 5.8 11.2 6.8 11.2 8.8V10.1H9.5V12.2H11.2V17"
+            fill="#fff"
+          />
+        </svg>
+      );
+    case "threads":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <path
+            d="M16.8 10.11C16.62 8.18 15.51 6.68 13.93 5.91C12.52 5.23 10.81 5.12 9.2 5.63C6.57 6.46 4.85 8.81 4.85 11.61C4.85 14.8 7.21 17.34 10.42 17.34H10.45C13.12 17.34 15.26 16.14 16.19 14.1C16.89 12.58 16.96 10.86 16.8 10.11ZM10.53 15.33H10.51C8.47 15.33 6.98 13.78 6.98 11.63C6.98 9.71 8.1 8.1 9.84 7.56C10.89 7.23 12 7.3 12.94 7.75C13.84 8.19 14.5 9.05 14.68 10.19C14.48 10.12 14.26 10.06 14.01 10.02C13.58 8.93 12.48 8.18 11.09 8.18C9.33 8.18 7.99 9.49 7.99 11.23C7.99 12.9 9.19 14.18 10.77 14.18C11.74 14.18 12.61 13.66 13.15 12.84C13.58 12.92 13.93 13.07 14.17 13.26C13.54 14.54 12.22 15.33 10.53 15.33ZM11.02 12.28C10.55 12.28 10.18 11.85 10.18 11.28C10.18 10.69 10.57 10.18 11.22 10.18C11.88 10.18 12.26 10.62 12.33 11.26C12.3 11.86 11.75 12.28 11.02 12.28Z"
+            fill="#111827"
+          />
+        </svg>
+      );
+    case "tiktok":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <path
+            d="M14.42 6.34C15.03 7.43 16.08 8.2 17.4 8.42V10.47C16.35 10.4 15.31 10.08 14.42 9.5V14.27C14.42 16.76 12.54 18.64 10.12 18.64C7.7 18.64 5.82 16.76 5.82 14.34C5.82 12.05 7.52 10.28 9.78 10.07V12.26C8.82 12.48 8.12 13.3 8.12 14.34C8.12 15.54 9.01 16.43 10.12 16.43C11.31 16.43 12.12 15.61 12.12 14.34V5.36H14.42V6.34Z"
+            fill="#25F4EE"
+            opacity="0.95"
+          />
+          <path
+            d="M13.86 5.62C14.46 6.72 15.52 7.49 16.84 7.71V9.76C15.79 9.69 14.74 9.36 13.86 8.78V13.56C13.86 16.05 11.97 17.92 9.56 17.92C7.14 17.92 5.26 16.05 5.26 13.63C5.26 11.34 6.96 9.57 9.22 9.35V11.55C8.25 11.77 7.56 12.58 7.56 13.63C7.56 14.82 8.45 15.72 9.56 15.72C10.75 15.72 11.56 14.9 11.56 13.63V4.64H13.86V5.62Z"
+            fill="#FE2C55"
+            opacity="0.9"
+          />
+          <path
+            d="M13.7 5.96C14.31 7.05 15.36 7.82 16.68 8.04V10.09C15.63 10.02 14.59 9.69 13.7 9.11V13.88C13.7 16.37 11.82 18.25 9.4 18.25C6.98 18.25 5.1 16.37 5.1 13.95C5.1 11.66 6.8 9.89 9.06 9.67V11.87C8.1 12.08 7.4 12.9 7.4 13.95C7.4 15.14 8.29 16.04 9.4 16.04C10.59 16.04 11.4 15.22 11.4 13.95V4.96H13.7V5.96Z"
+            fill="#111827"
+          />
+        </svg>
+      );
+    case "youtube":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+          <path
+            d="M20.56 7.17C20.1 5.93 19.12 4.95 17.88 4.49C15.64 3.67 12 3.67 12 3.67C12 3.67 8.36 3.67 6.12 4.49C4.88 4.95 3.9 5.93 3.44 7.17C2.62 9.41 2.62 12 2.62 12C2.62 12 2.62 14.59 3.44 16.83C3.9 18.07 4.88 19.05 6.12 19.51C8.36 20.33 12 20.33 12 20.33C12 20.33 15.64 20.33 17.88 19.51C19.12 19.05 20.1 18.07 20.56 16.83C21.38 14.59 21.38 12 21.38 12C21.38 12 21.38 9.41 20.56 7.17Z"
+            fill="#FF0000"
+          />
+          <path d="M10.53 15.41L15.57 12L10.53 8.59V15.41Z" fill="#fff" />
+        </svg>
+      );
+    default:
+      return (
+        <svg fill="none" height="18" viewBox="0 0 24 24" width="18">
+          <circle cx="12" cy="12" r="7.5" stroke="currentColor" strokeWidth="1.8" />
+        </svg>
+      );
+  }
+}
+
+function getAccountsToggleLabel(count: number) {
+  return count === 1 ? "View connected account" : `View connected accounts (${count})`;
+}
+
+function getEmptyStateSentence(
+  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
+) {
+  switch (platform) {
+    case "facebook":
+      return "No Facebook Pages are linked yet.";
+    case "instagram":
+      return "No Instagram professional accounts are linked yet.";
+    case "threads":
+      return "No Threads profiles are linked yet.";
+    case "tiktok":
+      return "No TikTok creator accounts are linked yet.";
+    case "youtube":
+      return "No YouTube channels are linked yet.";
+    default:
+      return "No linked accounts yet for this platform.";
+  }
 }
 
 function getReconnectHref(params: {
@@ -156,42 +305,23 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   const message = getSingleParam(resolvedSearchParams, "message");
   const focusAccountId = Number(getSingleParam(resolvedSearchParams, "focusAccountId"));
   const activeForm = getSingleParam(resolvedSearchParams, "form");
-  const primaryXConnection = state.status === "ready" ? state.primaryXConnection : null;
-  const xAppUrl = getConfiguredXAppUrl();
-  const callbackUrl = getDisplayedXCallbackUrl();
   const xConnectStartUrl = getXConnectStartUrl();
-  const linkedInAppUrl = getConfiguredLinkedInAppUrl();
-  const linkedInCallbackUrl = getDisplayedLinkedInCallbackUrl();
   const linkedInConnectStartUrl = getLinkedInConnectStartUrl();
-  const instagramAppUrl = getConfiguredInstagramAppUrl();
-  const instagramCallbackUrl = getDisplayedInstagramCallbackUrl();
   const instagramConnectStartUrl = getInstagramConnectStartUrl();
-  const metaAppUrl = getConfiguredMetaAppUrl();
-  const metaCallbackUrl = getDisplayedMetaCallbackUrl();
   const metaConnectStartUrl = getMetaConnectStartUrl("facebook");
-  const threadsAppUrl = getConfiguredThreadsConnectAppUrl();
-  const threadsCallbackUrl = getDisplayedThreadsCallbackUrl();
   const threadsConnectStartUrl = getThreadsConnectStartUrl();
-  const tikTokAppUrl = getConfiguredTikTokConnectAppUrl();
-  const tikTokCallbackUrl = getDisplayedTikTokCallbackUrl();
   const tikTokConnectStartUrl = getTikTokConnectStartUrl();
-  const youtubeAppUrl = getConfiguredYouTubeAppUrl();
-  const youtubeCallbackUrl = getDisplayedYouTubeCallbackUrl();
   const youtubeConnectStartUrl = getYouTubeConnectStartUrl();
   const focusedAccount =
     state.status === "ready" && Number.isInteger(focusAccountId) && focusAccountId > 0
       ? state.items.find((account) => account.id === focusAccountId) ?? null
       : null;
-  const livePlatformCount =
-    state.status === "ready"
-      ? state.platformCards.filter((card) => card.availability === "live").length
-      : 0;
-  const plannedPlatformCount =
-    state.status === "ready"
-      ? state.platformCards.filter((card) => card.availability === "planned").length
-      : 0;
   const canManageConnections =
     state.status === "ready" ? canManageWorkspaceConnections(state.workspace.role) : false;
+  const connectedPlatformCount =
+    state.status === "ready"
+      ? state.platformCards.filter((card) => card.accounts.length > 0).length
+      : 0;
   const firstRunGuidance =
     state.status === "ready" && contentState?.status === "ready"
       ? getFirstRunGuidance({
@@ -202,68 +332,42 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
 
   return (
     <main>
-      <div className="shell workspace-page">
-        <section className="hero">
-          <div className="hero__content">
-            <div className="hero__copy-wrap">
+      <div className="shell workspace-page connections-page-shell">
+        <section className="connections-hero">
+          <div className="connections-hero__content">
+            <div className="connections-hero__copy">
               <p className="hero__eyebrow">Connections</p>
-              <h1 className="hero__title">Connect the accounts you publish to and keep them ready.</h1>
+              <h1 className="connections-hero__title">
+                Keep the right accounts connected before it&apos;s time to post.
+              </h1>
               <p className="hero__copy">
-                This is where your workspace keeps every publishing account in one
-                place, so your team can connect new channels, spot a needed reconnect,
-                and stay ready before it is time to post.
+                Keep every publishing account in one place, catch reconnect issues before they block a post, and give your team one clear view of what is ready right now.
               </p>
+              <div className="connections-hero__signals" aria-label="Connection highlights">
+                {connectionSignals.map((signal) => (
+                  <span className="connections-hero__tag" key={signal}>
+                    {signal}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="stats">
-              <article className="stat">
-                <p className="stat__title">Workspace</p>
-                <p className="stat__value">
-                  {state.status === "ready" ? state.workspace.name : "Waiting for setup"}
+            <div className="connections-hero__metrics">
+              <article className="connections-hero__metric">
+                <p className="connections-hero__metric-label">Channels</p>
+                <p className="connections-hero__metric-value">
+                  {state.status === "ready" ? state.platformCards.length : 7}
                 </p>
-                <p className="stat__copy">
-                  {state.status === "ready"
-                    ? `Primary owner: ${state.workspace.ownerName ?? state.workspace.ownerEmail}`
-                    : "Start Postgres and seed the demo workspace to unlock connections."}
-                </p>
+                <p className="connections-hero__metric-copy">Available</p>
               </article>
-              <article className="stat">
-                <p className="stat__title">Connected accounts</p>
-                <p className="stat__value">
+              <article className="connections-hero__metric">
+                <p className="connections-hero__metric-label">Connected</p>
+                <p className="connections-hero__metric-value">
                   {state.status === "ready" ? state.summary.totalConnections : 0}
                 </p>
-                <p className="stat__copy">
-                  See every account this workspace can publish through and keep the
-                  labels clear for the rest of the team.
-                </p>
-              </article>
-              <article className="stat">
-                <p className="stat__title">Channels available</p>
-                <p className="stat__value">{state.status === "ready" ? state.platformCards.length : 6}</p>
-                <p className="stat__copy">
-                  {primaryXConnection
-                    ? `${primaryXConnection.accountLabel} is one of the accounts this workspace can use the next time you publish to X.`
-                    : "You can manage X, LinkedIn, Instagram, Threads, Facebook, TikTok, and YouTube from the same workspace."}
-                </p>
+                <p className="connections-hero__metric-copy">Linked</p>
               </article>
             </div>
           </div>
-          <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/dashboard">
-              Dashboard
-            </Link>
-            <Link className="nav__link" href="/ideas">
-              Ideas
-            </Link>
-            <Link className="nav__link" href="/content">
-              Content
-            </Link>
-            <Link className="nav__link" href="/publishing">
-              Publishing
-            </Link>
-            <Link className="nav__link" href="/connections">
-              Connections
-            </Link>
-          </nav>
         </section>
 
         {message ? (
@@ -330,279 +434,173 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           </section>
         ) : null}
 
-        <section className="panel section split-layout">
-          <article className="card form-card">
-            <div>
-              <p className="section__eyebrow">Connection Hub</p>
-              <h2 className="section__title form-card__title">See which accounts are ready before you schedule a post.</h2>
-            </div>
-            <p className="card__copy">
-              Each platform now has one home for its connect flow, saved accounts, and
-              reconnect status. By the time you schedule a post, the account picture
-              should already be obvious.
-            </p>
-            <div className="content-library__summary">
-              <span className="content-summary-pill">
-                Platforms {state.status === "ready" ? state.summary.configuredPlatforms : 0}
-              </span>
-              <span className="content-summary-pill content-summary-pill--ready">
-                Live {livePlatformCount}
-              </span>
-              <span className="content-summary-pill">
-                Planned {plannedPlatformCount}
-              </span>
-              <span className="content-summary-pill content-summary-pill--archived">
-                Needs attention {state.status === "ready" ? state.summary.needsAttention : 0}
-              </span>
-            </div>
-            <div className="metadata-grid connection-config-grid">
-              <p className="table__subcopy">
-                Configured platforms: {state.status === "ready" ? state.summary.configuredPlatforms : 0}
-              </p>
-              <p className="table__subcopy">
-                Needs attention: {state.status === "ready" ? state.summary.needsAttention : 0}
-              </p>
-              <p className="table__subcopy">
-                Active connections: {state.status === "ready" ? state.summary.activeConnections : 0}
+        <section className="panel section trust-surface connections-shell">
+          <article className="connections-platforms">
+            <div className="connections-platforms__header">
+              <div>
+                <p className="section__eyebrow">Platforms</p>
+                <h2 className="section__title form-card__title">Review each platform and the accounts connected to it.</h2>
+              </div>
+              <p className="connections-platforms__counter">
+                {connectedPlatformCount} / {state.status === "ready" ? state.platformCards.length : 7} channels connected
               </p>
             </div>
-            <div className="content-workbench__stats">
-              <article className="content-mini-card">
-                <p className="section__eyebrow">What is live</p>
-                <p className="content-mini-card__value">X, LinkedIn, Instagram, Threads, TikTok, YouTube</p>
-                <p className="table__subcopy">
-                  These channels are ready for real connection flows inside the same workspace.
-                </p>
-              </article>
-              <article className="content-mini-card">
-                <p className="section__eyebrow">Meta today</p>
-                <p className="content-mini-card__value">Facebook Pages and Threads live in the same account picture</p>
-                <p className="table__subcopy">
-                  Facebook Pages and Threads stay grouped in one place so the team can manage them together.
-                </p>
-              </article>
-            </div>
-            <details className="editor-panel compact-form">
-              <summary className="editor-panel__summary">Integration details</summary>
-              <div className="metadata-grid connection-config-grid">
-                <p className="table__subcopy">X app URL: {xAppUrl}</p>
-                <p className="table__subcopy">X callback URL: {callbackUrl}</p>
-                <p className="table__subcopy">X scopes: {X_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">LinkedIn app URL: {linkedInAppUrl}</p>
-                <p className="table__subcopy">LinkedIn callback URL: {linkedInCallbackUrl}</p>
-                <p className="table__subcopy">LinkedIn scopes: {LINKEDIN_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">Instagram app URL: {instagramAppUrl}</p>
-                <p className="table__subcopy">Instagram callback URL: {instagramCallbackUrl}</p>
-                <p className="table__subcopy">Instagram scopes: {INSTAGRAM_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">Meta app URL: {metaAppUrl}</p>
-                <p className="table__subcopy">Meta callback URL: {metaCallbackUrl}</p>
-                <p className="table__subcopy">Facebook scopes: {META_FACEBOOK_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">Full Meta scopes: {META_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">Threads app URL: {threadsAppUrl}</p>
-                <p className="table__subcopy">Threads callback URL: {threadsCallbackUrl}</p>
-                <p className="table__subcopy">Threads scopes: {THREADS_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">TikTok app URL: {tikTokAppUrl}</p>
-                <p className="table__subcopy">TikTok callback URL: {tikTokCallbackUrl}</p>
-                <p className="table__subcopy">TikTok scopes: {TIKTOK_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">YouTube app URL: {youtubeAppUrl}</p>
-                <p className="table__subcopy">YouTube callback URL: {youtubeCallbackUrl}</p>
-                <p className="table__subcopy">YouTube scopes: {YOUTUBE_OAUTH_SCOPES.join(", ")}</p>
-                <p className="table__subcopy">
-                  Provider-specific callback hosts like Meta and YouTube can use their own `*_APP_URL`
-                  values while start routes still use the default `APP_URL`.
+            {!canManageConnections ? (
+              <div className="empty-state empty-state--subtle connections-owner-note">
+                <p className="table__copy">
+                  Members can review connected accounts here, but only workspace owners can connect, reconnect, or relabel the shared accounts the team publishes through.
                 </p>
               </div>
-            </details>
-            <div className="content-card__actions">
-              <div className="action-cluster">
-                {canManageConnections ? (
-                  <Link className="button" href={xConnectStartUrl}>
-                    {primaryXConnection ? "Reconnect X" : "Connect X"}
-                  </Link>
-                ) : (
-                  <span aria-disabled="true" className="button--disabled">
-                    Connection changes are owner-only
-                  </span>
-                )}
-                <Link className="button--ghost" href="/publishing">
-                  Open publishing history
-                </Link>
-              </div>
-              {!canManageConnections ? (
-                <div className="empty-state" style={{ marginTop: "1rem" }}>
-                  <p className="table__copy">
-                    Members can review connected accounts here, but only workspace owners can connect,
-                    reconnect, or relabel the shared accounts the team publishes through.
-                  </p>
-                </div>
-              ) : null}
-            </div>
-          </article>
-
-          <article className="panel section">
-            <div>
-              <p className="section__eyebrow">Platform Cards</p>
-              <h2 className="section__title form-card__title">Review each platform and the accounts connected to it.</h2>
-            </div>
+            ) : null}
             {state.status !== "ready" ? (
               <div className="empty-state">
                 <p className="table__copy">{state.message}</p>
               </div>
             ) : (
-              <div className="platform-grid">
+              <div className="platform-grid platform-grid--connections">
                 {state.platformCards.map((card) => (
-                  <article className="card platform-card" key={card.platform}>
-                    <div className="platform-card__header">
-                      <div>
-                        <p className="section__eyebrow">{card.label}</p>
-                        <h3 className="card__title">{card.headline}</h3>
-                        <p className="table__subcopy">{card.description}</p>
-                      </div>
-                      <div className="platform-card__meta">
-                        <span className={`status-pill status-pill--${card.status}`}>
-                          {card.statusLabel}
+                  <article className="card platform-card platform-card--connection" key={card.platform}>
+                    <div className="platform-card__header platform-card__header--connection">
+                      <div className="platform-card__identity">
+                        <span
+                          className={`platform-card__logo platform-card__logo--${card.platform}`}
+                          aria-hidden="true"
+                        >
+                          {getPlatformIcon(card.platform)}
                         </span>
-                        <span className={`availability-chip availability-chip--${card.availability}`}>
-                          {getAvailabilityLabel(card.availability)}
-                        </span>
+                        <div>
+                          <h3 className="card__title">{card.label}</h3>
+                          <p className="platform-card__subtitle">
+                            {getPlatformCardSubtitle(card.platform)}
+                          </p>
+                        </div>
                       </div>
+                      <span
+                        className={`platform-card__state ${
+                          card.accounts.length > 0
+                            ? "platform-card__state--connected"
+                            : "platform-card__state--disconnected"
+                        }`}
+                      >
+                        {card.accounts.length > 0 ? "Connected" : "Not connected"}
+                      </span>
                     </div>
-                    <div className="content-card__meta">
-                      <span className="chip">
-                        Accounts {card.accounts.length}
-                      </span>
-                      <span className="chip">
-                        {card.availability === "live" ? "OAuth active" : "Product scaffolding"}
-                      </span>
+                    <p className="platform-card__description">{getPlatformCardSentence(card.platform)}</p>
+                    <div className="platform-card__linked-box">
+                      <span className="platform-card__linked-label">Linked accounts</span>
+                      <strong className="platform-card__linked-value">{card.accounts.length}</strong>
                     </div>
                     {card.accounts.length > 0 ? (
-                      <div className="list-stack">
-                        {card.accounts.map((account) => (
-                          <div className="attempt-panel attempt-panel--account" key={account.id}>
-                            <p className="attempt-panel__title">{account.accountLabel}</p>
-                            {focusedAccount?.id === account.id ? (
-                              <div className="action-row">
-                                <p className="table__subcopy">
-                                  This is the account that opened Connections from Publishing.
-                                </p>
-                                <Link
-                                  className="button--ghost"
-                                  href={getReconnectHref({
-                                    platform: account.platform,
-                                    xConnectStartUrl,
-                                    linkedInConnectStartUrl,
-                                    instagramConnectStartUrl,
-                                    metaConnectStartUrl,
-                                    threadsConnectStartUrl,
-                                    tikTokConnectStartUrl,
-                                    youtubeConnectStartUrl,
-                                  })}
-                                >
-                                  Reconnect now
-                                </Link>
+                      <details className="platform-card__accounts-panel" open={Boolean(focusedAccount)}>
+                        <summary className="platform-card__accounts-summary">
+                          <span>{getAccountsToggleLabel(card.accounts.length)}</span>
+                          <span aria-hidden="true" className="platform-card__accounts-chevron">
+                            <svg fill="none" height="16" viewBox="0 0 20 20" width="16">
+                              <path
+                                d="M5 7.5L10 12.5L15 7.5"
+                                stroke="currentColor"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth="1.75"
+                              />
+                            </svg>
+                          </span>
+                        </summary>
+                        <div className="list-stack platform-card__accounts">
+                          {card.accounts.map((account) => (
+                            <div className="attempt-panel attempt-panel--account" key={account.id}>
+                              <div className="attempt-panel__row">
+                                <p className="attempt-panel__title">{account.accountLabel}</p>
+                                <span className={`status-pill status-pill--${account.status}`}>
+                                  {account.status}
+                                </span>
                               </div>
-                            ) : null}
-                            <p className="table__subcopy">
-                              Custom label for scheduling. The real destination stays{" "}
-                              {account.platformHandle ?? account.platformDisplayName ?? account.platformAccountId}.
-                            </p>
-                            <div className="metadata-grid">
+                              {focusedAccount?.id === account.id ? (
+                                <div className="action-row">
+                                  <p className="table__subcopy">
+                                    This account opened Connections from Publishing.
+                                  </p>
+                                  <Link
+                                    className="button--ghost"
+                                    href={getReconnectHref({
+                                      platform: account.platform,
+                                      xConnectStartUrl,
+                                      linkedInConnectStartUrl,
+                                      instagramConnectStartUrl,
+                                      metaConnectStartUrl,
+                                      threadsConnectStartUrl,
+                                      tikTokConnectStartUrl,
+                                      youtubeConnectStartUrl,
+                                    })}
+                                  >
+                                    Reconnect now
+                                  </Link>
+                                </div>
+                              ) : null}
                               <p className="table__subcopy">
-                                Handle: {account.platformHandle ?? account.platformDisplayName ?? "Not set"}
+                                {account.platformHandle ?? account.platformDisplayName ?? account.platformAccountId}
                               </p>
-                              <p className="table__subcopy">
-                                Platform ID: {account.platformAccountId}
-                              </p>
-                              <p className="table__subcopy">
-                                Account status: {account.status}
-                              </p>
-                              <p className="table__subcopy">
-                                Auth status: {account.authorizationStatus}
-                              </p>
-                              <p className="table__subcopy">
-                                Last validated: {formatDate(account.lastValidatedAt)}
-                              </p>
-                              <p className="table__subcopy">
-                                Updated: {formatDate(account.updatedAt)}
-                              </p>
-                              <p className="table__subcopy">
-                                Access token: {account.hasAccessToken ? "stored" : "missing"}
-                              </p>
-                              <p className="table__subcopy">
-                                Refresh token: {account.hasRefreshToken ? "stored" : "missing"}
-                              </p>
-                              <p className="table__subcopy">
-                                Token expires: {formatDate(account.tokenExpiresAt)}
-                              </p>
+                              <div className="content-card__meta content-card__meta--compact">
+                                <span className="chip">Auth {account.authorizationStatus}</span>
+                                <span className="chip">Updated {formatDate(account.updatedAt)}</span>
+                                {account.tokenExpiresAt ? (
+                                  <span className="chip">Expires {formatDate(account.tokenExpiresAt)}</span>
+                                ) : null}
+                              </div>
+                              <details
+                                className="editor-panel"
+                                open={focusAccountId === account.id}
+                              >
+                                <summary className="editor-panel__summary">Rename</summary>
+                                {canManageConnections ? (
+                                  <form action={renameConnectedAccount} className="compact-form form-stack">
+                                    <input name="accountId" type="hidden" value={account.id} />
+                                    <label className="field">
+                                      <span className="field__label">Custom label</span>
+                                      <input
+                                        className="field__input"
+                                        defaultValue={account.accountLabel}
+                                        maxLength={255}
+                                        name="userLabel"
+                                        placeholder="myrand4acct"
+                                        type="text"
+                                      />
+                                    </label>
+                                    {feedback === "error" &&
+                                    focusAccountId === account.id &&
+                                    activeForm === "rename" ? (
+                                      <p className="form-feedback form-feedback--error">{message}</p>
+                                    ) : null}
+                                    <div className="action-row">
+                                      <button className="button" type="submit">
+                                        Save label
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : (
+                                  <p className="table__subcopy">
+                                    Only workspace owners can relabel or reconnect shared publishing accounts.
+                                  </p>
+                                )}
+                              </details>
                             </div>
-                            <details
-                              className="editor-panel"
-                              open={focusAccountId === account.id}
-                            >
-                              <summary className="editor-panel__summary">Rename label</summary>
-                              {canManageConnections ? (
-                                <form action={renameConnectedAccount} className="compact-form form-stack">
-                                  <input name="accountId" type="hidden" value={account.id} />
-                                  <label className="field">
-                                    <span className="field__label">Custom label</span>
-                                    <input
-                                      className="field__input"
-                                      defaultValue={account.accountLabel}
-                                      maxLength={255}
-                                      name="userLabel"
-                                      placeholder="myrand4acct"
-                                      type="text"
-                                    />
-                                  </label>
-                                  {feedback === "error" &&
-                                  focusAccountId === account.id &&
-                                  activeForm === "rename" ? (
-                                    <p className="form-feedback form-feedback--error">{message}</p>
-                                  ) : null}
-                                  <div className="action-row">
-                                    <button className="button" type="submit">
-                                      Save label
-                                    </button>
-                                    <p className="table__subcopy">
-                                      Use the name you want to see later in the scheduler dropdown.
-                                    </p>
-                                  </div>
-                                </form>
-                              ) : (
-                                <p className="table__subcopy">
-                                  Only workspace owners can relabel or reconnect shared publishing accounts.
-                                </p>
-                              )}
-                            </details>
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      </details>
                     ) : (
-                      <div className="empty-state empty-state--subtle">
-                        <p className="table__copy">
-                          {card.platform === "facebook"
-                            ? "No Facebook Pages are linked yet. Connect a Meta account that manages at least one Page to use Facebook publishing."
-                            : card.platform === "instagram"
-                              ? "No Instagram professional accounts are linked yet. Connect a business or creator account directly through Instagram Login to use Instagram publishing."
-                            : card.platform === "threads"
-                                ? "No Threads profiles are linked yet. Connect a Threads account to use Threads publishing."
-                              : card.platform === "tiktok"
-                                ? "No TikTok creator accounts are linked yet. Connect one here so the direct video publishing slice can reuse a real creator token."
-                              : card.platform === "youtube"
-                                ? "No YouTube channels are linked yet. Connect a YouTube channel here before the video-upload publishing slice lands."
-                              : "No linked accounts yet for this platform."}
-                        </p>
+                      <div className="empty-state empty-state--subtle platform-card__empty-state">
+                        <p className="table__copy">{getEmptyStateSentence(card.platform)}</p>
                       </div>
                     )}
-                    <div className="platform-card__footer">
-                      {card.actionDisabled ? (
-                        <span aria-disabled="true" className="button--disabled">
-                          {card.actionLabel}
-                        </span>
-                      ) : (
-                        canManageConnections ? (
+                    <div className="platform-card__footer platform-card__footer--connection">
+                      <div className="platform-card__actions">
+                        {card.actionDisabled ? (
+                          <span aria-disabled="true" className="button--disabled platform-card__button">
+                            + Connect {card.label}
+                          </span>
+                        ) : canManageConnections ? (
                           <Link
-                            className="button"
+                            className="button platform-card__button"
                             href={
                               card.platform === "x"
                                 ? xConnectStartUrl
@@ -621,19 +619,25 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                                             : (card.actionHref ?? "/connections")
                             }
                           >
-                            {card.actionLabel}
+                            + Connect {card.label}
                           </Link>
                         ) : (
-                          <span aria-disabled="true" className="button--disabled">
-                            {card.actionLabel}
+                          <span aria-disabled="true" className="button--disabled platform-card__button">
+                            + Connect {card.label}
                           </span>
-                        )
-                      )}
-                      <p className="table__subcopy platform-card__footnote">
-                        {card.availability === "live"
-                          ? "This flow is active now and can store real tokens in the workspace."
-                          : "This card is intentional product scaffolding while the live OAuth flow is still being built."}
-                      </p>
+                        )}
+                        <Link className="platform-card__icon-button" href="/publishing" aria-label={`Open ${card.label} publishing history`}>
+                          <svg fill="none" height="16" viewBox="0 0 16 16" width="16">
+                            <path
+                              d="M8 3.333V8L11 9.667M14 8A6 6 0 1 1 8 2a5.97 5.97 0 0 1 4.243 1.757"
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.5"
+                            />
+                          </svg>
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 ))}

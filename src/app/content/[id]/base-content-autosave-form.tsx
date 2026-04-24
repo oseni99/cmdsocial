@@ -112,7 +112,7 @@ export function BaseContentAutosaveForm({
           }
 
           setSaveState("error");
-          setAutosaveMessage("Autosave paused. Use Save content to try again.");
+          setAutosaveMessage("Autosave paused. Use Save Draft to try again.");
         });
     }, AUTOSAVE_DELAY_MS);
 
@@ -120,7 +120,7 @@ export function BaseContentAutosaveForm({
   }, [body, contentItemId, currentSnapshot, notes, stage]);
 
   return (
-    <form action={updateContentItem} className="form-stack">
+    <form action={updateContentItem} className="form-stack" id="base-content-form">
       <input name="contentItemId" type="hidden" value={contentItemId} />
       <label className="field">
         <span className="field__label">Core content</span>
@@ -191,9 +191,6 @@ export function BaseContentAutosaveForm({
       {showManualError ? (
         <p className="form-feedback form-feedback--error">{manualErrorMessage}</p>
       ) : null}
-      <button className="button" type="submit">
-        Save content
-      </button>
     </form>
   );
 }

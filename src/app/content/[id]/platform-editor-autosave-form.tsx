@@ -9,7 +9,6 @@ import type { YouTubePrivacyStatus } from "@/lib/content/variant-settings";
 import {
   autosaveVariant,
   cloneVariantIntoPlatform,
-  scheduleAllPublications,
   scheduleVariantPublication,
   upsertVariant,
 } from "./actions";
@@ -85,6 +84,346 @@ type ScheduleAllOverrides = Partial<Record<EditorPlatform, boolean>>;
 type TikTokPhotoMusicMode = "recommended" | "none";
 
 const AUTOSAVE_DELAY_MS = 900;
+const SCHEDULE_DATE_RANGE_MONTHS = 12;
+
+type ScheduleSelectOption = {
+  value: string;
+  label: string;
+};
+
+type SchedulePopoverSelectProps = {
+  label: string;
+  placeholder: string;
+  value: string;
+  options: ScheduleSelectOption[];
+  onChange: (value: string) => void;
+};
+
+type ScheduleDatePopoverProps = {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+};
+
+function buildScheduledForValue(date: string, time: string) {
+  const normalizedDate = date.trim();
+  const normalizedTime = time.trim();
+
+  if (!normalizedDate || !normalizedTime) {
+    return "";
+  }
+
+  return `${normalizedDate}T${normalizedTime}`;
+}
+
+function formatScheduleDateLabel(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
+function formatScheduleLongDateLabel(date: Date) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+function toScheduleDateValue(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseScheduleDateValue(value: string) {
+  if (!value) {
+    return null;
+  }
+
+  const parsed = new Date(`${value}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function startOfScheduleDay(date: Date) {
+  const normalized = new Date(date);
+  normalized.setHours(0, 0, 0, 0);
+  return normalized;
+}
+
+function addScheduleDays(date: Date, days: number) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function addScheduleMonths(date: Date, months: number) {
+  const next = new Date(date);
+  next.setMonth(next.getMonth() + months);
+  return next;
+}
+
+function endOfScheduleMonth(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0);
+}
+
+function areSameScheduleDay(left: Date, right: Date) {
+  return (
+    left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate()
+  );
+}
+
+function formatScheduleMonthLabel(date: Date) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+function buildCalendarDays(viewMonth: Date) {
+  const firstOfMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1);
+  const start = addScheduleDays(firstOfMonth, -firstOfMonth.getDay());
+  const days: Date[] = [];
+
+  for (let index = 0; index < 42; index += 1) {
+    days.push(addScheduleDays(start, index));
+  }
+
+  return days;
+}
+
+function ScheduleDatePopover({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: ScheduleDatePopoverProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const today = useMemo(() => startOfScheduleDay(new Date()), []);
+  const maxDate = useMemo(
+    () => endOfScheduleMonth(addScheduleMonths(today, SCHEDULE_DATE_RANGE_MONTHS)),
+    [today],
+  );
+  const selectedDate = useMemo(() => parseScheduleDateValue(value), [value]);
+  const [viewMonth, setViewMonth] = useState<Date>(() => selectedDate ?? today);
+  const calendarDays = useMemo(() => buildCalendarDays(viewMonth), [viewMonth]);
+  const monthBackDisabled = useMemo(
+    () => viewMonth.getFullYear() === today.getFullYear() && viewMonth.getMonth() === today.getMonth(),
+    [today, viewMonth],
+  );
+  const monthForwardDisabled = useMemo(
+    () => viewMonth.getFullYear() === maxDate.getFullYear() && viewMonth.getMonth() === maxDate.getMonth(),
+    [maxDate, viewMonth],
+  );
+
+  useEffect(() => {
+    if (selectedDate) {
+      setViewMonth(selectedDate);
+    }
+  }, [selectedDate]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className="field schedule-popover" ref={containerRef}>
+      <span className="field__label">{label}</span>
+      <button
+        aria-expanded={open}
+        className={`schedule-popover__trigger ${value ? "" : "schedule-popover__trigger--placeholder"}`}
+        onClick={() => setOpen((current) => !current)}
+        type="button"
+      >
+        <span>{selectedDate ? formatScheduleDateLabel(value) : placeholder}</span>
+        <span aria-hidden="true" className="schedule-popover__chevron">
+          {open ? "▴" : "▾"}
+        </span>
+      </button>
+      {open ? (
+        <div className="schedule-popover__menu schedule-popover__menu--calendar">
+          <div className="schedule-calendar__header">
+            <button
+              className="schedule-calendar__nav"
+              disabled={monthBackDisabled}
+              onClick={() => setViewMonth((current) => addScheduleMonths(current, -1))}
+              type="button"
+            >
+              ‹
+            </button>
+            <span className="schedule-calendar__month">{formatScheduleMonthLabel(viewMonth)}</span>
+            <button
+              className="schedule-calendar__nav"
+              disabled={monthForwardDisabled}
+              onClick={() => setViewMonth((current) => addScheduleMonths(current, 1))}
+              type="button"
+            >
+              ›
+            </button>
+          </div>
+          <div className="schedule-calendar__range">
+            <span>From {formatScheduleLongDateLabel(today)}</span>
+            <span>Until {formatScheduleLongDateLabel(maxDate)}</span>
+          </div>
+          <div className="schedule-calendar__weekdays" aria-hidden="true">
+            {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((day) => (
+              <span key={day}>{day}</span>
+            ))}
+          </div>
+          <div className="schedule-calendar__grid">
+            {calendarDays.map((day) => {
+              const disabled = day < today || day > maxDate;
+              const inMonth = day.getMonth() === viewMonth.getMonth();
+              const selected = selectedDate ? areSameScheduleDay(day, selectedDate) : false;
+
+              return (
+                <button
+                  className={`schedule-calendar__day ${
+                    !inMonth ? "schedule-calendar__day--outside" : ""
+                  } ${selected ? "schedule-calendar__day--selected" : ""}`}
+                  disabled={disabled}
+                  key={day.toISOString()}
+                  onClick={() => {
+                    onChange(toScheduleDateValue(day));
+                    setOpen(false);
+                  }}
+                  type="button"
+                >
+                  {day.getDate()}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function buildScheduleTimeOptions() {
+  const options: ScheduleSelectOption[] = [];
+
+  for (let hour = 0; hour < 24; hour += 1) {
+    for (let minute = 0; minute < 60; minute += 15) {
+      const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const label = new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(new Date(`2026-01-01T${value}:00`));
+
+      options.push({ value, label });
+    }
+  }
+
+  return options;
+}
+
+function SchedulePopoverSelect({
+  label,
+  placeholder,
+  value,
+  options,
+  onChange,
+}: SchedulePopoverSelectProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const selectedOption = options.find((option) => option.value === value) ?? null;
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className="field schedule-popover" ref={containerRef}>
+      <span className="field__label">{label}</span>
+      <button
+        aria-expanded={open}
+        className={`schedule-popover__trigger ${value ? "" : "schedule-popover__trigger--placeholder"}`}
+        onClick={() => setOpen((current) => !current)}
+        type="button"
+      >
+        <span>{selectedOption?.label ?? placeholder}</span>
+        <span aria-hidden="true" className="schedule-popover__chevron">
+          {open ? "▴" : "▾"}
+        </span>
+      </button>
+      {open ? (
+        <div className="schedule-popover__menu" role="listbox">
+          {options.map((option) => (
+            <button
+              aria-selected={option.value === value}
+              className={`schedule-popover__option ${
+                option.value === value ? "schedule-popover__option--active" : ""
+              }`}
+              key={option.value}
+              onClick={() => {
+                onChange(option.value);
+                setOpen(false);
+              }}
+              role="option"
+              type="button"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function buildSnapshot(
   title: string,
@@ -230,6 +569,11 @@ export function PlatformEditorAutosaveForm({
   const [scheduleAllOverrides, setScheduleAllOverrides] = useState<ScheduleAllOverrides>(() =>
     readScheduleAllOverrides(scheduleAllStorageKey, scheduleAllRows),
   );
+  const [scheduleAllDate, setScheduleAllDate] = useState("");
+  const [scheduleAllTime, setScheduleAllTime] = useState("");
+  const [platformScheduleDate, setPlatformScheduleDate] = useState("");
+  const [platformScheduleTime, setPlatformScheduleTime] = useState("");
+  const [bulkScheduleOpen, setBulkScheduleOpen] = useState(showScheduleAllError);
 
   const currentSnapshot = useMemo(
     () =>
@@ -256,6 +600,15 @@ export function PlatformEditorAutosaveForm({
     () => new Set(resolveScheduleAllIncludedPlatforms(scheduleAllRows, scheduleAllOverrides)),
     [scheduleAllOverrides, scheduleAllRows],
   );
+  const scheduleAllScheduledFor = useMemo(
+    () => buildScheduledForValue(scheduleAllDate, scheduleAllTime),
+    [scheduleAllDate, scheduleAllTime],
+  );
+  const platformScheduledFor = useMemo(
+    () => buildScheduledForValue(platformScheduleDate, platformScheduleTime),
+    [platformScheduleDate, platformScheduleTime],
+  );
+  const scheduleTimeOptions = useMemo(() => buildScheduleTimeOptions(), []);
 
   function updateDirtyState(
     nextTitle: string,
@@ -301,6 +654,12 @@ export function PlatformEditorAutosaveForm({
 
     window.sessionStorage.setItem(scheduleAllStorageKey, JSON.stringify(normalizedOverrides));
   }, [scheduleAllOverrides, scheduleAllRows, scheduleAllStorageKey]);
+
+  useEffect(() => {
+    if (showScheduleAllError) {
+      setBulkScheduleOpen(true);
+    }
+  }, [showScheduleAllError]);
 
   useEffect(() => {
     if (currentSnapshot === lastSavedSnapshotRef.current) {
@@ -351,7 +710,7 @@ export function PlatformEditorAutosaveForm({
           }
 
           setSaveState("error");
-          setAutosaveMessage("Autosave paused. Use Save version to try again.");
+          setAutosaveMessage("Autosave paused. Keep editing and try again.");
         });
     }, AUTOSAVE_DELAY_MS);
 
@@ -383,99 +742,11 @@ export function PlatformEditorAutosaveForm({
       : null;
 
   return (
-    <form className="platform-editor-stack">
+    <form action={upsertVariant} className="platform-editor-stack" id="platform-editor-form">
       <input name="contentItemId" type="hidden" value={contentItemId} />
       <input name="platform" type="hidden" value={activePlatform} />
       <input name="status" type="hidden" value="ready" />
       {variantId ? <input name="variantId" type="hidden" value={variantId} /> : null}
-      <div className="attempt-panel schedule-all-panel">
-        <div className="schedule-all-header">
-          <div>
-            <p className="attempt-panel__title">Bulk schedule</p>
-            <p className="table__subcopy">
-              Pick the platforms to include, choose one time, and let the app fan out the
-              publications for you.
-            </p>
-          </div>
-          <div className="schedule-all-stats">
-            <span className="pill pill--muted">Ready {scheduleAllEligiblePlatformCount}</span>
-            <span className="pill pill--muted">Publishing {scheduleAllEligiblePublicationCount}</span>
-            <span className="pill pill--muted">Same time</span>
-          </div>
-        </div>
-        <p className="schedule-all-helper">
-          The active platform uses the editor state below. Other platforms use their saved custom
-          versions when they exist, or auto-create from the base content when validation passes
-          and the account choice is clear.
-        </p>
-        <div className="schedule-all-list">
-          {scheduleAllRows.map((row) => (
-            <label className="schedule-all-choice" htmlFor={`include-${row.platform}`} key={row.platform}>
-              <input
-                checked={scheduleAllIncludedPlatforms.has(row.platform)}
-                id={`include-${row.platform}`}
-                name="includedPlatforms"
-                onChange={(event) => {
-                  setScheduleAllOverrides((currentOverrides) =>
-                    normalizeScheduleAllOverrides(scheduleAllRows, {
-                      ...currentOverrides,
-                      [row.platform]: event.target.checked,
-                    }),
-                  );
-                }}
-                type="checkbox"
-                value={row.platform}
-              />
-              <span className="schedule-all-choice__body">
-                <span className="schedule-all-choice__top">
-                  <span className="schedule-all-choice__label">{row.label}</span>
-                  <span
-                    className={`schedule-all-choice__badge schedule-all-choice__badge--${row.badgeTone}`}
-                  >
-                    {row.badgeLabel}
-                  </span>
-                </span>
-                <span className="schedule-all-choice__meta">{row.summary}</span>
-                <span className="schedule-all-choice__meta">
-                  Preflight: {row.preflightStatus === "pass" ? "Pass" : "Needs fixes"}
-                </span>
-                <span className="schedule-all-preflight">
-                  {row.preflightChecks.map((check) => (
-                    <span
-                      className={`schedule-all-preflight__item ${
-                        check.passed
-                          ? "schedule-all-preflight__item--pass"
-                          : "schedule-all-preflight__item--fail"
-                      }`}
-                      key={`${row.platform}-${check.label}`}
-                    >
-                      <span className="schedule-all-preflight__label">
-                        {check.passed ? "OK" : "Fix"} {check.label}
-                      </span>
-                      <span className="schedule-all-preflight__detail">{check.detail}</span>
-                    </span>
-                  ))}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="schedule-all-footer">
-          <label className="field">
-            <span className="field__label">Publish time</span>
-            <input className="field__input" name="scheduledFor" type="datetime-local" />
-          </label>
-          <div className="schedule-all-actions">
-            <p className="table__subcopy">Exact duplicates for the same time are ignored.</p>
-            <button className="button" formAction={scheduleAllPublications} type="submit">
-              Schedule all
-            </button>
-          </div>
-        </div>
-        {showScheduleAllError ? (
-          <p className="form-feedback form-feedback--error">{scheduleAllErrorMessage}</p>
-        ) : null}
-      </div>
       <div className="platform-tabs" role="tablist" aria-label="Platform versions">
         {platformOptions.map((platform) => (
           <Link
@@ -490,6 +761,137 @@ export function PlatformEditorAutosaveForm({
           </Link>
         ))}
       </div>
+
+      <section className="schedule-all-panel schedule-all-panel--compact">
+        <button
+          aria-expanded={bulkScheduleOpen}
+          className="schedule-all-panel__toggle"
+          onClick={() => setBulkScheduleOpen((current) => !current)}
+          type="button"
+        >
+          <span className="schedule-all-panel__summary">
+            <span className="schedule-all-panel__summary-copy">
+              <span className="schedule-all-panel__summary-title">Bulk schedule</span>
+              <span className="schedule-all-panel__summary-meta">
+                Pick one time and fan this post out across the channels that are ready.
+              </span>
+            </span>
+            <span className="schedule-all-panel__summary-side">
+              <span className="schedule-all-stats">
+                <span className="pill pill--muted">Ready {scheduleAllEligiblePlatformCount}</span>
+                <span className="pill pill--muted">Posts {scheduleAllEligiblePublicationCount}</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`schedule-all-panel__chevron ${
+                  bulkScheduleOpen ? "schedule-all-panel__chevron--open" : ""
+                }`}
+              >
+                <svg fill="none" height="18" viewBox="0 0 20 20" width="18">
+                  <path
+                    d="M5 7.5L10 12.5L15 7.5"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.75"
+                  />
+                </svg>
+              </span>
+            </span>
+          </span>
+        </button>
+        <div
+          aria-hidden={!bulkScheduleOpen}
+          className={`schedule-all-panel__content ${
+            bulkScheduleOpen ? "schedule-all-panel__content--open" : ""
+          }`}
+        >
+          <div className="schedule-all-panel__body">
+          <p className="schedule-all-helper">
+            {activePlatformLabel} uses the live editor state below. Other channels use their saved
+            versions when they exist, or the main post when validation and account choices are clear.
+          </p>
+          <div className="schedule-all-list">
+            {scheduleAllRows.map((row) => (
+              <label className="schedule-all-choice" htmlFor={`include-${row.platform}`} key={row.platform}>
+                <input
+                  checked={scheduleAllIncludedPlatforms.has(row.platform)}
+                  id={`include-${row.platform}`}
+                  name="includedPlatforms"
+                  onChange={(event) => {
+                    setScheduleAllOverrides((currentOverrides) =>
+                      normalizeScheduleAllOverrides(scheduleAllRows, {
+                        ...currentOverrides,
+                        [row.platform]: event.target.checked,
+                      }),
+                    );
+                  }}
+                  type="checkbox"
+                  value={row.platform}
+                />
+                <span className="schedule-all-choice__body">
+                  <span className="schedule-all-choice__top">
+                    <span className="schedule-all-choice__label">{row.label}</span>
+                    <span
+                      className={`schedule-all-choice__badge schedule-all-choice__badge--${row.badgeTone}`}
+                    >
+                      {row.badgeLabel}
+                    </span>
+                  </span>
+                  <span className="schedule-all-choice__meta">{row.summary}</span>
+                  <span className="schedule-all-choice__meta">
+                    Preflight: {row.preflightStatus === "pass" ? "Pass" : "Needs fixes"}
+                  </span>
+                  <span className="schedule-all-preflight">
+                    {row.preflightChecks.map((check) => (
+                      <span
+                        className={`schedule-all-preflight__item ${
+                          check.passed
+                            ? "schedule-all-preflight__item--pass"
+                            : "schedule-all-preflight__item--fail"
+                        }`}
+                        key={`${row.platform}-${check.label}`}
+                      >
+                        <span className="schedule-all-preflight__label">
+                          {check.passed ? "OK" : "Fix"} {check.label}
+                        </span>
+                        <span className="schedule-all-preflight__detail">{check.detail}</span>
+                      </span>
+                    ))}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="schedule-all-footer">
+            <div className="schedule-fields">
+              <ScheduleDatePopover
+                label="Publish date"
+                onChange={setScheduleAllDate}
+                placeholder="Choose a date"
+                value={scheduleAllDate}
+              />
+              <SchedulePopoverSelect
+                label="Publish time"
+                onChange={setScheduleAllTime}
+                options={scheduleTimeOptions}
+                placeholder="Choose a time"
+                value={scheduleAllTime}
+              />
+              <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
+            </div>
+            <div className="schedule-all-actions">
+              <p className="table__subcopy">
+                Exact duplicates are ignored. Use the sticky action bar to schedule the ready channels.
+              </p>
+            </div>
+          </div>
+          {showScheduleAllError ? (
+            <p className="form-feedback form-feedback--error">{scheduleAllErrorMessage}</p>
+          ) : null}
+          </div>
+        </div>
+      </section>
 
       <article className="card platform-card platform-card--active">
         <div className="platform-card__header">
@@ -711,9 +1113,6 @@ export function PlatformEditorAutosaveForm({
               )}
             </div>
           ) : null}
-          <button className="button--ghost" formAction={upsertVariant} type="submit">
-            Save version
-          </button>
         </div>
 
         <div className="attempt-panel schedule-panel">
@@ -782,10 +1181,22 @@ export function PlatformEditorAutosaveForm({
               </p>
             ) : null}
           </div>
-          <label className="field">
-            <span className="field__label">Publish time</span>
-            <input className="field__input" name="scheduledFor" type="datetime-local" />
-          </label>
+          <div className="schedule-fields">
+            <ScheduleDatePopover
+              label="Publish date"
+              onChange={setPlatformScheduleDate}
+              placeholder="Choose a date"
+              value={platformScheduleDate}
+            />
+            <SchedulePopoverSelect
+              label="Publish time"
+              onChange={setPlatformScheduleTime}
+              options={scheduleTimeOptions}
+              placeholder="Choose a time"
+              value={platformScheduleTime}
+            />
+            <input name="variantScheduledFor" type="hidden" value={platformScheduledFor} />
+          </div>
           {showScheduleError ? (
             <p className="form-feedback form-feedback--error">{scheduleErrorMessage}</p>
           ) : null}

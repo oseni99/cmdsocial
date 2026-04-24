@@ -14,6 +14,7 @@ import {
   moveVariantImage,
   removeContentImage,
   removeVariantImage,
+  scheduleAllPublications,
   setContentItemArchiveState,
   setVariantMediaMode,
   uploadContentImage,
@@ -874,58 +875,14 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   return (
     <main>
       <div className="shell workspace-page">
-        <section className="hero">
-          <div className="hero__content">
-            <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Content editor</p>
-              <h1 className="hero__title">{getContentLabel(contentItem.body)}</h1>
-              <p className="hero__copy">
-                Start with one main post, then make only the changes each channel needs.
-                This is where the wording, media, connected accounts, and scheduling all
-                come together before you publish.
-              </p>
-            </div>
-            <div className="stats">
-              <article className="stat">
-                <p className="stat__title">Stage</p>
-                <p className="stat__value">{baseStatus}</p>
-                <p className="stat__copy">
-                  Keep this post in draft, mark it ready, or archive it when the work is done.
-                </p>
-              </article>
-              <article className="stat">
-                <p className="stat__title">Channel versions</p>
-                <p className="stat__value">{variantsByPlatform.size}</p>
-                <p className="stat__copy">
-                  Work on one channel at a time so the message stays easy to review.
-                </p>
-              </article>
-              <article className="stat">
-                <p className="stat__title">Scheduled posts</p>
-                <p className="stat__value">{publicationRows.length}</p>
-                <p className="stat__copy">
-                  All scheduling and publishing activity for this post stays attached here.
-                </p>
-              </article>
-            </div>
+        <section className="content-detail-header">
+          <h1 className="content-detail-header__title">Edit Post</h1>
+          <div className="content-detail-summary">
+            <span className="content-summary-pill">Stage {baseStatus}</span>
+            <span className="content-summary-pill">Channels {variantsByPlatform.size}</span>
+            <span className="content-summary-pill">Posts {publicationRows.length}</span>
+            <span className="content-summary-pill">Active {activePlatformLabel}</span>
           </div>
-          <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/dashboard">
-              Dashboard
-            </Link>
-            <Link className="nav__link" href="/ideas">
-              Ideas
-            </Link>
-            <Link className="nav__link" href="/content">
-              Content
-            </Link>
-            <Link className="nav__link" href="/publishing">
-              Publishing
-            </Link>
-            <Link className="nav__link" href="/connections">
-              Connections
-            </Link>
-          </nav>
         </section>
 
         {message ? (
@@ -941,147 +898,136 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           </section>
         ) : null}
 
-        <section className="panel section split-layout split-layout--content-detail">
-          <article className="card form-card content-sidebar">
-            <div>
-              <p className="section__eyebrow">Main post</p>
-              <h2 className="section__title form-card__title">Write the version every channel can start from.</h2>
-            </div>
-            <p className="card__copy">
-              Keep the core message strong here first. Every channel version can branch
-              from this post, but the main version should still make sense on its own.
-            </p>
-            <BaseContentAutosaveForm
-              contentItemId={contentItem.id}
-              initialBody={contentItem.body}
-              initialNotes={contentItem.notes ?? ""}
-              initialStage={contentItem.stage}
-              manualErrorMessage={message}
-              showManualError={feedback === "error" && activeForm === "content"}
-            />
-            <div className="attempt-panel attempt-panel--media-hub">
-              <p className="attempt-panel__title">Source media</p>
-              <p className="table__subcopy">
-                Upload media here once. Channels use it by default unless you choose a custom selection later.
-              </p>
-              <p className="table__subcopy">
-                Images and videos live here together, and each channel can decide whether to use them, replace them, or skip them.
-              </p>
-              <form action={uploadContentImage} className="form-stack compact-form">
-                <input name="contentItemId" type="hidden" value={contentItem.id} />
-                <label className="field">
-                  <span className="field__label">Media file</span>
-                  <input
-                    accept="image/*,video/mp4,video/quicktime,video/webm"
-                    className="field__input"
-                    name="image"
-                    type="file"
-                  />
-                </label>
-                <div className="action-row">
-                  <button className="button--ghost" type="submit">
-                    Upload source media
-                  </button>
-                </div>
-              </form>
-              {showMediaMessage && message ? (
-                <p
-                  className={`form-feedback ${
-                    feedback === "error" ? "form-feedback--error" : "form-feedback--success"
-                  }`}
-                >
-                  {message}
-                </p>
-              ) : null}
-              {contentMediaRows.length > 0 ? (
-                <div className="list-stack">
-                  {contentMediaRows.map((item, index) => (
-                    <div className="attempt-panel" key={item.mediaAssetId}>
-                      {renderMediaPreview({
-                        mediaAssetId: item.mediaAssetId,
-                        kind: item.kind,
-                        originalFilename: item.originalFilename,
-                        sortOrder: item.sortOrder,
-                      })}
-                      <p
-                        className="attempt-panel__title attempt-panel__title--media"
-                        title={item.originalFilename ?? item.storageKey}
-                      >
-                        {getMediaCardLabel(item.originalFilename, item.storageKey)}
-                      </p>
-                      <p className="table__subcopy">
-                        {item.mimeType} · Source #{item.sortOrder + 1}
-                      </p>
-                      <div className="action-row">
-                        <form action={moveContentImage}>
-                          <input name="contentItemId" type="hidden" value={contentItem.id} />
-                          <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                          <input name="direction" type="hidden" value="up" />
-                          <button className="button--ghost" disabled={index === 0} type="submit">
-                            Move up
-                          </button>
-                        </form>
-                        <form action={moveContentImage}>
-                          <input name="contentItemId" type="hidden" value={contentItem.id} />
-                          <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                          <input name="direction" type="hidden" value="down" />
-                          <button
-                            className="button--ghost"
-                            disabled={index === contentMediaRows.length - 1}
-                            type="submit"
-                          >
-                            Move down
-                          </button>
-                        </form>
-                        <form action={removeContentImage}>
-                          <input name="contentItemId" type="hidden" value={contentItem.id} />
-                          <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                          <button className="button--ghost" type="submit">
-                            Remove
-                          </button>
-                        </form>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-state empty-state--subtle">
-                  <p className="table__copy">No media added to this post yet.</p>
-                </div>
-              )}
-            </div>
-            <div className="metadata-grid content-sidebar__meta">
-              <p className="table__subcopy">Created: {formatDate(contentItem.createdAt)}</p>
-              <p className="table__subcopy">Updated: {formatDate(contentItem.updatedAt)}</p>
-              <p className="table__subcopy">
-                Archived: {contentItem.archivedAt ? formatDate(contentItem.archivedAt) : "No"}
-              </p>
-            </div>
-            <div className="content-card__actions">
-              <div className="action-cluster">
-              <form action={setContentItemArchiveState}>
-                <input name="contentItemId" type="hidden" value={contentItem.id} />
-                <input
-                  name="archiveState"
-                  type="hidden"
-                  value={contentItem.archivedAt ? "restore" : "archive"}
-                />
-                <button className="button--ghost" type="submit">
-                  {contentItem.archivedAt ? "Restore content" : "Archive content"}
-                </button>
-              </form>
-              <form action={duplicateContent}>
-                <input name="contentId" type="hidden" value={contentItem.id} />
-                <button className="button--ghost" type="submit">
-                  Duplicate content
-                </button>
-              </form>
-              <Link className="button--ghost" href={contentItem.stage === "idea" ? "/ideas" : "/content"}>
-                Back to {contentItem.stage === "idea" ? "Ideas" : "Content"}
-              </Link>
+        <section className="content-detail-shell">
+          <div className="content-detail-column content-detail-column--global">
+            <article className="card form-card content-sidebar">
+              <div>
+                <p className="section__eyebrow">Main post</p>
+                <h2 className="section__title form-card__title">Keep the original version strong.</h2>
               </div>
-              <div className="action-cluster action-cluster--secondary">
-              <details className="editor-panel compact-form">
+              <p className="card__copy">
+                This is the base version every channel can start from. Keep the main message clean
+                here, then make channel-specific changes only when they actually help.
+              </p>
+              <BaseContentAutosaveForm
+                contentItemId={contentItem.id}
+                initialBody={contentItem.body}
+                initialNotes={contentItem.notes ?? ""}
+                initialStage={contentItem.stage}
+                manualErrorMessage={message}
+                showManualError={feedback === "error" && activeForm === "content"}
+              />
+
+              <div className="attempt-panel attempt-panel--media-hub">
+                <p className="attempt-panel__title">Global source media</p>
+                <p className="table__subcopy">
+                  Upload media here once. Every channel can use it by default, override it, or skip it later.
+                </p>
+                <form action={uploadContentImage} className="form-stack compact-form">
+                  <input name="contentItemId" type="hidden" value={contentItem.id} />
+                  <label className="field">
+                    <span className="field__label">Media file</span>
+                    <input
+                      accept="image/*,video/mp4,video/quicktime,video/webm"
+                      className="field__input"
+                      name="image"
+                      type="file"
+                    />
+                  </label>
+                  <div className="action-row">
+                    <button className="button--ghost" type="submit">
+                      Upload source media
+                    </button>
+                  </div>
+                </form>
+                {showMediaMessage && message ? (
+                  <p
+                    className={`form-feedback ${
+                      feedback === "error" ? "form-feedback--error" : "form-feedback--success"
+                    }`}
+                  >
+                    {message}
+                  </p>
+                ) : null}
+                {contentMediaRows.length > 0 ? (
+                  <div className="list-stack">
+                    {contentMediaRows.map((item, index) => (
+                      <div className="attempt-panel" key={item.mediaAssetId}>
+                        {renderMediaPreview({
+                          mediaAssetId: item.mediaAssetId,
+                          kind: item.kind,
+                          originalFilename: item.originalFilename,
+                          sortOrder: item.sortOrder,
+                        })}
+                        <p
+                          className="attempt-panel__title attempt-panel__title--media"
+                          title={item.originalFilename ?? item.storageKey}
+                        >
+                          {getMediaCardLabel(item.originalFilename, item.storageKey)}
+                        </p>
+                        <p className="table__subcopy">
+                          {item.mimeType} · Source #{item.sortOrder + 1}
+                        </p>
+                        <div className="action-row">
+                          <form action={moveContentImage}>
+                            <input name="contentItemId" type="hidden" value={contentItem.id} />
+                            <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                            <input name="direction" type="hidden" value="up" />
+                            <button className="button--ghost" disabled={index === 0} type="submit">
+                              Move up
+                            </button>
+                          </form>
+                          <form action={moveContentImage}>
+                            <input name="contentItemId" type="hidden" value={contentItem.id} />
+                            <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                            <input name="direction" type="hidden" value="down" />
+                            <button
+                              className="button--ghost"
+                              disabled={index === contentMediaRows.length - 1}
+                              type="submit"
+                            >
+                              Move down
+                            </button>
+                          </form>
+                          <form action={removeContentImage}>
+                            <input name="contentItemId" type="hidden" value={contentItem.id} />
+                            <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                            <button className="button--ghost" type="submit">
+                              Remove
+                            </button>
+                          </form>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty-state empty-state--subtle">
+                    <p className="table__copy">No media added to this post yet.</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="metadata-grid content-sidebar__meta">
+                <p className="table__subcopy">Created: {formatDate(contentItem.createdAt)}</p>
+                <p className="table__subcopy">Updated: {formatDate(contentItem.updatedAt)}</p>
+                <p className="table__subcopy">
+                  Archived: {contentItem.archivedAt ? formatDate(contentItem.archivedAt) : "No"}
+                </p>
+              </div>
+
+              <div className="content-detail-utilities">
+                <form action={duplicateContent}>
+                  <input name="contentId" type="hidden" value={contentItem.id} />
+                  <button className="button--ghost" type="submit">
+                    Duplicate content
+                  </button>
+                </form>
+                <Link className="button--ghost" href={contentItem.stage === "idea" ? "/ideas" : "/content"}>
+                  Back to {contentItem.stage === "idea" ? "Ideas" : "Content"}
+                </Link>
+              </div>
+
+              <details className="editor-panel compact-form" id="content-delete-panel">
                 <summary className="editor-panel__summary">Delete content</summary>
                 <form action={deleteContentItem} className="form-stack compact-form">
                   <input name="contentItemId" type="hidden" value={contentItem.id} />
@@ -1095,86 +1041,71 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   </div>
                 </form>
               </details>
-              </div>
-            </div>
-          </article>
+            </article>
+          </div>
 
-          <article className="panel section content-workbench">
-            <div className="content-workbench__header">
-              <div>
-                <p className="section__eyebrow">Platform versions</p>
-                <h2 className="section__title form-card__title">Tailor this post for each channel when it matters.</h2>
-                <p className="section__copy content-workbench__copy">
-                  Stay focused on one channel at a time. Adjust the wording, media,
-                  account choice, and schedule only where that channel needs something different.
-                </p>
-              </div>
-              <div className="content-workbench__stats">
-                <article className="content-mini-card">
+          <div className="content-detail-column content-detail-column--platform">
+            <article className="panel section content-workbench content-workbench--primary">
+              <div className="content-workbench__header">
+                <div>
                   <p className="section__eyebrow">Current channel</p>
-                  <p className="content-mini-card__value">{activePlatformLabel}</p>
-                  <p className="table__subcopy">
-                    {activeVariant ? "Saved version in progress." : "Still using the main post until you save a channel-specific version."}
+                  <h2 className="section__title form-card__title">Edit the {activePlatformLabel} version.</h2>
+                  <p className="section__copy content-workbench__copy">
+                    Keep the active channel in focus here. Change the wording, account choice, and
+                    scheduling for {activePlatformLabel} without losing the main post underneath it.
                   </p>
-                </article>
-                <article className="content-mini-card">
-                  <p className="section__eyebrow">Accounts available</p>
-                  <p className="content-mini-card__value">{activeAccountCount}</p>
-                  <p className="table__subcopy">
-                    {availableAccounts.length === 0
-                      ? "No connected accounts for this channel yet."
-                      : `${availableAccounts.length} connected account${availableAccounts.length === 1 ? "" : "s"} available on this channel.`}
-                  </p>
-                </article>
-                <article className="content-mini-card">
-                  <p className="section__eyebrow">Publish history</p>
-                  <p className="content-mini-card__value">{activeVariantPublications.length}</p>
-                  <p className="table__subcopy">
-                    {activeVariantPublications.length > 0
-                      ? "This channel already has scheduled or published activity."
-                      : "Nothing scheduled for this channel yet."}
-                  </p>
-                </article>
+                </div>
+                <div className="content-workbench__stats content-workbench__stats--compact">
+                  <span className="content-summary-pill">{activePlatformLabel}</span>
+                  <span className="content-summary-pill">
+                    {activeVariant ? "Saved version" : "Using main post"}
+                  </span>
+                  <span className="content-summary-pill">
+                    Accounts {availableAccounts.length}
+                  </span>
+                  <span className="content-summary-pill">
+                    History {activeVariantPublications.length}
+                  </span>
+                </div>
               </div>
-            </div>
-            <PlatformEditorAutosaveForm
-              key={`${contentItem.id}-${activePlatform}`}
-              activePlatform={activePlatform}
-              activePlatformLabel={activePlatformLabel}
-              activeVariantId={activeVariant?.id ?? null}
-              availableAccounts={availableAccounts}
-              cloneSourceOptions={cloneSourceOptions}
-              contentItemId={contentItem.id}
-              initialTitle={activeVariant?.title ?? ""}
-              initialBody={activeVariant?.body ?? contentItem.body}
-              initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
-              initialTikTokPhotoMusicMode={
-                isTikTokPhotoAutoAddMusicEnabled(activeVariant?.settings)
-                  ? "recommended"
-                  : "none"
-              }
-              initialYouTubePrivacyStatus={getYouTubePrivacyStatus(activeVariant?.settings)}
-              initialYouTubePlaylistId={activeYouTubePlaylistSelection?.playlistId ?? ""}
-              initialYouTubePlaylistConnectedAccountId={
-                activeYouTubePlaylistSelection?.connectedAccountId ?? null
-              }
-              platformOptions={EDITOR_PLATFORMS.map((platform) => ({
-                platform,
-                label: getPlatformLabel(platform),
-              }))}
-              youtubePlaylistLoadStates={Object.fromEntries(youtubePlaylistOptionsByAccountId)}
-              scheduleAllEligiblePlatformCount={scheduleAllEligiblePlatformCount}
-              scheduleAllEligiblePublicationCount={scheduleAllEligiblePublicationCount}
-              scheduleAllErrorMessage={message}
-              scheduleAllRows={scheduleAllRows}
-              scheduleErrorMessage={message}
-              showScheduleAllError={showScheduleAllError}
-              showScheduleError={showScheduleError}
-              showVariantError={showVariantError}
-              variantErrorMessage={message}
-            />
+              <PlatformEditorAutosaveForm
+                key={`${contentItem.id}-${activePlatform}`}
+                activePlatform={activePlatform}
+                activePlatformLabel={activePlatformLabel}
+                activeVariantId={activeVariant?.id ?? null}
+                availableAccounts={availableAccounts}
+                cloneSourceOptions={cloneSourceOptions}
+                contentItemId={contentItem.id}
+                initialTitle={activeVariant?.title ?? ""}
+                initialBody={activeVariant?.body ?? contentItem.body}
+                initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
+                initialTikTokPhotoMusicMode={
+                  isTikTokPhotoAutoAddMusicEnabled(activeVariant?.settings)
+                    ? "recommended"
+                    : "none"
+                }
+                initialYouTubePrivacyStatus={getYouTubePrivacyStatus(activeVariant?.settings)}
+                initialYouTubePlaylistId={activeYouTubePlaylistSelection?.playlistId ?? ""}
+                initialYouTubePlaylistConnectedAccountId={
+                  activeYouTubePlaylistSelection?.connectedAccountId ?? null
+                }
+                platformOptions={EDITOR_PLATFORMS.map((platform) => ({
+                  platform,
+                  label: getPlatformLabel(platform),
+                }))}
+                youtubePlaylistLoadStates={Object.fromEntries(youtubePlaylistOptionsByAccountId)}
+                scheduleAllEligiblePlatformCount={scheduleAllEligiblePlatformCount}
+                scheduleAllEligiblePublicationCount={scheduleAllEligiblePublicationCount}
+                scheduleAllErrorMessage={message}
+                scheduleAllRows={scheduleAllRows}
+                scheduleErrorMessage={message}
+                showScheduleAllError={showScheduleAllError}
+                showScheduleError={showScheduleError}
+                showVariantError={showVariantError}
+                variantErrorMessage={message}
+              />
 
-            <div className="content-workbench__support">
+              <div className="content-workbench__support content-support-stack">
               <div className="metadata-grid content-detail-meta">
                 <p className="table__subcopy">
                   Version updated:{" "}
@@ -1195,7 +1126,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 </p>
                 <p className="table__subcopy">{activeMediaSourceLabel}</p>
                 <p className="table__subcopy">{activeMediaCapabilitySummary}</p>
-                <div className="action-row">
+                <div className="media-mode-switch">
                   <form action={setVariantMediaMode}>
                     <input name="contentItemId" type="hidden" value={contentItem.id} />
                     <input name="platform" type="hidden" value={activePlatform} />
@@ -1205,7 +1136,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                       disabled={activeMediaMode === "inherit"}
                       type="submit"
                     >
-                      Use source media
+                      Use global media
                     </button>
                   </form>
                   <form action={setVariantMediaMode}>
@@ -1445,8 +1376,50 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   </p>
                 </div>
               ) : null}
-              </div>
-          </article>
+            </div>
+            </article>
+          </div>
+        </section>
+
+        <section className="content-sticky-actions" aria-label="Post actions">
+          <div className="content-sticky-actions__frame">
+            <div className="content-sticky-actions__side">
+              <form action={setContentItemArchiveState}>
+                <input name="contentItemId" type="hidden" value={contentItem.id} />
+                <input
+                  name="archiveState"
+                  type="hidden"
+                  value={contentItem.archivedAt ? "restore" : "archive"}
+                />
+                <button className="button--ghost" type="submit">
+                  {contentItem.archivedAt ? "Restore" : "Archive"}
+                </button>
+              </form>
+              <a className="content-sticky-actions__link" href="#content-delete-panel">
+                Delete
+              </a>
+            </div>
+            <div className="content-sticky-actions__side content-sticky-actions__side--primary">
+              <button
+                className="button--ghost"
+                form="base-content-form"
+                name="intent"
+                type="submit"
+                value="draft"
+              >
+                Save Draft
+              </button>
+              <button
+                className="button"
+                disabled={scheduleAllEligiblePlatformCount === 0}
+                form="platform-editor-form"
+                formAction={scheduleAllPublications}
+                type="submit"
+              >
+                Schedule Ready Channels
+              </button>
+            </div>
+          </div>
         </section>
       </div>
     </main>
