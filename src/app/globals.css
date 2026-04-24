@@ -3191,13 +3191,87 @@ main {
   font-size: 1rem;
 }
 
-.platform-card__accounts {
-  gap: 0.8rem;
+.platform-card__accounts-preview {
+  display: grid;
+  gap: 0.7rem;
 }
 
-.platform-card__accounts-panel {
+.platform-card__account-row {
   display: grid;
-  gap: 0.85rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.78rem 0.88rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.platform-card__account-row--overlay {
+  padding: 0.8rem 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.platform-card__account-row--overlay + .platform-card__account-row--overlay {
+  border-top: 1px solid var(--line);
+}
+
+.platform-card__account-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.platform-card__account-copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.platform-card__account-name,
+.platform-card__accounts-popover-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.platform-card__account-meta,
+.platform-card__accounts-popover-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.platform-card__account-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.7rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(24, 226, 153, 0.14);
+  background: rgba(24, 226, 153, 0.09);
+  color: var(--accent-strong);
+  padding: 0.28rem 0.58rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.platform-card__accounts-overlay {
+  position: relative;
 }
 
 .platform-card__accounts-summary {
@@ -3219,6 +3293,10 @@ main {
   display: none;
 }
 
+.platform-card__accounts-summary::marker {
+  content: "";
+}
+
 .platform-card__accounts-chevron {
   display: inline-flex;
   align-items: center;
@@ -3232,14 +3310,61 @@ main {
   flex: 0 0 auto;
 }
 
-.platform-card__accounts-panel[open] .platform-card__accounts-chevron {
+.platform-card__accounts-overlay[open] .platform-card__accounts-chevron {
   transform: rotate(180deg);
   color: var(--ink);
+}
+
+.platform-card__accounts-popover {
+  position: absolute;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  z-index: 12;
+  width: min(21rem, calc(100vw - 4rem));
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
+}
+
+.platform-card__accounts-popover-header {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: 0.85rem;
+}
+
+.platform-card__accounts-list {
+  display: grid;
+}
+
+.platform-card__account-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.platform-card__account-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #98a2b3;
+  font: inherit;
+  line-height: 1;
+  cursor: not-allowed;
+  opacity: 0.8;
 }
 
 .platform-card__empty-state {
   height: auto;
   padding: 1rem 1.05rem;
+  border-style: dashed;
+  background: transparent;
 }
 
 .platform-card--active {
