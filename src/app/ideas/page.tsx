@@ -48,10 +48,10 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
           <div className="hero__content">
             <div className="hero__copy-wrap">
               <p className="hero__eyebrow">Ideas inbox</p>
-              <h1 className="hero__title">Capture quickly, then promote the winners.</h1>
+              <h1 className="hero__title">Capture quickly, then move only the strongest ideas forward.</h1>
               <p className="hero__copy">
-                This is the lightweight capture inbox. Save rough thoughts here, then
-                turn the best ones into real content when you are ready to shape them.
+                Save rough thoughts here first, then turn the strongest ones into real
+                posts when you are ready to shape them properly.
               </p>
             </div>
             <div className="stats">
@@ -67,15 +67,17 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
                 </p>
               </article>
               <article className="stat">
-                <p className="stat__title">Ideas loaded</p>
+                <p className="stat__title">Ideas saved</p>
                 <p className="stat__value">{state.status === "ready" ? state.items.length : 0}</p>
-                <p className="stat__copy">Active and archived ideas stay in one lighter-weight inbox.</p>
+                <p className="stat__copy">
+                  Active and archived ideas stay together here before you turn them into posts.
+                </p>
               </article>
             </div>
           </div>
           <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
+            <Link className="nav__link" href="/dashboard">
+              Dashboard
             </Link>
             <Link className="nav__link" href="/ideas">
               Ideas
@@ -109,8 +111,12 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
           <article className="card form-card">
             <div>
               <p className="section__eyebrow">New idea</p>
-              <h2 className="section__title form-card__title">Add something worth developing later</h2>
+              <h2 className="section__title form-card__title">Save something you may want to turn into a post later.</h2>
             </div>
+            <p className="card__copy">
+              Keep this rough on purpose. The goal is to save the thought before it
+              disappears, then come back later when you are ready to turn it into a post.
+            </p>
             {feedback === "error" && form === "create" && message ? (
               <p className="form-feedback form-feedback--error">{message}</p>
             ) : null}
@@ -146,7 +152,7 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
           <article className="panel section">
             <div>
               <p className="section__eyebrow">Inbox</p>
-              <h2 className="section__title form-card__title">Ideas already in the workspace</h2>
+              <h2 className="section__title form-card__title">Ideas your workspace is still holding onto.</h2>
             </div>
             {state.status !== "ready" ? (
               <div className="empty-state">
@@ -154,7 +160,7 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
               </div>
             ) : state.items.length === 0 ? (
               <div className="empty-state">
-                <p className="table__copy">No ideas yet. Create one with the form on the left.</p>
+                <p className="table__copy">No ideas yet. Save the first one with the form on the left.</p>
               </div>
             ) : (
               <div className="list-stack">
@@ -180,9 +186,6 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
                       </div>
                     ) : null}
                     <div className="action-row">
-                      <Link className="button--ghost" href={`/content/${idea.id}`}>
-                        Open content
-                      </Link>
                       {idea.status === "active" ? (
                         <>
                           <form action={convertIdeaToDraft}>
@@ -191,6 +194,9 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
                               Turn into content
                             </button>
                           </form>
+                          <Link className="button--ghost" href={`/content/${idea.id}`}>
+                            Open content
+                          </Link>
                           <form action={setIdeaStatus}>
                             <input name="ideaId" type="hidden" value={idea.id} />
                             <input name="status" type="hidden" value="archived" />
@@ -200,13 +206,18 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
                           </form>
                         </>
                       ) : idea.status === "archived" ? (
-                        <form action={setIdeaStatus}>
-                          <input name="ideaId" type="hidden" value={idea.id} />
-                          <input name="status" type="hidden" value="active" />
-                          <button className="button--ghost" type="submit">
-                            Restore
-                          </button>
-                        </form>
+                        <>
+                          <Link className="button--ghost" href={`/content/${idea.id}`}>
+                            Open content
+                          </Link>
+                          <form action={setIdeaStatus}>
+                            <input name="ideaId" type="hidden" value={idea.id} />
+                            <input name="status" type="hidden" value="active" />
+                            <button className="button--ghost" type="submit">
+                              Restore
+                            </button>
+                          </form>
+                        </>
                       ) : null}
                     </div>
                     <details

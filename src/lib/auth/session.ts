@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { and, eq, gt, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
+import { getDatabaseSetupHint } from "@/lib/db/config";
 import {
   userSessions,
   users,
@@ -21,8 +22,19 @@ export class AuthRequiredError extends Error {
   }
 }
 
+export class DatabaseUnavailableError extends Error {
+  constructor(message = `Database unavailable. ${getDatabaseSetupHint()}`) {
+    super(message);
+    this.name = "DatabaseUnavailableError";
+  }
+}
+
 export function isAuthRequiredError(error: unknown): error is AuthRequiredError {
   return error instanceof AuthRequiredError;
+}
+
+export function isDatabaseUnavailableError(error: unknown): error is DatabaseUnavailableError {
+  return error instanceof DatabaseUnavailableError;
 }
 
 function getSessionExpiryDate() {
@@ -46,6 +58,18 @@ async function readSessionCookie() {
       available: false,
       token: null,
     };
+  }
+}
+
+export async function runSessionDbQuery<T>(operation: () => Promise<T>) {
+  try {
+    return await operation();
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      throw error;
+    }
+
+    throw new DatabaseUnavailableError();
   }
 }
 
@@ -120,26 +144,28 @@ export async function getCurrentSession() {
 
   const tokenHash = hashSessionToken(token);
   const now = new Date();
-  const rows = await db
-    .select({
-      sessionId: userSessions.id,
-      sessionUserId: userSessions.userId,
-      sessionExpiresAt: userSessions.expiresAt,
-      userId: users.id,
-      email: users.email,
-      displayName: users.displayName,
-      activeWorkspaceId: users.activeWorkspaceId,
-      timezone: users.timezone,
-    })
-    .from(userSessions)
-    .innerJoin(users, eq(users.id, userSessions.userId))
-    .where(
-      and(
-        eq(userSessions.tokenHash, tokenHash),
-        gt(userSessions.expiresAt, now),
-      ),
-    )
-    .limit(1);
+  const rows = await runSessionDbQuery(() =>
+    db
+      .select({
+        sessionId: userSessions.id,
+        sessionUserId: userSessions.userId,
+        sessionExpiresAt: userSessions.expiresAt,
+        userId: users.id,
+        email: users.email,
+        displayName: users.displayName,
+        activeWorkspaceId: users.activeWorkspaceId,
+        timezone: users.timezone,
+      })
+      .from(userSessions)
+      .innerJoin(users, eq(users.id, userSessions.userId))
+      .where(
+        and(
+          eq(userSessions.tokenHash, tokenHash),
+          gt(userSessions.expiresAt, now),
+        ),
+      )
+      .limit(1),
+  );
 
   const session = rows[0] ?? null;
 
@@ -148,12 +174,14 @@ export async function getCurrentSession() {
     return null;
   }
 
-  await db
-    .update(userSessions)
-    .set({
-      lastSeenAt: now,
-    })
-    .where(eq(userSessions.id, session.sessionId));
+  await runSessionDbQuery(() =>
+    db
+      .update(userSessions)
+      .set({
+        lastSeenAt: now,
+      })
+      .where(eq(userSessions.id, session.sessionId)),
+  );
 
   return {
     id: session.sessionId,
@@ -255,16 +283,18 @@ export async function listCurrentUserWorkspaces() {
     return [];
   }
 
-  const rows = await db
-    .select({
-      workspaceId: workspaces.id,
-      workspaceName: workspaces.name,
-      role: workspaceMemberships.role,
-    })
-    .from(workspaceMemberships)
-    .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.id))
-    .where(eq(workspaceMemberships.userId, session.userId))
-    .orderBy(workspaces.name);
+  const rows = await runSessionDbQuery(() =>
+    db
+      .select({
+        workspaceId: workspaces.id,
+        workspaceName: workspaces.name,
+        role: workspaceMemberships.role,
+      })
+      .from(workspaceMemberships)
+      .innerJoin(workspaces, eq(workspaceMemberships.workspaceId, workspaces.id))
+      .where(eq(workspaceMemberships.userId, session.userId))
+      .orderBy(workspaces.name),
+  );
 
   return rows.map((row) => ({
     id: row.workspaceId,

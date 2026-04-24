@@ -1,222 +1,256 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { getCurrentSession } from "@/lib/auth/session";
 
-const workspaceAreas = [
+const landingPrinciples = [
   {
-    title: "Ideas Inbox",
-    copy: "Capture rough thoughts quickly, keep them lightweight, and move the strongest ones into real content when they are ready.",
-    chips: ["Quick capture", "Lightweight", "Turn into content"],
+    label: "Write once",
+    title: "Start from the post, not the channel.",
+    copy: "Write the main idea once, then adapt it for each platform instead of rewriting everything from scratch every time.",
   },
   {
-    title: "Content Hub",
-    copy: "Write the core post once, then adapt one platform at a time from the same content detail view.",
-    chips: ["Core post", "Variants", "Validation"],
+    label: "Stay ready",
+    title: "Keep your accounts ready before it is time to publish.",
+    copy: "Connected accounts stay in one place, so you can spot a needed reconnect before a post gets blocked at the last minute.",
   },
   {
-    title: "Publishing",
-    copy: "Schedule content confidently and keep the latest attempt, retry, and reconnect states visible in one place.",
-    chips: ["Scheduled", "History", "Retry flow"],
-  },
-  {
-    title: "Connections",
-    copy: "Track each linked account, its health, and whether a reconnect is needed before publish time.",
-    chips: ["OAuth health", "Account labels", "Reconnect prompts"],
+    label: "See the outcome",
+    title: "Know what went live and what still needs follow-up.",
+    copy: "Publishing history helps you see what was scheduled, what was published, and which posts still need attention without digging through logs.",
   },
 ];
 
-const milestones = [
+const landingProof = [
+  "Built around separate workspaces for brands, clients, and teams",
+  "Google sign-in and email sign-in links built in",
+  "Connected accounts, scheduled posts, and publishing history in one product",
+];
+
+const landingAudience = [
+  "Creators running multiple channels",
+  "Small social teams keeping work in one place",
+  "Agencies managing client workspaces separately",
+];
+
+const supportedPlatforms = [
+  { name: "TikTok", note: "Publish videos and photo posts from the same shared workflow." },
+  { name: "YouTube", note: "Upload videos with privacy controls and optional playlist placement." },
+  { name: "LinkedIn", note: "Publish professional updates from the same content workspace." },
+  { name: "X", note: "Turn the same core post into a clean text-first version." },
+  { name: "Threads", note: "Publish conversational text posts without leaving the shared workflow." },
+  { name: "Facebook", note: "Schedule brand posts with the same connected-account model." },
+];
+
+const landingSteps = [
   {
-    title: "Create",
-    copy: "Start with one content item, keep the core message central, and adapt it cleanly per platform.",
-    subcopy: "Authoring loop",
+    label: "Step 01",
+    title: "Write the main post.",
+    copy: "Start with the message you want to share before worrying about the platform version.",
   },
   {
-    title: "Connect",
-    copy: "Keep real publishing accounts healthy so content can move into the scheduler without surprise reconnect blockers.",
-    subcopy: "Account health",
+    label: "Step 02",
+    title: "Adapt it for each channel.",
+    copy: "Change the wording, media, or settings only where a platform really needs something different.",
   },
   {
-    title: "Publish",
-    copy: "Use the worker-backed publishing flow to schedule, retry, reschedule, and inspect delivery states with confidence.",
-    subcopy: "Delivery layer",
+    label: "Step 03",
+    title: "Schedule it from the right workspace.",
+    copy: "Your accounts, team, and publishing history stay organized around the brand or client that owns the work.",
   },
 ];
+
+const landingSignals = [
+  "Write the main post once",
+  "Tailor it per platform only where needed",
+  "Keep accounts connected and publishing visible",
+];
+
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const session = await getCurrentSession();
 
+  if (session) {
+    redirect("/dashboard");
+  }
+
   return (
-    <main>
-      <div className="shell">
-        <section className="hero">
-          <div className="hero__content">
-            <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Command center</p>
-              <h1 className="hero__title">Create once. Connect clearly. Publish with confidence.</h1>
-              <p className="hero__copy">
-                CMD Social now feels much closer to the real workflow: create content,
-                adapt it per platform, connect the right accounts, and watch scheduled
-                posts move through publishing with clear health and history.
-              </p>
-              <div className="hero__actions">
-                {session ? (
-                  <>
-                    <Link className="button" href="/content">
-                      Create content
-                    </Link>
-                    <Link className="button--ghost" href="/publishing">
-                      Open publishing
-                    </Link>
-                    <Link className="button--ghost" href="/connections">
-                      Manage connections
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <Link className="button" href="/signup">
-                      Create account
-                    </Link>
-                    <Link className="button--ghost" href="/login">
-                      Log in
-                    </Link>
-                  </>
-                )}
-              </div>
+    <main className="landing-main">
+      <div className="landing-shell">
+        <section className="landing-hero">
+          <header className="landing-nav" aria-label="Landing page header">
+            <Link className="landing-wordmark" href="/">
+              CMD Social
+            </Link>
+            <div className="landing-nav__actions">
+              <Link className="landing-link" href="/login">
+                Log in
+              </Link>
+              <Link className="landing-button landing-button--dark" href="/signup">
+                Get started
+              </Link>
             </div>
-            <div className="stats">
-              <article className="stat">
-                <p className="stat__title">Primary loop</p>
-                <p className="stat__value">Create → adapt → schedule</p>
-                <p className="stat__copy">The product is now centered on one content item flowing cleanly into connected-account publishing.</p>
-              </article>
-              <article className="stat">
-                <p className="stat__title">Live text platforms</p>
-                <p className="stat__value">X, LinkedIn, Threads-ready</p>
-                <p className="stat__copy">Text-first architecture is now the main lane, with Facebook and Meta discovery extending that system.</p>
-              </article>
-              <article className="stat">
-                <p className="stat__title">Operational model</p>
-                <p className="stat__value">Worker-backed publishing</p>
-                <p className="stat__copy">Publishing now has retries, health visibility, reconnect guidance, and explicit worker heartbeat tracking.</p>
-              </article>
+          </header>
+
+          <div className="landing-hero__glow" aria-hidden="true" />
+          <div className="landing-hero__content">
+            <div className="landing-kicker">MULTI-PLATFORM PUBLISHING WORKSPACE</div>
+            <h1 className="landing-title">
+              Plan your content once.
+              <br />
+              Publish across channels without the usual mess.
+            </h1>
+            <p className="landing-copy">
+              CMD Social gives creators, teams, and client workspaces one place to write
+              the post, tailor it for each platform, connect the right accounts, and
+              keep track of what is scheduled, published, or still needs attention.
+            </p>
+            <div className="landing-actions">
+              <Link className="landing-button landing-button--dark" href="/signup">
+                Start your workspace
+              </Link>
+              <Link className="landing-button landing-button--ghost" href="/login">
+                Log in
+              </Link>
+            </div>
+            <div className="landing-proof" aria-label="Trust signals">
+              {landingProof.map((item) => (
+                <span className="landing-proof__item" key={item}>
+                  {item}
+                </span>
+              ))}
+            </div>
+            <div className="landing-signals" aria-label="Product highlights">
+              {landingSignals.map((signal) => (
+                <span className="landing-pill" key={signal}>
+                  {signal}
+                </span>
+              ))}
             </div>
           </div>
-          <nav className="nav" aria-label="Primary workspace areas">
-            <Link className="nav__link" href="/">
-              Overview
-            </Link>
-            <Link className="nav__link" href="/ideas">
-              Ideas
-            </Link>
-            <Link className="nav__link" href="/content">
-              Content
-            </Link>
-            <Link className="nav__link" href="/publishing">
-              Publishing
-            </Link>
-            <Link className="nav__link" href="/connections">
-              Connections
-            </Link>
-          </nav>
         </section>
 
-        <section className="panel section" id="workspace">
-          <p className="section__eyebrow">Main surfaces</p>
-          <h2 className="section__title">The workspace now maps to the real publishing flow</h2>
-          <p className="section__copy">
-            Ideas stay lightweight, content stays central, and publishing plus
-            connections now support the same shared delivery model.
-          </p>
-          <div className="grid">
-            {workspaceAreas.map((area) => (
-              <article className="card" key={area.title}>
-                <h3 className="card__title">{area.title}</h3>
-                <p className="card__copy">{area.copy}</p>
-                <div className="chip-row">
-                  {area.chips.map((chip) => (
-                    <span className="chip" key={chip}>
-                      {chip}
-                    </span>
-                  ))}
-                </div>
+        <section className="landing-section landing-section--audience">
+          <div className="landing-section__intro">
+            <p className="landing-section__label">WHO IT IS FOR</p>
+            <h2 className="landing-section__title">A better fit for the teams actually doing the posting.</h2>
+            <p className="landing-section__copy">
+              CMD Social is built for the people who need a cleaner workflow than scattered docs,
+              disconnected accounts, and last-minute publishing surprises.
+            </p>
+          </div>
+          <div className="landing-grid landing-grid--three">
+            {landingAudience.map((item) => (
+              <article className="landing-card landing-card--audience" key={item}>
+                <h3 className="landing-card__title">{item}</h3>
               </article>
             ))}
           </div>
         </section>
 
-        <section className="panel section" id="model">
-          <p className="section__eyebrow">Workflow model</p>
-          <h2 className="section__title">Authoring and delivery now feel like one system</h2>
-          <p className="section__copy">
-            Content items answer what you want to say. Publications answer where
-            and when that content should go. Keeping those layers separate is what
-            makes the publishing flow feel reliable instead of fragile.
-          </p>
-          <div className="table">
-            <article className="table__row">
-              <div>
-                <h3 className="table__title">Idea → Content item → Variant</h3>
-                <p className="table__copy">Create and adapt</p>
-              </div>
-              <p className="table__copy">
-                Start rough if you need to, then move into one core content item and
-                branch the versions that actually need platform-specific wording.
-              </p>
-              <p className="table__subcopy">This is why the editor now feels more like one workbench than separate tools.</p>
-            </article>
-            <article className="table__row">
-              <div>
-                <h3 className="table__title">Variant → Publication</h3>
-                <p className="table__copy">Schedule and deliver</p>
-              </div>
-              <p className="table__copy">
-                A platform-ready variant can be scheduled to a specific connected
-                account at a specific time.
-              </p>
-              <p className="table__subcopy">That delivery layer is already wired for retries, reconnects, and clear publishing history.</p>
-            </article>
+        <section className="landing-section">
+          <div className="landing-section__intro">
+            <p className="landing-section__label">WHY IT FEELS DIFFERENT</p>
+            <h2 className="landing-section__title">Built for the real posting workflow.</h2>
+            <p className="landing-section__copy">
+              The goal is simple: help you get from idea to published post without
+              losing track of your content, your accounts, or your team along the way.
+            </p>
           </div>
-        </section>
-
-        <section className="panel section" id="roadmap">
-          <p className="section__eyebrow">Command loop</p>
-          <h2 className="section__title">The homepage should point users into the flow, not explain the database</h2>
-          <p className="section__copy">
-            The current product is strongest when it pushes people into creation, connected-account readiness, and publishing confidence.
-          </p>
-          <div className="table">
-            {milestones.map((milestone) => (
-              <article className="table__row" key={milestone.title}>
-                <div>
-                  <h3 className="table__title">{milestone.title}</h3>
-                  <p className="table__copy">{milestone.subcopy}</p>
-                </div>
-                <p className="table__copy">{milestone.copy}</p>
-                <p className="table__subcopy">This is the shape the rest of the product now follows more consistently.</p>
+          <div className="landing-grid landing-grid--three">
+            {landingPrinciples.map((item) => (
+              <article className="landing-card" key={item.title}>
+                <p className="landing-card__label">{item.label}</p>
+                <h3 className="landing-card__title">{item.title}</h3>
+                <p className="landing-card__copy">{item.copy}</p>
               </article>
             ))}
           </div>
         </section>
 
-        <section className="panel section" id="queue">
-          <p className="section__eyebrow">What to do next</p>
-          <h2 className="section__title">The command center now points toward action, not just architecture</h2>
-          <p className="section__copy">
-            The strongest next move from here is simple: keep creating content,
-            keep the right accounts connected, and use Publishing to track what
-            the worker is doing for each scheduled post.
-          </p>
-          <div className="content-card__actions">
-            <div className="action-cluster">
-              <Link className="button" href="/content">
-                Go to content
+        <section className="landing-section landing-section--split">
+          <div className="landing-section__intro">
+            <p className="landing-section__label">SUPPORTED NOW</p>
+            <h2 className="landing-section__title">One workflow across the channels you already use.</h2>
+            <p className="landing-section__copy">
+              You keep one content workflow, while each platform still gets the media,
+              settings, and account handling it needs behind the scenes.
+            </p>
+          </div>
+          <div className="landing-grid landing-grid--platforms">
+            {supportedPlatforms.map((platform) => (
+              <article className="landing-platform" key={platform.name}>
+                <div className="landing-platform__top">
+                  <span className="landing-platform__badge">{platform.name}</span>
+                </div>
+                <p className="landing-platform__copy">{platform.note}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="landing-section">
+          <div className="landing-section__intro">
+            <p className="landing-section__label">HOW IT WORKS</p>
+            <h2 className="landing-section__title">A simple flow your team can actually follow.</h2>
+          </div>
+          <div className="landing-steps">
+            {landingSteps.map((step) => (
+              <article className="landing-step" key={step.title}>
+                <p className="landing-step__label">{step.label}</p>
+                <h3 className="landing-step__title">{step.title}</h3>
+                <p className="landing-step__copy">{step.copy}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="landing-section landing-section--story">
+          <div className="landing-story">
+            <div>
+              <p className="landing-section__label">WORKSPACES, NOT SHARED CHAOS</p>
+              <h2 className="landing-section__title">Keep each brand, client, or team in the right space.</h2>
+            </div>
+            <p className="landing-section__copy">
+              Each workspace holds its own posts, connected accounts, publishing
+              history, and teammates, so collaboration stays organized instead of messy.
+            </p>
+          </div>
+          <div className="landing-grid landing-grid--two">
+            <article className="landing-card landing-card--feature">
+              <p className="landing-card__label">TEAM FLOW</p>
+              <h3 className="landing-card__title">Invite teammates without losing control.</h3>
+              <p className="landing-card__copy">
+                Bring the right people into the workspace, keep account access scoped
+                correctly, and let everyone work from the same publishing plan.
+              </p>
+            </article>
+            <article className="landing-card landing-card--feature">
+              <p className="landing-card__label">PUBLISHING CLARITY</p>
+              <h3 className="landing-card__title">See what happened after you hit schedule.</h3>
+              <p className="landing-card__copy">
+                Publishing history helps you see what was sent, what is still queued,
+                and what needs a reconnect or follow-up.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section className="landing-cta">
+          <div className="landing-cta__inner">
+            <p className="landing-section__label">START CLEAN</p>
+            <h2 className="landing-section__title">Create your account and start with one clean workspace.</h2>
+            <p className="landing-section__copy">
+              Start with Google or an email sign-in link, connect your first account,
+              and begin planning and publishing right away.
+            </p>
+            <div className="landing-actions">
+              <Link className="landing-button landing-button--dark" href="/signup">
+                Start your workspace
               </Link>
-              <Link className="button--ghost" href="/ideas">
-                Open ideas
-              </Link>
-              <Link className="button--ghost" href="/publishing">
-                Open publishing
+              <Link className="landing-button landing-button--ghost" href="/login">
+                Log in
               </Link>
             </div>
           </div>

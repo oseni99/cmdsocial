@@ -1,10 +1,32 @@
 import Link from "next/link";
+import { and, eq, inArray } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import {
   cancelPublication,
   reschedulePublication,
   retryPublicationNow,
 } from "@/app/publishing/actions";
+import {
+  PublishingHistoryTable,
+  PublishingTimezoneToggle,
+} from "@/app/publishing/publishing-dashboard-client";
+import { getCurrentSession } from "@/lib/auth/session";
+import { getConnectionsWorkspaceState } from "@/lib/connections/service";
+import { getDb } from "@/lib/db/client";
+import { getContentWorkspaceState } from "@/lib/db/workspace";
+import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import {
+  connectedAccounts,
+  contentItems,
+  publicationMedia,
+  publications,
+  variants,
+} from "@/lib/db/schema";
+import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
+import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import {
   getQueueWorkerHeartbeatStatus,
   getQueueWorkerHealthSummary,
@@ -23,27 +45,25 @@ type ReadyPublishingState = Extract<
 >;
 
 type PublicationItem = ReadyPublishingState["items"][number];
-type WorkerHealthSummary = Awaited<ReturnType<typeof getQueueWorkerHealthSummary>>;
-type WorkerHeartbeatStatus = Awaited<ReturnType<typeof getQueueWorkerHeartbeatStatus>>;
 
-type PublishingStatusFilter =
+type PublishingHistoryTab =
   | "all"
   | "scheduled"
+  | "sending"
   | "published"
-  | "canceled"
-  | "needs_attention"
-  | "reconnect_needed";
+  | "failed"
+  | "paused";
 
-const PUBLISHING_FILTERS: Array<{
-  id: PublishingStatusFilter;
+const PUBLISHING_HISTORY_TABS: Array<{
+  id: PublishingHistoryTab;
   label: string;
 }> = [
   { id: "all", label: "All" },
   { id: "scheduled", label: "Scheduled" },
+  { id: "sending", label: "Sending" },
   { id: "published", label: "Published" },
-  { id: "canceled", label: "Canceled" },
-  { id: "needs_attention", label: "Needs attention" },
-  { id: "reconnect_needed", label: "Reconnect needed" },
+  { id: "failed", label: "Failed" },
+  { id: "paused", label: "Paused" },
 ];
 
 function getFirstNonEmptyValue(values: Array<string | null | undefined>) {
@@ -82,24 +102,6 @@ export function getPublicationDisplayTitle(params: {
   );
 }
 
-export function shouldShowPublicationRetryAt(params: {
-  attemptCount: number;
-  nextRetryAt: Date | null;
-}) {
-  return params.attemptCount > 0 && params.nextRetryAt !== null;
-}
-
-function formatDate(date: Date | null) {
-  if (!date) {
-    return "Not set";
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
 export function formatPublicationEventReasonCode(reasonCode: string) {
   return reasonCode
     .split("_")
@@ -123,28 +125,43 @@ export function getPublicationEventTransitionLabel(event: {
   return `${event.fromStatus} → ${event.toStatus}`;
 }
 
-function formatRelativeTime(date: Date | null) {
+function formatDate(date: Date | null) {
   if (!date) {
-    return "Not seen yet";
+    return "Not set";
   }
 
-  const diffMs = date.getTime() - Date.now();
-  const absDiffMs = Math.abs(diffMs);
-  const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
 
-  if (absDiffMs < 60_000) {
-    return rtf.format(Math.round(diffMs / 1000), "second");
+function formatFutureOffset(date: Date, now: Date) {
+  const diffMs = date.getTime() - now.getTime();
+
+  if (diffMs <= 0) {
+    return "now";
   }
 
-  if (absDiffMs < 60 * 60_000) {
-    return rtf.format(Math.round(diffMs / 60_000), "minute");
+  const diffMinutes = Math.round(diffMs / 60_000);
+
+  if (diffMinutes < 60) {
+    return `in ${diffMinutes} minute${diffMinutes === 1 ? "" : "s"}`;
   }
 
-  if (absDiffMs < 24 * 60 * 60_000) {
-    return rtf.format(Math.round(diffMs / (60 * 60_000)), "hour");
+  const diffHours = Math.floor(diffMinutes / 60);
+  const remainingMinutes = diffMinutes % 60;
+
+  if (diffHours < 24) {
+    if (remainingMinutes === 0) {
+      return `in ${diffHours} hour${diffHours === 1 ? "" : "s"}`;
+    }
+
+    return `in ${diffHours}h ${remainingMinutes}m`;
   }
 
-  return rtf.format(Math.round(diffMs / (24 * 60 * 60_000)), "day");
+  const diffDays = Math.floor(diffHours / 24);
+  return `in ${diffDays} day${diffDays === 1 ? "" : "s"}`;
 }
 
 function formatDateTimeLocal(date: Date | null) {
@@ -174,434 +191,692 @@ function getSingleParam(
   return value;
 }
 
-function getPublishingStatusFilter(
-  rawValue: string | undefined,
-): PublishingStatusFilter {
+function getPublishingHistoryTab(rawValue: string | undefined): PublishingHistoryTab {
   if (
     rawValue === "scheduled" ||
+    rawValue === "sending" ||
     rawValue === "published" ||
-    rawValue === "canceled" ||
+    rawValue === "failed" ||
+    rawValue === "paused"
+  ) {
+    return rawValue;
+  }
+
+  if (rawValue === "publishing") {
+    return "sending";
+  }
+
+  if (
     rawValue === "needs_attention" ||
     rawValue === "reconnect_needed"
   ) {
-    return rawValue;
+    return "failed";
+  }
+
+  if (rawValue === "canceled") {
+    return "paused";
   }
 
   return "all";
 }
 
-function matchesPublishingFilter(
-  publication: PublicationItem,
-  filter: PublishingStatusFilter,
-) {
-  switch (filter) {
-    case "scheduled":
-      return publication.status === "scheduled" || publication.status === "publishing";
-    case "published":
-      return publication.status === "published";
-    case "canceled":
-      return publication.status === "canceled";
-    case "needs_attention":
-      return (
-        publication.status === "failed" || publication.status === "reconnect_needed"
-      );
-    case "reconnect_needed":
-      return publication.status === "reconnect_needed";
-    case "all":
-    default:
-      return true;
-  }
-}
-
-function getFilterCount(items: PublicationItem[], filter: PublishingStatusFilter) {
-  return items.filter((publication) => matchesPublishingFilter(publication, filter)).length;
-}
-
-function buildPublishingFilterHref(
-  filter: PublishingStatusFilter,
-  currentSearchParams: Record<string, string | string[] | undefined>,
-) {
-  const params = new URLSearchParams();
-
-  if (filter !== "all") {
-    params.set("status", filter);
-  }
-
-  const feedback = getSingleParam(currentSearchParams, "feedback");
-  const message = getSingleParam(currentSearchParams, "message");
-
-  if (feedback) {
-    params.set("feedback", feedback);
-  }
-
-  if (message) {
-    params.set("message", message);
-  }
-
-  const query = params.toString();
-
-  return query ? `/publishing?${query}` : "/publishing";
-}
-
-function getPublishingSections(
-  items: PublicationItem[],
-  activeFilter: PublishingStatusFilter,
-) {
-  if (activeFilter !== "all") {
-    const filteredItems = items.filter((publication) =>
-      matchesPublishingFilter(publication, activeFilter),
-    );
-
-    const metadata = {
-      all: {
-        title: "All publications",
-        copy: "Every scheduled, published, and attention-needed publication in one list.",
-      },
-      scheduled: {
-        title: "Scheduled and in-progress publications",
-        copy: "Upcoming posts and any deliveries the worker is actively moving through.",
-      },
-      published: {
-        title: "Published posts",
-        copy: "Posts that reached the platform successfully.",
-      },
-      canceled: {
-        title: "Canceled posts",
-        copy: "Posts you intentionally stopped before they could publish remain here for auditability.",
-      },
-      needs_attention: {
-        title: "Posts that need attention",
-        copy: "Failed and reconnect-needed publications that still need a fix.",
-      },
-      reconnect_needed: {
-        title: "Reconnect-needed posts",
-        copy: "Posts blocked because the connected account needs a fresh authorization.",
-      },
-    } satisfies Record<
-      PublishingStatusFilter,
-      {
-        title: string;
-        copy: string;
-      }
-    >;
-
-    return [
-      {
-        id: activeFilter,
-        title: metadata[activeFilter].title,
-        copy: metadata[activeFilter].copy,
-        items: filteredItems,
-      },
-    ];
-  }
-
-  return [
-    {
-      id: "needs_attention",
-      title: "Needs attention",
-      copy: "Failures and reconnect-needed posts stay at the top so the team can fix them fast.",
-      items: items.filter(
-        (publication) =>
-          publication.status === "failed" || publication.status === "reconnect_needed",
-      ),
-    },
-    {
-      id: "scheduled",
-      title: "Scheduled and publishing",
-      copy: "These posts are queued for future delivery or currently being processed by the worker.",
-      items: items.filter(
-        (publication) =>
-          publication.status === "scheduled" || publication.status === "publishing",
-      ),
-    },
-    {
-      id: "published",
-      title: "Published",
-      copy: "Posts that were delivered successfully remain here for history and auditing.",
-      items: items.filter((publication) => publication.status === "published"),
-    },
-    {
-      id: "canceled",
-      title: "Canceled",
-      copy: "These posts were intentionally stopped and can be rescheduled later if needed.",
-      items: items.filter((publication) => publication.status === "canceled"),
-    },
-  ].filter((section) => section.items.length > 0);
-}
-
-function getPlatformResponseDetail(platformResponse: Record<string, unknown> | null) {
-  if (!platformResponse) {
-    return null;
-  }
-
-  const errors = platformResponse.errors;
-
-  if (Array.isArray(errors) && errors[0] && typeof errors[0] === "object") {
-    const firstError = errors[0] as Record<string, unknown>;
-
-    return (
-      (typeof firstError.detail === "string" && firstError.detail) ||
-      (typeof firstError.title === "string" && firstError.title) ||
-      (typeof firstError.type === "string" && firstError.type) ||
-      null
-    );
-  }
-
-  if (typeof platformResponse.error_description === "string") {
-    return platformResponse.error_description;
-  }
-
-  if (typeof platformResponse.error === "string") {
-    return platformResponse.error;
-  }
-
-  return null;
-}
-
-function getPublishingCardActions(publication: PublicationItem) {
-  const actions: Array<{
-    href: string;
-    label: string;
-    style: "primary" | "secondary";
-  }> = [
-    {
-      href: `/content/${publication.contentItemId}`,
-      label: "Open content",
-      style: "secondary",
-    },
-    {
-      href: `/internal/ops/publications/${publication.id}`,
-      label: "Open ops view",
-      style: "secondary",
-    },
-  ];
-
-  if (
-    publication.status === "reconnect_needed" ||
-    publication.connectionStatus === "reconnect_needed" ||
-    publication.authorizationStatus !== "active"
-  ) {
-    actions.push({
-      href: `/connections?focusAccountId=${publication.connectedAccountId}`,
-      label: "Reconnect account",
-      style: "primary",
-    });
-  }
-
-  return actions;
-}
-
-function getReconnectGuidance(publication: PublicationItem) {
-  if (
-    publication.status !== "reconnect_needed" &&
-    publication.connectionStatus !== "reconnect_needed" &&
-    publication.authorizationStatus === "active"
-  ) {
-    return null;
-  }
-
-  if (publication.authorizationStatus === "expired") {
-    return `${publication.connectionLabel} needs a fresh ${publication.variantPlatform} login because the provider authorization expired. Reconnect that account in Connections, then retry or reschedule this publication.`;
-  }
-
-  if (
-    publication.authorizationStatus === "revoked" ||
-    publication.authorizationStatus === "error"
-  ) {
-    return `${publication.connectionLabel} lost its ${publication.variantPlatform} authorization. Reconnect that account in Connections before this publication can run again.`;
-  }
-
-  if (publication.connectionStatus === "reconnect_needed") {
-    return `${publication.connectionLabel} is marked for reconnection, so this ${publication.variantPlatform} post is paused until that account is refreshed in Connections.`;
-  }
-
+function getHistoryRowSecondaryAction(publication: PublicationItem) {
   if (publication.status === "reconnect_needed") {
-    return `This publication is waiting on a fresh ${publication.variantPlatform} connection for ${publication.connectionLabel}. Reconnect that account in Connections, then retry or reschedule it here.`;
+    return {
+      href: `/connections?focusAccountId=${publication.connectedAccountId}`,
+      label: "Reconnect",
+    };
+  }
+
+  if (publication.status === "failed") {
+    return {
+      href: `/content/${publication.contentItemId}`,
+      label: "Review",
+    };
   }
 
   return null;
 }
 
-function canReschedulePublication(publication: PublicationItem) {
+function getPublishingTitle(attentionCount: number) {
+  if (attentionCount > 0) {
+    return "A few posts need attention.";
+  }
+
+  return "Your publishing queue is healthy.";
+}
+
+function isSameCalendarDay(left: Date, right: Date) {
   return (
-    publication.status === "scheduled" ||
-    publication.status === "failed" ||
-    publication.status === "reconnect_needed" ||
-    publication.status === "canceled"
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
   );
 }
 
-function canCancelPublication(publication: PublicationItem) {
-  return (
-    publication.status === "scheduled" ||
-    publication.status === "failed" ||
-    publication.status === "reconnect_needed"
+function buildPublishingPath(feedback: "success" | "error", message: string) {
+  const searchParams = new URLSearchParams();
+  searchParams.set("feedback", feedback);
+  searchParams.set("message", message);
+
+  return `/publishing?${searchParams.toString()}`;
+}
+
+function getSelectedPublicationIds(formData: FormData) {
+  return Array.from(
+    new Set(
+      formData
+        .getAll("publicationIds")
+        .map((value) => Number(value))
+        .filter((value) => Number.isInteger(value) && value > 0),
+    ),
   );
 }
 
-function getWorkerHealthHeadline(workerHealth: WorkerHealthSummary) {
-  if (workerHealth.stalePublishing > 0) {
-    return "Worker needs attention";
+async function bulkPausePublications(formData: FormData) {
+  "use server";
+
+  const publicationIds = getSelectedPublicationIds(formData);
+
+  if (publicationIds.length === 0) {
+    redirect(buildPublishingPath("error", "Choose at least one post before pausing it."));
   }
 
-  if (workerHealth.overdueScheduled > 0) {
-    return "Worker has due work waiting";
+  const workspace = await requireDefaultWorkspace();
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      publicationId: publications.id,
+      publicationStatus: publications.status,
+      contentItemId: contentItems.id,
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .where(
+      and(
+        inArray(publications.id, publicationIds),
+        eq(connectedAccounts.workspaceId, workspace.id),
+      ),
+    );
+
+  const cancelableStatuses = new Set(["scheduled", "failed", "reconnect_needed"]);
+  const eligibleRows = rows.filter((row) => cancelableStatuses.has(row.publicationStatus));
+
+  if (eligibleRows.length === 0) {
+    redirect(
+      buildPublishingPath(
+        "error",
+        "Only scheduled, failed, or reconnect-needed posts can be paused right now.",
+      ),
+    );
   }
 
-  if (workerHealth.publishingNow > 0) {
-    return "Worker is actively publishing";
-  }
+  await db
+    .update(publications)
+    .set({
+      status: "canceled",
+      nextRetryAt: null,
+      processingStartedAt: null,
+      processingWorkerId: null,
+      updatedAt: new Date(),
+    })
+    .where(inArray(publications.id, eligibleRows.map((row) => row.publicationId)));
 
-  return "Worker looks healthy";
+  await Promise.all(
+    eligibleRows.map((row) =>
+      appendPublicationEvent({
+        publicationId: row.publicationId,
+        fromStatus: row.publicationStatus as
+          | "scheduled"
+          | "publishing"
+          | "published"
+          | "failed"
+          | "reconnect_needed"
+          | "canceled",
+        toStatus: "canceled",
+        reasonCode: "publication_canceled",
+        reasonMessage: "A user paused this publication from the Publishing dashboard.",
+        actorType: "user",
+      }),
+    ),
+  );
+
+  revalidatePath("/publishing");
+  revalidatePath("/content");
+  await Promise.all(
+    Array.from(new Set(eligibleRows.map((row) => row.contentItemId))).map((contentItemId) =>
+      revalidatePath(`/content/${contentItemId}`),
+    ),
+  );
+
+  redirect(
+    buildPublishingPath(
+      "success",
+      `${eligibleRows.length} post${eligibleRows.length === 1 ? "" : "s"} paused.`,
+    ),
+  );
 }
 
-function getWorkerHealthCopy(workerHealth: WorkerHealthSummary) {
-  if (workerHealth.stalePublishing > 0) {
-    return "Some publications have been stuck in publishing long enough to look stale. Check the worker logs and the affected publication cards below.";
+async function bulkReschedulePublications(formData: FormData) {
+  "use server";
+
+  const publicationIds = getSelectedPublicationIds(formData);
+  const scheduledForInput = String(formData.get("scheduledFor") ?? "").trim();
+
+  if (publicationIds.length === 0) {
+    redirect(
+      buildPublishingPath("error", "Choose at least one post before rescheduling it."),
+    );
   }
 
-  if (workerHealth.overdueScheduled > 0) {
-    return "There are due publications waiting to be claimed. If this count stays elevated, the worker may be paused or falling behind.";
+  if (!scheduledForInput) {
+    redirect(
+      buildPublishingPath("error", "Choose a new publish time before rescheduling."),
+    );
   }
 
-  if (workerHealth.publishingNow > 0) {
-    return "The worker is actively moving publications through provider delivery right now.";
+  const scheduledFor = new Date(scheduledForInput);
+
+  if (Number.isNaN(scheduledFor.getTime())) {
+    redirect(buildPublishingPath("error", "Enter a valid publish time before rescheduling."));
   }
 
-  return "No overdue or stale publications are visible right now, so the queue looks clear from the database side.";
+  const workspace = await requireDefaultWorkspace();
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      publicationId: publications.id,
+      publicationStatus: publications.status,
+      contentItemId: contentItems.id,
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .where(
+      and(
+        inArray(publications.id, publicationIds),
+        eq(connectedAccounts.workspaceId, workspace.id),
+      ),
+    );
+
+  const reschedulableStatuses = new Set([
+    "scheduled",
+    "failed",
+    "reconnect_needed",
+    "canceled",
+  ]);
+  const eligibleRows = rows.filter((row) => reschedulableStatuses.has(row.publicationStatus));
+
+  if (eligibleRows.length === 0) {
+    redirect(
+      buildPublishingPath(
+        "error",
+        "Only scheduled, failed, reconnect-needed, or paused posts can be rescheduled right now.",
+      ),
+    );
+  }
+
+  const mediaRows = await db
+    .select({
+      publicationId: publicationMedia.publicationId,
+      kind: publicationMedia.kind,
+    })
+    .from(publicationMedia)
+    .where(inArray(publicationMedia.publicationId, eligibleRows.map((row) => row.publicationId)));
+
+  const mediaByPublication = mediaRows.reduce<Map<number, Array<(typeof mediaRows)[number]["kind"]>>>(
+    (result, row) => {
+      const existing = result.get(row.publicationId) ?? [];
+      existing.push(row.kind);
+      result.set(row.publicationId, existing);
+      return result;
+    },
+    new Map(),
+  );
+
+  await Promise.all(
+    eligibleRows.map((row) =>
+      db
+        .update(publications)
+        .set({
+          status: "scheduled",
+          scheduledFor,
+          nextRetryAt: getInitialPublicationAttemptAt({
+            scheduledFor,
+            mediaKinds: mediaByPublication.get(row.publicationId) ?? [],
+          }),
+          processingStartedAt: null,
+          processingWorkerId: null,
+          lastErrorCode: null,
+          lastErrorMessage: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(publications.id, row.publicationId)),
+    ),
+  );
+
+  await Promise.all(
+    eligibleRows.map((row) =>
+      appendPublicationEvent({
+        publicationId: row.publicationId,
+        fromStatus: row.publicationStatus as
+          | "scheduled"
+          | "publishing"
+          | "published"
+          | "failed"
+          | "reconnect_needed"
+          | "canceled",
+        toStatus: "scheduled",
+        reasonCode: "publication_rescheduled",
+        reasonMessage: "A user changed the publish time from the Publishing dashboard.",
+        actorType: "user",
+        metadata: {
+          scheduledFor: scheduledFor.toISOString(),
+        },
+      }),
+    ),
+  );
+
+  revalidatePath("/publishing");
+  revalidatePath("/content");
+  await Promise.all(
+    Array.from(new Set(eligibleRows.map((row) => row.contentItemId))).map((contentItemId) =>
+      revalidatePath(`/content/${contentItemId}`),
+    ),
+  );
+
+  redirect(
+    buildPublishingPath(
+      "success",
+      `${eligibleRows.length} post${eligibleRows.length === 1 ? "" : "s"} rescheduled.`,
+    ),
+  );
 }
 
-function getWorkerHeartbeatTitle(workerHeartbeat: WorkerHeartbeatStatus) {
-  if (workerHeartbeat.activeWorkerCount > 0) {
-    return `${workerHeartbeat.activeWorkerCount} active worker${
-      workerHeartbeat.activeWorkerCount === 1 ? "" : "s"
-    }`;
+async function bulkDeletePublications(formData: FormData) {
+  "use server";
+
+  const publicationIds = getSelectedPublicationIds(formData);
+
+  if (publicationIds.length === 0) {
+    redirect(buildPublishingPath("error", "Choose at least one post before deleting it."));
   }
 
-  if (workerHeartbeat.lastSeenAt) {
-    return "No active worker heartbeat";
+  const workspace = await requireDefaultWorkspace();
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      publicationId: publications.id,
+      publicationStatus: publications.status,
+      contentItemId: contentItems.id,
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .where(
+      and(
+        inArray(publications.id, publicationIds),
+        eq(connectedAccounts.workspaceId, workspace.id),
+      ),
+    );
+
+  if (rows.length === 0) {
+    redirect(buildPublishingPath("error", "Those posts could not be found in this workspace."));
   }
 
-  return "No worker heartbeat recorded yet";
+  const deletableStatuses = new Set([
+    "scheduled",
+    "failed",
+    "reconnect_needed",
+    "canceled",
+  ]);
+  const eligibleRows = rows.filter((row) => deletableStatuses.has(row.publicationStatus));
+
+  if (eligibleRows.length === 0) {
+    redirect(
+      buildPublishingPath(
+        "error",
+        "Only queued, failed, reconnect-needed, or paused posts can be removed from this queue.",
+      ),
+    );
+  }
+
+  await db
+    .delete(publications)
+    .where(inArray(publications.id, eligibleRows.map((row) => row.publicationId)));
+
+  revalidatePath("/publishing");
+  revalidatePath("/content");
+  await Promise.all(
+    Array.from(new Set(eligibleRows.map((row) => row.contentItemId))).map((contentItemId) =>
+      revalidatePath(`/content/${contentItemId}`),
+    ),
+  );
+
+  redirect(
+    buildPublishingPath(
+      "success",
+      `${eligibleRows.length} post${eligibleRows.length === 1 ? "" : "s"} removed from the queue.`,
+    ),
+  );
 }
 
-function getWorkerRuntimeStatus(workerHeartbeat: WorkerHeartbeatStatus) {
-  if (workerHeartbeat.activeWorkerCount > 0) {
-    return "Active";
+function getPlatformLabel(platform: PublicationItem["variantPlatform"]) {
+  switch (platform) {
+    case "x":
+      return "X";
+    case "linkedin":
+      return "LinkedIn";
+    case "instagram":
+      return "Instagram";
+    case "facebook":
+      return "Facebook";
+    case "threads":
+      return "Threads";
+    case "tiktok":
+      return "TikTok";
+    case "youtube":
+      return "YouTube";
   }
-
-  if (workerHeartbeat.lastSeenAt) {
-    return "Not running";
-  }
-
-  return "Not started";
 }
 
-function getWorkerHeartbeatCopy(workerHeartbeat: WorkerHeartbeatStatus) {
-  if (!workerHeartbeat.lastSeenAt) {
-    return "Start the publication worker to begin recording explicit liveness data here.";
+function getStatusTone(status: PublicationItem["status"]) {
+  if (status === "failed") {
+    return "failed";
   }
 
-  const staleCopy =
-    workerHeartbeat.staleWorkerCount > 0
-      ? ` ${workerHeartbeat.staleWorkerCount} stale worker row${
-          workerHeartbeat.staleWorkerCount === 1 ? " remains" : "s remain"
-        } from older runs.`
-      : "";
+  if (status === "reconnect_needed") {
+    return "reconnect";
+  }
 
-  return `Last heartbeat ${formatRelativeTime(workerHeartbeat.lastSeenAt)} from ${
-    workerHeartbeat.latestWorkerId ?? "the worker"
-  }.${staleCopy}`;
+  if (status === "publishing") {
+    return "sending";
+  }
+
+  return "ready";
 }
 
-function getWorkerActionGuidance(params: {
-  workerHealth: WorkerHealthSummary;
-  workerHeartbeat: WorkerHeartbeatStatus;
+function getReadinessLabel(status: PublicationItem["status"]) {
+  switch (status) {
+    case "failed":
+      return "Needs review";
+    case "reconnect_needed":
+      return "Reconnect";
+    case "publishing":
+      return "Sending";
+    default:
+      return "Ready";
+  }
+}
+
+function PublishingPlatformIcon({
+  platform,
+}: {
+  platform: PublicationItem["variantPlatform"];
 }) {
-  if (params.workerHeartbeat.activeWorkerCount > 0) {
-    if (params.workerHealth.overdueScheduled > 0) {
-      return "The worker is alive, but due publications are still waiting. If this count does not fall on the next pass, check worker logs for a stuck provider or claim issue.";
-    }
-
-    return "The worker is running and no immediate operator action is needed.";
+  switch (platform) {
+    case "x":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M14.98 3.2H17.48L12.01 9.45L18.44 18H13.66L9.72 12.82L5.15 18H2.64L8.5 11.33L2.34 3.2H7.25L10.82 7.95L14.98 3.2Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "linkedin":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <rect fill="currentColor" height="14" rx="2.6" width="14" x="3" y="3" />
+          <path
+            d="M7.2 8.2V13M10 13V9.8C10 8.95 10.46 8.4 11.28 8.4C12.08 8.4 12.5 8.94 12.5 9.8V13M7.2 6.8C7.2 7.19 6.89 7.5 6.5 7.5C6.11 7.5 5.8 7.19 5.8 6.8C5.8 6.41 6.11 6.1 6.5 6.1C6.89 6.1 7.2 6.41 7.2 6.8Z"
+            stroke="#fff"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.3"
+          />
+        </svg>
+      );
+    case "instagram":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <defs>
+            <linearGradient id="publishing-page-ig-gradient" x1="3" x2="17" y1="17" y2="3">
+              <stop offset="0%" stopColor="#F58529" />
+              <stop offset="45%" stopColor="#DD2A7B" />
+              <stop offset="100%" stopColor="#515BD4" />
+            </linearGradient>
+          </defs>
+          <rect fill="url(#publishing-page-ig-gradient)" height="14" rx="4" width="14" x="3" y="3" />
+          <rect height="8" rx="2.5" stroke="#fff" strokeWidth="1.4" width="8" x="6" y="6" />
+          <circle cx="10" cy="10" r="1.9" stroke="#fff" strokeWidth="1.4" />
+          <circle cx="13.5" cy="6.5" fill="#fff" r=".8" />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <circle cx="10" cy="10" fill="currentColor" r="7" />
+          <path
+            d="M10.85 14V10.42H12.28L12.5 8.83H10.85V7.85C10.85 7.39 11.07 7.07 11.82 7.07H12.67V5.62C12.51 5.6 12.08 5.56 11.46 5.56C10.03 5.56 9.12 6.4 9.12 8.08V8.83H7.84V10.42H9.12V14"
+            fill="#fff"
+          />
+        </svg>
+      );
+    case "threads":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M13.86 8.45C13.72 6.9 12.82 5.71 11.52 5.08C10.36 4.52 8.95 4.44 7.62 4.86C5.45 5.54 4.02 7.49 4.02 9.81C4.02 12.45 5.98 14.55 8.62 14.55H8.65C10.84 14.55 12.6 13.56 13.37 11.88C13.94 10.62 14 9.2 13.86 8.45ZM8.72 12.88H8.7C7.02 12.88 5.79 11.61 5.79 9.85C5.79 8.27 6.72 6.95 8.15 6.5C9.02 6.22 9.93 6.28 10.7 6.65C11.44 7.01 11.98 7.71 12.13 8.65C11.97 8.59 11.79 8.55 11.59 8.52C11.24 7.62 10.34 7 9.19 7C7.75 7 6.66 8.08 6.66 9.5C6.66 10.87 7.65 11.92 8.94 11.92C9.73 11.92 10.44 11.49 10.88 10.82C11.23 10.89 11.51 11.01 11.71 11.17C11.19 12.22 10.1 12.88 8.72 12.88Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "tiktok":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M11.58 5.12C12.1 6.05 13.01 6.7 14.15 6.89V8.64C13.25 8.58 12.34 8.3 11.58 7.8V11.87C11.58 13.99 9.98 15.59 7.92 15.59C5.87 15.59 4.27 13.99 4.27 11.94C4.27 9.99 5.72 8.48 7.64 8.29V10.16C6.82 10.34 6.23 11.04 6.23 11.94C6.23 12.95 6.99 13.71 7.92 13.71C8.94 13.71 9.63 13.01 9.63 11.94V4.17H11.58V5.12Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "youtube":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M17.13 6.31C16.78 5.37 16.05 4.63 15.11 4.29C13.41 3.67 10.67 3.67 10.67 3.67C10.67 3.67 7.92 3.67 6.22 4.29C5.28 4.63 4.55 5.37 4.2 6.31C3.58 8.01 3.58 10 3.58 10C3.58 10 3.58 11.99 4.2 13.69C4.55 14.63 5.28 15.37 6.22 15.71C7.92 16.33 10.67 16.33 10.67 16.33C10.67 16.33 13.41 16.33 15.11 15.71C16.05 15.37 16.78 14.63 17.13 13.69C17.75 11.99 17.75 10 17.75 10C17.75 10 17.75 8.01 17.13 6.31Z"
+            fill="currentColor"
+          />
+          <path d="M9.49 12.57L12.96 10L9.49 7.43V12.57Z" fill="#fff" />
+        </svg>
+      );
   }
-
-  if (params.workerHealth.overdueScheduled > 0) {
-    return "Due publications are waiting with no active worker heartbeat. Start the worker before those posts can move forward.";
-  }
-
-  if (params.workerHeartbeat.lastSeenAt) {
-    return "No active worker is running right now. That is okay if nothing is due, but scheduled posts will wait until the worker starts again.";
-  }
-
-  return "No worker heartbeat has been recorded yet. Start the worker once you want scheduled posts to begin processing automatically.";
 }
 
 export default async function PublishingPage({ searchParams }: PublishingPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getQueueWorkspaceState();
+  const contentState = state.status === "ready" ? await getContentWorkspaceState() : null;
+  const connectionsState =
+    state.status === "ready" ? await getConnectionsWorkspaceState() : null;
+  const session = await getCurrentSession();
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
-  const activeFilter = getPublishingStatusFilter(
+  const now = new Date();
+  const initialTab = getPublishingHistoryTab(
     getSingleParam(resolvedSearchParams, "status"),
   );
-  const activeFilterLabel =
-    PUBLISHING_FILTERS.find((filter) => filter.id === activeFilter)?.label ?? "All";
   const workerHealth =
     state.status === "ready" ? await getQueueWorkerHealthSummary(state.workspace.id) : null;
   const workerHeartbeat =
     state.status === "ready" ? await getQueueWorkerHeartbeatStatus() : null;
+  const firstRunGuidance =
+    state.status === "ready" &&
+    contentState?.status === "ready" &&
+    connectionsState?.status === "ready"
+      ? getFirstRunGuidance({
+          contentCount: contentState.items.length,
+          connectionCount: connectionsState.summary.totalConnections,
+        })
+      : null;
+
+  const publications = state.status === "ready" ? state.items : [];
+  const connectedAccountCount =
+    connectionsState?.status === "ready"
+      ? connectionsState.summary.totalConnections
+      : 0;
+  const publishedToday = publications.filter(
+    (publication) =>
+      publication.status === "published" &&
+      publication.publishedAt &&
+      isSameCalendarDay(publication.publishedAt, now),
+  ).length;
+  const attentionCount = workerHealth
+    ? workerHealth.failed + workerHealth.reconnectNeeded + workerHealth.stalePublishing
+    : 0;
+  const nextUp = [...publications]
+    .filter(
+      (publication) =>
+        publication.status === "scheduled" || publication.status === "publishing",
+    )
+    .sort((left, right) => left.scheduledFor.getTime() - right.scheduledFor.getTime())[0] ?? null;
+  const nextCluster = nextUp
+    ? publications.filter(
+        (publication) =>
+          publication.contentItemId === nextUp.contentItemId &&
+          publication.scheduledFor.getTime() === nextUp.scheduledFor.getTime(),
+      )
+    : [];
+  const attentionItems = publications.filter(
+    (publication) =>
+      publication.status === "failed" || publication.status === "reconnect_needed",
+  );
+  const historyRows = publications.map((publication) => {
+    const secondaryAction = getHistoryRowSecondaryAction(publication);
+
+    return {
+      id: publication.id,
+      title: getPublicationDisplayTitle({
+        variantTitle: publication.variantTitle,
+        contentItemTitle: publication.contentItemTitle,
+        variantBody: publication.variantBody,
+      }),
+      snippet: getBodyPreview(publication.variantBody, 110),
+      status: publication.status,
+      timeIso: (publication.publishedAt ?? publication.scheduledFor).toISOString(),
+      owner: state.status === "ready"
+        ? state.workspace.ownerName ?? state.workspace.ownerEmail
+        : "Workspace",
+      platforms: [publication.variantPlatform],
+      openHref: `/content/${publication.contentItemId}`,
+      secondaryHref: secondaryAction?.href ?? null,
+      secondaryLabel: secondaryAction?.label ?? null,
+    };
+  });
+  const headerSubtitle =
+    nextUp && state.status === "ready"
+      ? `Next post goes live ${formatFutureOffset(nextUp.scheduledFor, now)} on ${formatDate(
+          nextUp.scheduledFor,
+        )}.`
+      : "Nothing is queued right now. Your next scheduled post will appear here once it is ready.";
+  const targetTimezone = session?.timezone ?? "America/Chicago";
 
   return (
     <main>
-      <div className="shell workspace-page">
-        <section className="hero">
-          <div className="hero__content">
-            <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Publishing</p>
-              <h1 className="hero__title">Track every scheduled post and its latest delivery state.</h1>
-              <p className="hero__copy">
-                Scheduled publications now run through the background worker. This page is
-                for visibility: what is scheduled, what published, and what needs attention.
-              </p>
+      <div className="shell workspace-page publishing-dashboard">
+        <section className="hero publishing-mission-control">
+          <div className="publishing-mission-control__content">
+            <div className="publishing-mission-control__copy">
+              <div className="publishing-mission-control__pills">
+                <span className="connections-hero__tag">Publishing</span>
+                <span className="publishing-hero-pill">
+                  {workerHeartbeat?.activeWorkerCount ? "Auto-send active" : "Auto-send paused"}
+                </span>
+              </div>
+              <div className="publishing-mission-control__title-wrap">
+                <h1 className="publishing-mission-control__title">
+                  {getPublishingTitle(attentionCount)}
+                </h1>
+                <p className="publishing-mission-control__copy-text">{headerSubtitle}</p>
+              </div>
+              <div className="publishing-mission-control__actions">
+                {nextUp ? (
+                  <form action={reschedulePublication}>
+                    <input name="publicationId" type="hidden" value={nextUp.id} />
+                    <input name="returnStatus" type="hidden" value="all" />
+                    <input
+                      name="scheduledFor"
+                      type="hidden"
+                      value={new Date().toISOString()}
+                    />
+                    <button className="button" type="submit">
+                      Send next now
+                    </button>
+                  </form>
+                ) : (
+                  <Link className="button" href="/content">
+                    Create a post
+                  </Link>
+                )}
+                <button
+                  className="button--ghost publishing-mission-control__ghost"
+                  disabled
+                  title="Auto-send pause control is not wired into the worker runtime yet."
+                  type="button"
+                >
+                  Pause auto-send
+                </button>
+              </div>
             </div>
-            <div className="stats">
-              <article className="stat">
-                <p className="stat__title">Due now</p>
-                <p className="stat__value">{state.status === "ready" ? state.summary.dueNow : 0}</p>
-                <p className="stat__copy">Items the worker can claim on its next pass.</p>
+            <div className="publishing-mission-control__metrics">
+              <article className="publishing-summary-card">
+                <div className="publishing-summary-card__top">
+                  <p className="publishing-summary-card__label">Up next</p>
+                  <span className="publishing-summary-card__dot publishing-summary-card__dot--green" />
+                </div>
+                <p className="publishing-summary-card__value">{nextUp ? 1 : 0}</p>
+                <p className="publishing-summary-card__subtext">
+                  {nextUp ? formatFutureOffset(nextUp.scheduledFor, now) : "No post queued"}
+                </p>
               </article>
-              <article className="stat">
-                <p className="stat__title">Scheduled</p>
-                <p className="stat__value">
+              <article className="publishing-summary-card">
+                <div className="publishing-summary-card__top">
+                  <p className="publishing-summary-card__label">Scheduled</p>
+                  <span className="publishing-summary-card__dot publishing-summary-card__dot--neutral" />
+                </div>
+                <p className="publishing-summary-card__value">
                   {state.status === "ready" ? state.summary.scheduled : 0}
                 </p>
-                <p className="stat__copy">Future publications waiting for their scheduled time.</p>
+                <p className="publishing-summary-card__subtext">Queued across the workspace</p>
               </article>
-              <article className="stat">
-                <p className="stat__title">Needs attention</p>
-                <p className="stat__value">{state.status === "ready" ? state.summary.failed : 0}</p>
-                <p className="stat__copy">Failed or reconnect-needed deliveries stay visible here.</p>
+              <article className="publishing-summary-card">
+                <div className="publishing-summary-card__top">
+                  <p className="publishing-summary-card__label">Published today</p>
+                  <span className="publishing-summary-card__dot publishing-summary-card__dot--green" />
+                </div>
+                <p className="publishing-summary-card__value">{publishedToday}</p>
+                <p className="publishing-summary-card__subtext">Posts already out today</p>
+              </article>
+              <article className="publishing-summary-card publishing-summary-card--alert">
+                <div className="publishing-summary-card__top">
+                  <p className="publishing-summary-card__label">Needs attention</p>
+                  <span className="publishing-summary-card__dot publishing-summary-card__dot--red" />
+                </div>
+                <p className="publishing-summary-card__value">{attentionCount}</p>
+                <p className="publishing-summary-card__subtext">
+                  {attentionCount > 0 ? "Blocking items to clear" : "Nothing blocking delivery"}
+                </p>
               </article>
             </div>
           </div>
-          <nav className="nav" aria-label="Workspace navigation">
-            <Link className="nav__link" href="/">
-              Overview
-            </Link>
-            <Link className="nav__link" href="/ideas">
-              Ideas
-            </Link>
-            <Link className="nav__link" href="/content">
-              Content
-            </Link>
-            <Link className="nav__link" href="/publishing">
-              Publishing
-            </Link>
-            <Link className="nav__link" href="/connections">
-              Connections
-            </Link>
-          </nav>
         </section>
 
         {message ? (
@@ -617,405 +892,243 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           </section>
         ) : null}
 
-        <section className="panel section">
-          <div className="split-layout split-layout--top">
-            <div>
-              <p className="section__eyebrow">Publishing history</p>
-              <h2 className="section__title form-card__title">Publications and their latest attempts</h2>
-              <p className="section__copy">
-                Schedule from a content item, then come here to watch it move through scheduled,
-                published, failed, or reconnect-needed states.
-              </p>
-            </div>
-            {state.status === "ready" ? (
-              <div className="platform-tabs" aria-label="Publishing filters">
-                {PUBLISHING_FILTERS.map((filter) => (
-                  <Link
-                    key={filter.id}
-                    className={`platform-tab ${
-                      activeFilter === filter.id ? "platform-tab--active" : ""
-                    }`}
-                    href={buildPublishingFilterHref(filter.id, resolvedSearchParams)}
-                  >
-                    {filter.label} {getFilterCount(state.items, filter.id)}
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <div className="content-library__summary">
-                <span className="content-summary-pill">Background worker</span>
-                <span className="content-summary-pill">Attempt history</span>
-                <span className="content-summary-pill">Retry visibility</span>
-              </div>
-            )}
-          </div>
-
-          {workerHealth ? (
-            <div className="list-stack publishing-health">
-              <div className="publishing-health__header">
-                <div>
-                  <p className="section__eyebrow">Worker health</p>
-                  <p className="section__copy publishing-health__copy">
-                    {getWorkerHealthHeadline(workerHealth)} {getWorkerHealthCopy(workerHealth)}
-                  </p>
-                  {workerHeartbeat ? (
-                    <p className="section__copy publishing-health__copy">
-                      {getWorkerHeartbeatTitle(workerHeartbeat)}.{" "}
-                      {getWorkerHeartbeatCopy(workerHeartbeat)}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="content-library__summary">
-                  <span className="content-summary-pill">
-                    {workerHealth.stalePublishing > 0 ? "Needs attention" : "Healthy"}
-                  </span>
-                  <span className="content-summary-pill">Concurrency-backed</span>
-                  {workerHeartbeat ? (
-                    <span className="content-summary-pill">
-                      Worker status {getWorkerRuntimeStatus(workerHeartbeat)}
-                    </span>
-                  ) : null}
-                  {workerHeartbeat ? (
-                    <span className="content-summary-pill">
-                      Active workers {workerHeartbeat.activeWorkerCount}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <div className="stats">
-                <article className="stat">
-                  <p className="stat__title">Ready to claim</p>
-                  <p className="stat__value">{workerHealth.overdueScheduled}</p>
-                  <p className="stat__copy">Due publications waiting for the next worker pass.</p>
-                </article>
-                <article className="stat">
-                  <p className="stat__title">Publishing now</p>
-                  <p className="stat__value">{workerHealth.publishingNow}</p>
-                  <p className="stat__copy">Rows currently claimed by an active worker loop.</p>
-                </article>
-                <article className="stat">
-                  <p className="stat__title">Stale claims</p>
-                  <p className="stat__value">{workerHealth.stalePublishing}</p>
-                  <p className="stat__copy">
-                    Publishing rows older than the stale-claim window.
-                  </p>
-                </article>
-                <article className="stat">
-                  <p className="stat__title">Blocked posts</p>
-                  <p className="stat__value">
-                    {workerHealth.reconnectNeeded + workerHealth.failed}
-                  </p>
-                  <p className="stat__copy">
-                    Reconnect-needed or failed publications waiting on intervention.
-                  </p>
-                </article>
-              </div>
-              {workerHeartbeat ? (
-                <>
-                  <div className="attempt-panel">
-                    <p className="attempt-panel__title">Worker status</p>
-                    <p className="table__subcopy">
-                      {getWorkerActionGuidance({
-                        workerHealth,
-                        workerHeartbeat,
-                      })}
-                    </p>
-                  </div>
-                  <div className="metadata-grid">
-                    <p className="table__subcopy">
-                      Last seen: {formatDate(workerHeartbeat.lastSeenAt)} (
-                      {formatRelativeTime(workerHeartbeat.lastSeenAt)})
-                    </p>
-                    <p className="table__subcopy">
-                      Latest worker: {workerHeartbeat.latestWorkerId ?? "Not recorded"}
-                    </p>
-                    <p className="table__subcopy">
-                      Latest config:{" "}
-                      {workerHeartbeat.latestWorkerConfig
-                        ? `limit ${workerHeartbeat.latestWorkerConfig.limit}, concurrency ${workerHeartbeat.latestWorkerConfig.concurrency}, poll ${workerHeartbeat.latestWorkerConfig.pollIntervalMs}ms`
-                        : "Not recorded"}
-                    </p>
-                    <p className="table__subcopy">
-                      Inactive worker rows: {workerHeartbeat.staleWorkerCount}
-                    </p>
-                  </div>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-
-          {state.status !== "ready" ? (
+        {state.status !== "ready" ? (
+          <section className="panel section trust-surface">
             <div className="empty-state">
+              <h2 className="section__title form-card__title">Publishing queue unavailable</h2>
               <p className="table__copy">{state.message}</p>
             </div>
-          ) : state.items.length === 0 ? (
+          </section>
+        ) : publications.length === 0 ? (
+          <section className="panel section trust-surface">
             <div className="empty-state">
-              <p className="table__copy">
-                No publications yet. Schedule a post from{" "}
-                <Link href="/content">Content</Link> to start building publishing history.
+              <p className="section__eyebrow">
+                {firstRunGuidance?.eyebrow ?? "First publish"}
               </p>
-            </div>
-          ) : (
-            <div className="list-stack">
-              <div className="publishing-toolbar">
-                <div>
-                  <p className="section__eyebrow">Current view</p>
-                  <p className="section__copy publishing-health__copy">
-                    {activeFilterLabel} showing{" "}
-                    {getFilterCount(state.items, activeFilter)} publication
-                    {getFilterCount(state.items, activeFilter) === 1 ? "" : "s"}.
-                  </p>
-                </div>
-                <div className="content-library__summary">
-                  <span className="content-summary-pill">
-                    Total {state.items.length}
-                  </span>
-                  <span className="content-summary-pill content-summary-pill--ready">
-                    Published {getFilterCount(state.items, "published")}
-                  </span>
-                  <span className="content-summary-pill content-summary-pill--draft">
-                    Scheduled {getFilterCount(state.items, "scheduled")}
-                  </span>
-                  <span className="content-summary-pill content-summary-pill--archived">
-                    Attention {getFilterCount(state.items, "needs_attention")}
-                  </span>
-                </div>
+              <h2 className="section__title form-card__title">
+                {firstRunGuidance?.title ?? "Nothing is in the queue yet"}
+              </h2>
+              <p className="table__copy">
+                {firstRunGuidance?.copy ??
+                  "Schedule a post from Content to start building your publishing queue."}
+              </p>
+              <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                <Link
+                  className="button"
+                  href={firstRunGuidance?.primaryAction.href ?? "/content"}
+                >
+                  {firstRunGuidance?.primaryAction.label ?? "Create or schedule a post"}
+                </Link>
+                {firstRunGuidance?.secondaryAction ? (
+                  <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
+                    {firstRunGuidance.secondaryAction.label}
+                  </Link>
+                ) : null}
               </div>
-              {getPublishingSections(state.items, activeFilter).map((section) => (
-                <section className="list-stack" key={section.id}>
-                  <div className="publishing-section__header">
-                    <div>
-                      <p className="section__eyebrow">{section.title}</p>
-                      <p className="section__copy">
-                        {section.copy} Showing {section.items.length} publication
-                        {section.items.length === 1 ? "" : "s"}.
-                      </p>
-                    </div>
-                    <div className="content-library__summary">
-                      <span className="content-summary-pill">
-                        {section.items.length} visible
+            </div>
+          </section>
+        ) : (
+          <>
+            <section className="publishing-action-grid">
+              <article className="panel publishing-up-next">
+                <div className="publishing-up-next__main">
+                  <div className="publishing-up-next__content">
+                    <div className="publishing-up-next__eyebrow-row">
+                      <p className="section__eyebrow">Up next</p>
+                      <span className="publishing-pill publishing-pill--time">
+                        {nextUp ? formatFutureOffset(nextUp.scheduledFor, now) : "No post queued"}
                       </span>
                     </div>
-                  </div>
-
-                  {section.items.length === 0 ? (
-                    <div className="empty-state">
-                      <p className="table__copy">No publications match this filter yet.</p>
+                    <h2 className="publishing-up-next__title">
+                      {nextUp
+                        ? getPublicationDisplayTitle({
+                            variantTitle: nextUp.variantTitle,
+                            contentItemTitle: nextUp.contentItemTitle,
+                            variantBody: nextUp.variantBody,
+                          })
+                        : "Nothing is queued yet"}
+                    </h2>
+                    <p className="publishing-up-next__copy">
+                      {nextUp
+                        ? getBodyPreview(nextUp.variantBody, 170) ??
+                          "This post is ready to move next."
+                        : "Your next queued post will appear here as soon as one is scheduled."}
+                    </p>
+                    <div className="publishing-up-next__meta">
+                      <span className="chip">
+                        {nextCluster.length} variant{nextCluster.length === 1 ? "" : "s"}
+                      </span>
+                      <span className="chip">
+                        {new Set(nextCluster.map((item) => item.variantPlatform)).size} channel
+                        {new Set(nextCluster.map((item) => item.variantPlatform)).size === 1
+                          ? ""
+                          : "s"}
+                      </span>
                     </div>
-                  ) : (
-                    section.items.map((publication) => (
-                      <article className="record-card" key={publication.id}>
-                        {(() => {
-                          const reconnectGuidance = getReconnectGuidance(publication);
-
-                          return reconnectGuidance ? (
-                            <div className="attempt-panel">
-                              <p className="attempt-panel__title">Reconnect needed</p>
-                              <p className="table__subcopy">{reconnectGuidance}</p>
+                    <div className="publishing-up-next__actions">
+                      {nextUp ? (
+                        <form action={reschedulePublication}>
+                          <input name="publicationId" type="hidden" value={nextUp.id} />
+                          <input name="returnStatus" type="hidden" value="all" />
+                          <input
+                            name="scheduledFor"
+                            type="hidden"
+                            value={new Date().toISOString()}
+                          />
+                          <button className="button" type="submit">
+                            Send now
+                          </button>
+                        </form>
+                      ) : null}
+                      {nextUp ? (
+                        <Link className="button--ghost" href={`/content/${nextUp.contentItemId}`}>
+                          Edit post
+                        </Link>
+                      ) : null}
+                      <a className="publishing-inline-link" href="#publishing-history">
+                        Reschedule
+                      </a>
+                    </div>
+                  </div>
+                  <div className="publishing-up-next__schedule">
+                    <p className="section__eyebrow">Scheduled for</p>
+                    {nextUp ? (
+                      <PublishingTimezoneToggle
+                        scheduledForIso={nextUp.scheduledFor.toISOString()}
+                        targetTimezone={targetTimezone}
+                      />
+                    ) : (
+                      <div className="publishing-timezone-toggle">
+                        <p className="publishing-timezone-toggle__time">No time set</p>
+                      </div>
+                    )}
+                    <div className="publishing-readiness">
+                      {nextCluster.map((publication) => (
+                        <div className="publishing-readiness__row" key={publication.id}>
+                          <div className="publishing-readiness__platform">
+                            <span
+                              className={`publishing-platform-badge publishing-platform-badge--${publication.variantPlatform}`}
+                            >
+                              <PublishingPlatformIcon platform={publication.variantPlatform} />
+                            </span>
+                            <div>
+                              <p className="publishing-readiness__platform-label">
+                                {getPlatformLabel(publication.variantPlatform)}
+                              </p>
+                              <p className="publishing-readiness__account">
+                                {publication.connectionLabel}
+                              </p>
                             </div>
-                          ) : null;
-                        })()}
-                        <div className="record-card__top">
-                          <div>
-                            <h3 className="card__title">
-                              {getPublicationDisplayTitle({
-                                variantTitle: publication.variantTitle,
-                                contentItemTitle: publication.contentItemTitle,
-                                variantBody: publication.variantBody,
-                              })}
-                            </h3>
-                            <p className="table__copy">
-                              {publication.variantPlatform} via {publication.connectionLabel}
-                            </p>
                           </div>
-                          <span className={`status-pill status-pill--${publication.status}`}>
-                            {publication.status}
+                          <span
+                            className={`publishing-readiness__status publishing-readiness__status--${getStatusTone(
+                              publication.status,
+                            )}`}
+                          >
+                            {getReadinessLabel(publication.status)}
                           </span>
                         </div>
-                        <div className="record-card__body">
-                          <p className="card__copy">{publication.variantBody}</p>
-                          <div className="content-card__meta">
-                            <span className="chip">
-                              {publication.variantPlatform} via {publication.connectionLabel}
-                            </span>
-                            <span className="chip">Attempts {publication.attemptCount}</span>
-                            <span className={`status-pill status-pill--${publication.connectionStatus}`}>
-                              {publication.connectionStatus}
-                            </span>
-                            {publication.externalPostId ? (
-                              <span className="chip">External ID {publication.externalPostId}</span>
-                            ) : null}
-                          </div>
-                        </div>
-                        <div className="metadata-grid publishing-card__meta">
-                          <p className="table__subcopy">
-                            Scheduled: {formatDate(publication.scheduledFor)}
-                          </p>
-                          <p className="table__subcopy">
-                            Retry at: {shouldShowPublicationRetryAt({
-                              attemptCount: publication.attemptCount,
-                              nextRetryAt: publication.nextRetryAt,
-                            })
-                              ? formatDate(publication.nextRetryAt)
-                              : "Not set"}
-                          </p>
-                          <p className="table__subcopy">
-                            Published: {formatDate(publication.publishedAt)}
-                          </p>
-                          <p className="table__subcopy">Retries used: {publication.retryCount}</p>
-                        </div>
-                        <div className="content-card__actions">
-                          <div className="action-cluster">
-                            {getPublishingCardActions(publication).map((action) => (
-                              <Link
-                                key={`${publication.id}-${action.label}`}
-                                className={action.style === "primary" ? "button" : "button--ghost"}
-                                href={action.href}
-                              >
-                                {action.label}
-                              </Link>
-                            ))}
-                          </div>
-                        </div>
-                        {canReschedulePublication(publication) ? (
-                          <details className="editor-panel">
-                            <summary className="editor-panel__summary">Reschedule</summary>
-                            <form action={reschedulePublication} className="compact-form">
-                              <input type="hidden" name="publicationId" value={publication.id} />
-                              <input type="hidden" name="returnStatus" value={activeFilter} />
-                              <label className="field">
-                                <span className="field__label">New publish time</span>
-                                <input
-                                  className="field__input"
-                                  defaultValue={formatDateTimeLocal(publication.scheduledFor)}
-                                  name="scheduledFor"
-                                  type="datetime-local"
-                                />
-                              </label>
-                              <button className="button" type="submit">
-                                Save new time
-                              </button>
-                            </form>
-                          </details>
-                        ) : null}
-                        {publication.status === "failed" ? (
-                          <details className="editor-panel">
-                            <summary className="editor-panel__summary">Retry now</summary>
-                            <form action={retryPublicationNow} className="compact-form form-stack">
-                              <input type="hidden" name="publicationId" value={publication.id} />
-                              <input type="hidden" name="returnStatus" value={activeFilter} />
-                              <p className="table__subcopy">
-                                Retrying moves this failed publication back into the worker queue
-                                immediately. Keep the current content and connected account as-is
-                                if you just want another delivery attempt.
-                              </p>
-                              <button className="button" type="submit">
-                                Confirm retry
-                              </button>
-                            </form>
-                          </details>
-                        ) : null}
-                        {canCancelPublication(publication) ? (
-                          <details className="editor-panel">
-                            <summary className="editor-panel__summary">Cancel publication</summary>
-                            <form action={cancelPublication} className="compact-form form-stack">
-                              <input type="hidden" name="publicationId" value={publication.id} />
-                              <input type="hidden" name="returnStatus" value={activeFilter} />
-                              <p className="table__subcopy">
-                                Canceling stops this publication from running until you
-                                reschedule it. Its publishing history will stay visible here.
-                              </p>
-                              <button className="button--ghost" type="submit">
-                                Confirm cancel
-                              </button>
-                            </form>
-                          </details>
-                        ) : null}
-                        {publication.latestAttempt ? (
-                          <div className="attempt-panel">
-                            {(() => {
-                              const platformResponseDetail = getPlatformResponseDetail(
-                                publication.latestAttempt.platformResponse ?? null,
-                              );
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </article>
 
-                              return (
-                                <>
-                                  <p className="attempt-panel__title">
-                                    Latest attempt #{publication.latestAttempt.attemptNumber}
-                                  </p>
-                                  <p className="table__subcopy">
-                                    Result: {publication.latestAttempt.result} · Worker{" "}
-                                    {publication.latestAttempt.workerId}
-                                  </p>
-                                  <p className="table__subcopy">
-                                    Started: {formatDate(publication.latestAttempt.startedAt)} · Finished:{" "}
-                                    {formatDate(publication.latestAttempt.finishedAt)}
-                                  </p>
-                                  {publication.latestAttempt.errorMessage ? (
-                                    <p className="attempt-panel__error">
-                                      {publication.latestAttempt.errorCode
-                                        ? `${publication.latestAttempt.errorCode}: `
-                                        : null}
-                                      {publication.latestAttempt.errorMessage}
-                                    </p>
-                                  ) : null}
-                                  {platformResponseDetail &&
-                                  platformResponseDetail !== publication.latestAttempt.errorMessage ? (
-                                    <p className="table__subcopy">
-                                      Platform detail: {platformResponseDetail}
-                                    </p>
-                                  ) : null}
-                                </>
-                              );
-                            })()}
-                          </div>
-                        ) : (
-                          <div className="empty-state empty-state--subtle">
-                            <p className="table__copy">No publish attempts recorded yet.</p>
-                          </div>
-                        )}
-                        {publication.recentEvents.length > 0 ? (
-                          <div className="attempt-panel">
-                            <p className="attempt-panel__title">Recent activity</p>
-                            <div className="publication-event-list">
-                              {publication.recentEvents.map((event, index) => (
-                                <div className="publication-event" key={`${publication.id}-${event.createdAt.toISOString()}-${index}`}>
-                                  <div className="publication-event__meta">
-                                    <span className={`status-pill status-pill--${event.toStatus}`}>
-                                      {getPublicationEventTransitionLabel(event)}
-                                    </span>
-                                    <span className="chip">
-                                      {formatPublicationEventReasonCode(event.reasonCode)}
-                                    </span>
-                                    <span className="table__subcopy">
-                                      {formatDate(event.createdAt)}
-                                    </span>
-                                  </div>
-                                  {event.reasonMessage ? (
-                                    <p className="table__subcopy publication-event__message">
-                                      {event.reasonMessage}
-                                    </p>
-                                  ) : null}
-                                  <p className="table__subcopy publication-event__detail">
-                                    Actor: {event.actorType}
-                                    {event.actorId ? ` · ${event.actorId}` : ""}
-                                  </p>
-                                </div>
-                              ))}
+              <aside className="panel publishing-alerts">
+                <div className="publishing-alerts__header">
+                  <div>
+                    <p className="section__eyebrow publishing-alerts__eyebrow">Needs attention</p>
+                    <h2 className="publishing-alerts__title">
+                      {attentionItems.length} item{attentionItems.length === 1 ? "" : "s"} are
+                      blocking delivery
+                    </h2>
+                  </div>
+                  <a className="publishing-inline-link" href="#publishing-history">
+                    Resolve all
+                  </a>
+                </div>
+                <div className="publishing-alerts__list">
+                  {attentionItems.length === 0 ? (
+                    <article className="publishing-alert-card publishing-alert-card--calm">
+                      <p className="publishing-alert-card__title">Nothing urgent right now</p>
+                      <p className="publishing-alert-card__copy">
+                        All queued posts are clear to keep moving through delivery.
+                      </p>
+                    </article>
+                  ) : (
+                    attentionItems.slice(0, 2).map((publication) => (
+                      <article className="publishing-alert-card" key={publication.id}>
+                        <div className="publishing-alert-card__top">
+                          <div className="publishing-alert-card__identity">
+                            <span
+                              className={`publishing-platform-badge publishing-platform-badge--${publication.variantPlatform}`}
+                            >
+                              <PublishingPlatformIcon platform={publication.variantPlatform} />
+                            </span>
+                            <div>
+                              <p className="publishing-alert-card__title">
+                                {publication.status === "failed"
+                                  ? "Delivery needs another try"
+                                  : "Account needs a reconnect"}
+                              </p>
+                              <p className="publishing-alert-card__copy">
+                                {publication.status === "failed"
+                                  ? publication.lastErrorMessage ??
+                                    "This post did not finish sending the first time."
+                                  : `${publication.connectionLabel} needs to be reconnected before this post can continue.`}
+                              </p>
                             </div>
                           </div>
-                        ) : null}
-                        {publication.lastErrorMessage ? (
-                          <p className="attempt-panel__error">{publication.lastErrorMessage}</p>
-                        ) : null}
+                          <span
+                            className={`publishing-table-status publishing-table-status--${publication.status}`}
+                          >
+                            {publication.status === "failed" ? "Failed" : "Reconnect"}
+                          </span>
+                        </div>
+                        <div className="publishing-alert-card__actions">
+                          {publication.status === "failed" ? (
+                            <form action={retryPublicationNow}>
+                              <input name="publicationId" type="hidden" value={publication.id} />
+                              <input name="returnStatus" type="hidden" value="all" />
+                              <button className="button" type="submit">
+                                Retry
+                              </button>
+                            </form>
+                          ) : (
+                            <Link
+                              className="button"
+                              href={`/connections?focusAccountId=${publication.connectedAccountId}`}
+                            >
+                              Reconnect
+                            </Link>
+                          )}
+                          <form action={cancelPublication}>
+                            <input name="publicationId" type="hidden" value={publication.id} />
+                            <input name="returnStatus" type="hidden" value="all" />
+                            <button className="button--ghost" type="submit">
+                              Skip
+                            </button>
+                          </form>
+                        </div>
                       </article>
                     ))
                   )}
-                </section>
-              ))}
+                </div>
+              </aside>
+            </section>
+
+            <div id="publishing-history">
+              <PublishingHistoryTable
+                bulkDeleteAction={bulkDeletePublications}
+                bulkPauseAction={bulkPausePublications}
+                bulkRescheduleAction={bulkReschedulePublications}
+                initialTab={initialTab}
+                rows={historyRows}
+                tabs={PUBLISHING_HISTORY_TABS}
+              />
             </div>
-          )}
-        </section>
+          </>
+        )}
       </div>
     </main>
   );

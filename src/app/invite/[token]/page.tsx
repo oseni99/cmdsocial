@@ -39,10 +39,11 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
         <section className="hero">
           <div className="hero__content">
             <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Workspace invite</p>
-              <h1 className="hero__title">Accept your workspace invitation.</h1>
+              <p className="hero__eyebrow">Team invite</p>
+              <h1 className="hero__title">Join the workspace you were invited to.</h1>
               <p className="hero__copy">
-                This invite will only work for the email address it was created for.
+                Use the same email address the invite was sent to, and we&apos;ll place you
+                in the right workspace as soon as you accept it.
               </p>
             </div>
           </div>
@@ -62,15 +63,15 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
         ) : null}
 
         <section className="panel section split-layout">
-          <article className="card form-card">
+          <article className="card form-card auth-surface">
             {!invitation ? (
               <>
                 <div>
                   <p className="section__eyebrow">Unavailable</p>
-                  <h2 className="section__title form-card__title">This invite could not be found</h2>
+                  <h2 className="section__title form-card__title">This invite is no longer available.</h2>
                 </div>
                 <p className="card__copy">
-                  The link may be wrong, expired, or already revoked.
+                  The link may be incorrect, expired, or already revoked by the workspace owner.
                 </p>
               </>
             ) : (
@@ -85,10 +86,10 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
                   Invited email: <strong>{invitation.invitedEmail}</strong>
                 </p>
                 <p className="card__copy">
-                  Role on accept: <strong>{invitation.role}</strong>
+                  Role on join: <strong>{invitation.role}</strong>
                 </p>
                 <p className="card__copy">
-                  Workspace owner: {invitation.ownerName ?? invitation.ownerEmail}
+                  Sent by: {invitation.ownerName ?? invitation.ownerEmail}
                 </p>
                 {session ? (
                   <>
@@ -116,16 +117,18 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
             )}
           </article>
 
-          <article className="panel section">
+          <article className="panel section auth-surface">
             <div>
               <p className="section__eyebrow">How it works</p>
-              <h2 className="section__title form-card__title">Invite rules right now</h2>
+              <h2 className="section__title form-card__title">What to expect before you join.</h2>
             </div>
             <p className="card__copy">
-              Owners can now send these invites by email when SMTP delivery is configured. Even then, the same email-match rule still applies: the invited person accepts it after signing in with the same email the invite was created for.
+              This invite is tied to one email address. Sign in or create your account with
+              that same email so CMD Social can place you in the correct workspace.
             </p>
             <p className="card__copy">
-              Once accepted, CMD Social switches your active workspace so you land inside the invited team right away.
+              Once you accept, CMD Social switches you straight into the invited workspace
+              so you can start working with the team right away.
             </p>
           </article>
         </section>

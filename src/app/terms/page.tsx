@@ -54,7 +54,7 @@ export default function TermsPage() {
               </p>
               <div className="hero__actions">
                 <Link className="button" href="/">
-                  Back to overview
+                  Back to home
                 </Link>
                 <Link className="button--ghost" href="/privacy">
                   View privacy policy
@@ -82,7 +82,7 @@ export default function TermsPage() {
           </div>
           <nav className="nav" aria-label="Legal navigation">
             <Link className="nav__link" href="/">
-              Overview
+              Home
             </Link>
             <Link className="nav__link" href="/privacy">
               Privacy

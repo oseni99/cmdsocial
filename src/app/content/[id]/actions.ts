@@ -937,7 +937,9 @@ export async function updateContentItem(formData: FormData) {
   const body = readText(formData, "body");
   const tags = parseTags(readText(formData, "tags"));
   const notes = readText(formData, "notes");
-  const stage = readText(formData, "stage") as ContentStage;
+  const requestedStage = readText(formData, "stage") as ContentStage;
+  const intent = readText(formData, "intent");
+  const stage = intent === "draft" ? "draft" : requestedStage;
 
   if (!contentItemId) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
@@ -2239,7 +2241,8 @@ export async function scheduleVariantPublication(formData: FormData) {
   const variantId = rawVariantId ? Number(rawVariantId) : null;
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
   const platform = readText(formData, "platform") as EditablePlatform;
-  const scheduledForInput = readText(formData, "scheduledFor");
+  const scheduledForInput =
+    readText(formData, "variantScheduledFor") || readText(formData, "scheduledFor");
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
@@ -2504,7 +2507,8 @@ export async function scheduleVariantPublication(formData: FormData) {
 
 export async function scheduleAllPublications(formData: FormData) {
   const contentItemId = Number(readText(formData, "contentItemId"));
-  const scheduledForInput = readText(formData, "scheduledFor");
+  const scheduledForInput =
+    readText(formData, "scheduleAllScheduledFor") || readText(formData, "scheduledFor");
   const rawActivePlatform = readText(formData, "platform");
   const activePlatform = isEditablePlatform(rawActivePlatform)
     ? (rawActivePlatform as EditablePlatform)

@@ -1,0 +1,604 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+import type { FirstRunGuidance } from "@/lib/onboarding/first-run";
+
+type DashboardMetricCard = {
+  label: string;
+  value: number;
+  indicator: "green" | "orange" | "red";
+  subtext: string;
+};
+
+type DashboardChartDay = {
+  label: string;
+  fullLabel: string;
+  scheduled: number;
+  published: number;
+};
+
+type DashboardQueueItem = {
+  id: string;
+  title: string;
+  timeLabel: string;
+  status: "ready" | "needs_review";
+  platforms: Array<
+    "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube"
+  >;
+};
+
+type DashboardPlatformHealth = {
+  platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
+  label: string;
+  subtitle: string;
+  status: "connected" | "needs_attention" | "not_connected";
+};
+
+type DashboardActivityItem = {
+  id: string;
+  kind: "published" | "ready" | "connected" | "attention";
+  title: string;
+  subtext: string;
+  relative: string;
+};
+
+function DashboardPlatformIcon({
+  platform,
+}: {
+  platform: DashboardPlatformHealth["platform"];
+}) {
+  switch (platform) {
+    case "x":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M14.98 3.2H17.48L12.01 9.45L18.44 18H13.66L9.72 12.82L5.15 18H2.64L8.5 11.33L2.34 3.2H7.25L10.82 7.95L14.98 3.2Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "linkedin":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <rect fill="currentColor" height="14" rx="2.6" width="14" x="3" y="3" />
+          <path
+            d="M7.2 8.2V13M10 13V9.8C10 8.95 10.46 8.4 11.28 8.4C12.08 8.4 12.5 8.94 12.5 9.8V13M7.2 6.8C7.2 7.19 6.89 7.5 6.5 7.5C6.11 7.5 5.8 7.19 5.8 6.8C5.8 6.41 6.11 6.1 6.5 6.1C6.89 6.1 7.2 6.41 7.2 6.8Z"
+            stroke="#fff"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.3"
+          />
+        </svg>
+      );
+    case "instagram":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <defs>
+            <linearGradient id="dashboard-ig-gradient" x1="3" x2="17" y1="17" y2="3">
+              <stop offset="0%" stopColor="#F58529" />
+              <stop offset="45%" stopColor="#DD2A7B" />
+              <stop offset="100%" stopColor="#515BD4" />
+            </linearGradient>
+          </defs>
+          <rect fill="url(#dashboard-ig-gradient)" height="14" rx="4" width="14" x="3" y="3" />
+          <rect height="8" rx="2.5" stroke="#fff" strokeWidth="1.4" width="8" x="6" y="6" />
+          <circle cx="10" cy="10" r="1.9" stroke="#fff" strokeWidth="1.4" />
+          <circle cx="13.5" cy="6.5" fill="#fff" r=".8" />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <circle cx="10" cy="10" fill="currentColor" r="7" />
+          <path
+            d="M10.85 14V10.42H12.28L12.5 8.83H10.85V7.85C10.85 7.39 11.07 7.07 11.82 7.07H12.67V5.62C12.51 5.6 12.08 5.56 11.46 5.56C10.03 5.56 9.12 6.4 9.12 8.08V8.83H7.84V10.42H9.12V14"
+            fill="#fff"
+          />
+        </svg>
+      );
+    case "threads":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M13.86 8.45C13.72 6.9 12.82 5.71 11.52 5.08C10.36 4.52 8.95 4.44 7.62 4.86C5.45 5.54 4.02 7.49 4.02 9.81C4.02 12.45 5.98 14.55 8.62 14.55H8.65C10.84 14.55 12.6 13.56 13.37 11.88C13.94 10.62 14 9.2 13.86 8.45ZM8.72 12.88H8.7C7.02 12.88 5.79 11.61 5.79 9.85C5.79 8.27 6.72 6.95 8.15 6.5C9.02 6.22 9.93 6.28 10.7 6.65C11.44 7.01 11.98 7.71 12.13 8.65C11.97 8.59 11.79 8.55 11.59 8.52C11.24 7.62 10.34 7 9.19 7C7.75 7 6.66 8.08 6.66 9.5C6.66 10.87 7.65 11.92 8.94 11.92C9.73 11.92 10.44 11.49 10.88 10.82C11.23 10.89 11.51 11.01 11.71 11.17C11.19 12.22 10.1 12.88 8.72 12.88Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "tiktok":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M11.58 5.12C12.1 6.05 13.01 6.7 14.15 6.89V8.64C13.25 8.58 12.34 8.3 11.58 7.8V11.87C11.58 13.99 9.98 15.59 7.92 15.59C5.87 15.59 4.27 13.99 4.27 11.94C4.27 9.99 5.72 8.48 7.64 8.29V10.16C6.82 10.34 6.23 11.04 6.23 11.94C6.23 12.95 6.99 13.71 7.92 13.71C8.94 13.71 9.63 13.01 9.63 11.94V4.17H11.58V5.12Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+    case "youtube":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M17.13 6.31C16.78 5.37 16.05 4.63 15.11 4.29C13.41 3.67 10.67 3.67 10.67 3.67C10.67 3.67 7.92 3.67 6.22 4.29C5.28 4.63 4.55 5.37 4.2 6.31C3.58 8.01 3.58 10 3.58 10C3.58 10 3.58 11.99 4.2 13.69C4.55 14.63 5.28 15.37 6.22 15.71C7.92 16.33 10.67 16.33 10.67 16.33C10.67 16.33 13.41 16.33 15.11 15.71C16.05 15.37 16.78 14.63 17.13 13.69C17.75 11.99 17.75 10 17.75 10C17.75 10 17.75 8.01 17.13 6.31Z"
+            fill="currentColor"
+          />
+          <path d="M9.49 12.57L12.96 10L9.49 7.43V12.57Z" fill="#fff" />
+        </svg>
+      );
+  }
+}
+
+function MetricCard({
+  indicator,
+  label,
+  subtext,
+  value,
+}: DashboardMetricCard) {
+  return (
+    <article className="dashboard-metric-card">
+      <div className="dashboard-metric-card__top">
+        <p className="dashboard-metric-card__label">{label}</p>
+        <span
+          aria-hidden="true"
+          className={`dashboard-metric-card__indicator dashboard-metric-card__indicator--${indicator}`}
+        />
+      </div>
+      <p className="dashboard-metric-card__value">{value}</p>
+      <p className="dashboard-metric-card__subtext">{subtext}</p>
+    </article>
+  );
+}
+
+function DashboardChart({ days }: { days: DashboardChartDay[] }) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+
+  const chartData = useMemo(() => {
+    const width = 640;
+    const height = 280;
+    const padding = { top: 18, right: 18, bottom: 30, left: 18 };
+    const innerWidth = width - padding.left - padding.right;
+    const innerHeight = height - padding.top - padding.bottom;
+    const maxValue = Math.max(
+      1,
+      ...days.map((day) => Math.max(day.published, day.scheduled)),
+    );
+
+    const linePoint = (
+      index: number,
+      value: number,
+    ) => {
+      const x =
+        padding.left +
+        (days.length === 1 ? innerWidth / 2 : (innerWidth / (days.length - 1)) * index);
+      const y = padding.top + innerHeight - (value / maxValue) * innerHeight;
+
+      return { x, y };
+    };
+
+    const publishedPoints = days.map((day, index) => linePoint(index, day.published));
+    const scheduledPoints = days.map((day, index) => linePoint(index, day.scheduled));
+
+    const lineToPath = (points: Array<{ x: number; y: number }>) =>
+      points
+        .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+        .join(" ");
+
+    const areaPath = `${lineToPath(scheduledPoints)} L ${scheduledPoints[scheduledPoints.length - 1].x} ${
+      height - padding.bottom
+    } L ${scheduledPoints[0].x} ${height - padding.bottom} Z`;
+
+    return {
+      areaPath,
+      height,
+      publishedPath: lineToPath(publishedPoints),
+      publishedPoints,
+      scheduledPath: lineToPath(scheduledPoints),
+      scheduledPoints,
+      width,
+    };
+  }, [days]);
+
+  const activeDay = activeIndex === null ? null : days[activeIndex];
+  const activePoint =
+    activeIndex === null
+      ? null
+      : {
+          published: chartData.publishedPoints[activeIndex],
+          scheduled: chartData.scheduledPoints[activeIndex],
+        };
+
+  return (
+    <div className="dashboard-chart">
+      <div className="dashboard-chart__header">
+        <div>
+          <p className="section__eyebrow">Last 7 days</p>
+          <h2 className="section__title dashboard-chart__title">Publishing activity</h2>
+        </div>
+        <div className="dashboard-chart__totals">
+          <div>
+            <span className="dashboard-chart__legend dashboard-chart__legend--published" />
+            <p className="dashboard-chart__metric-label">Published</p>
+            <p className="dashboard-chart__metric-value">
+              {days.reduce((sum, day) => sum + day.published, 0)}
+            </p>
+          </div>
+          <div>
+            <span className="dashboard-chart__legend dashboard-chart__legend--scheduled" />
+            <p className="dashboard-chart__metric-label">Scheduled</p>
+            <p className="dashboard-chart__metric-value">
+              {days.reduce((sum, day) => sum + day.scheduled, 0)}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="dashboard-chart__frame">
+        <svg
+          aria-label="Publishing chart"
+          className="dashboard-chart__svg"
+          viewBox={`0 0 ${chartData.width} ${chartData.height}`}
+        >
+          <defs>
+            <linearGradient id="dashboard-scheduled-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="rgba(13,118,110,0.18)" />
+              <stop offset="100%" stopColor="rgba(13,118,110,0)" />
+            </linearGradient>
+          </defs>
+
+          <path d={chartData.areaPath} fill="url(#dashboard-scheduled-fill)" />
+          <path
+            d={chartData.publishedPath}
+            fill="none"
+            stroke="#111827"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="3"
+          />
+          <path
+            d={chartData.scheduledPath}
+            fill="none"
+            stroke="#0d766e"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="3"
+          />
+
+          {days.map((day, index) => {
+            const point = chartData.scheduledPoints[index];
+            const publishedPoint = chartData.publishedPoints[index];
+
+            return (
+              <g key={day.fullLabel}>
+                <circle
+                  cx={point.x}
+                  cy={point.y}
+                  fill="#0d766e"
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseLeave={() => setActiveIndex((current) => (current === index ? null : current))}
+                  r="5"
+                />
+                <circle
+                  cx={publishedPoint.x}
+                  cy={publishedPoint.y}
+                  fill="#111827"
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseLeave={() => setActiveIndex((current) => (current === index ? null : current))}
+                  r="5"
+                />
+                <text
+                  className="dashboard-chart__axis-label"
+                  textAnchor="middle"
+                  x={point.x}
+                  y={chartData.height - 6}
+                >
+                  {day.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+
+        {activeDay && activePoint ? (
+          <div
+            className="dashboard-chart__tooltip"
+            style={{
+              left: `${((activePoint.scheduled.x / chartData.width) * 100).toFixed(2)}%`,
+              top: `${((Math.min(activePoint.published.y, activePoint.scheduled.y) / chartData.height) * 100).toFixed(2)}%`,
+            }}
+          >
+            <p className="dashboard-chart__tooltip-title">{activeDay.fullLabel}</p>
+            <p>{activeDay.published} Published</p>
+            <p>{activeDay.scheduled} Scheduled</p>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ActivityIcon({ kind }: { kind: DashboardActivityItem["kind"] }) {
+  if (kind === "published") {
+    return (
+      <svg fill="none" viewBox="0 0 20 20">
+        <path d="M10 3.8V16.2M10 3.8L6.8 7M10 3.8L13.2 7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+
+  if (kind === "ready") {
+    return (
+      <svg fill="none" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="6.2" stroke="currentColor" strokeWidth="1.6" />
+        <path d="M7.3 10.1L9.1 11.9L12.9 8.1" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+
+  if (kind === "connected") {
+    return (
+      <svg fill="none" viewBox="0 0 20 20">
+        <path d="M6.4 10.2L8.7 12.5L13.8 7.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg fill="none" viewBox="0 0 20 20">
+      <path d="M10 4L15.2 14H4.8L10 4Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+export function DashboardView({
+  chartDays,
+  currentDate,
+  firstRunGuidance,
+  greeting,
+  metricCards,
+  onboarding,
+  platformHealth,
+  queueItems,
+  queueSummary,
+  recentActivity,
+}: {
+  chartDays: DashboardChartDay[];
+  currentDate: string;
+  firstRunGuidance: FirstRunGuidance | null;
+  greeting: string;
+  metricCards: DashboardMetricCard[];
+  onboarding: {
+    canDismiss: boolean;
+    completionPercent: number;
+    items: Array<{
+      id: string;
+      label: string;
+      complete: boolean;
+      href: string;
+    }>;
+    primaryAction: { href: string; label: string };
+    subtitle: string;
+    title: string;
+  };
+  platformHealth: DashboardPlatformHealth[];
+  queueItems: DashboardQueueItem[];
+  queueSummary: {
+    draftsWaiting: number;
+    scheduledToday: number;
+    userName: string;
+  };
+  recentActivity: DashboardActivityItem[];
+}) {
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+
+  return (
+    <main>
+      <div className="shell workspace-page dashboard-shell">
+        <section className="hero dashboard-executive">
+          <div className="hero__content dashboard-executive__content">
+            <div className="dashboard-executive__copy">
+              <div className="dashboard-executive__topline">
+                <span className="dashboard-executive__pill">• Dashboard</span>
+                <span className="dashboard-executive__date">{currentDate}</span>
+              </div>
+              <h1 className="dashboard-executive__title">
+                {greeting}, {queueSummary.userName}
+              </h1>
+              <p className="hero__copy">
+                You have {queueSummary.scheduledToday} posts scheduled today and{" "}
+                {queueSummary.draftsWaiting} drafts waiting for review.
+              </p>
+              <div className="hero__actions dashboard-executive__actions">
+                <Link className="button" href="/content">
+                  Create a post
+                </Link>
+                <Link className="button--ghost" href="/publishing">
+                  View publishing queue ↗
+                </Link>
+              </div>
+            </div>
+            <div className="dashboard-executive__metrics">
+              {metricCards.map((card) => (
+                <MetricCard key={card.label} {...card} />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {!onboardingDismissed && onboarding.items.length > 0 ? (
+          <section className="panel dashboard-onboarding">
+            <div className="dashboard-onboarding__top">
+              <div className="dashboard-onboarding__progress">
+                <div
+                  aria-label={`${onboarding.completionPercent}% complete`}
+                  className="dashboard-onboarding__ring"
+                  style={{
+                    background: `conic-gradient(#4ade80 ${onboarding.completionPercent}%, rgba(255,255,255,0.12) ${onboarding.completionPercent}% 100%)`,
+                  }}
+                >
+                  <span>{onboarding.completionPercent}%</span>
+                </div>
+                <div className="dashboard-onboarding__copy">
+                  <p className="section__eyebrow">Getting started</p>
+                  <h2 className="dashboard-onboarding__title">{onboarding.title}</h2>
+                  <p className="dashboard-onboarding__subtitle">{onboarding.subtitle}</p>
+                </div>
+              </div>
+              <div className="dashboard-onboarding__actions">
+                <Link className="dashboard-onboarding__button" href={onboarding.primaryAction.href}>
+                  {onboarding.primaryAction.label} →
+                </Link>
+                {onboarding.canDismiss ? (
+                  <button
+                    aria-label="Dismiss onboarding"
+                    className="dashboard-onboarding__dismiss"
+                    onClick={() => setOnboardingDismissed(true)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="dashboard-onboarding__steps">
+              {onboarding.items.map((item, index) => (
+                <Link className="dashboard-onboarding__step" href={item.href} key={item.id}>
+                  <span
+                    className={`dashboard-onboarding__step-check ${
+                      item.complete ? "dashboard-onboarding__step-check--complete" : ""
+                    }`}
+                  >
+                    {item.complete ? "✓" : index + 1}
+                  </span>
+                  <span className="dashboard-onboarding__step-label">{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="dashboard-grid">
+          <div className="dashboard-grid__primary">
+            <DashboardChart days={chartDays} />
+
+            <section className="panel dashboard-feed">
+              <div className="dashboard-feed__header">
+                <div>
+                  <p className="section__eyebrow">Recent activity</p>
+                  <h2 className="section__title dashboard-feed__title">What changed in your workspace</h2>
+                </div>
+              </div>
+              <div className="dashboard-feed__list">
+                {recentActivity.map((item) => (
+                  <article className="dashboard-feed__item" key={item.id}>
+                    <span
+                      aria-hidden="true"
+                      className={`dashboard-feed__icon dashboard-feed__icon--${item.kind}`}
+                    >
+                      <ActivityIcon kind={item.kind} />
+                    </span>
+                    <div className="dashboard-feed__body">
+                      <p className="dashboard-feed__item-title">{item.title}</p>
+                      <p className="dashboard-feed__item-copy">{item.subtext}</p>
+                    </div>
+                    <span className="dashboard-feed__time">{item.relative}</span>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <aside className="dashboard-grid__secondary">
+            <section className="panel dashboard-widget">
+              <div className="dashboard-widget__header">
+                <div>
+                  <p className="section__eyebrow">Scheduled queue</p>
+                  <h2 className="section__title dashboard-widget__title">What is coming up next</h2>
+                </div>
+              </div>
+              <div className="dashboard-widget__list">
+                {queueItems.map((item) => (
+                  <article className="dashboard-queue-item" key={item.id}>
+                    <div className="dashboard-queue-item__top">
+                      <span
+                        className={`status-pill ${
+                          item.status === "ready"
+                            ? "status-pill--ready"
+                            : "status-pill--needs_attention"
+                        }`}
+                      >
+                        {item.status === "ready" ? "Ready" : "Needs review"}
+                      </span>
+                      <span className="dashboard-queue-item__time">{item.timeLabel}</span>
+                    </div>
+                    <p className="dashboard-queue-item__title">{item.title}</p>
+                    <div className="dashboard-queue-item__platforms">
+                      {item.platforms.map((platform) => (
+                        <span
+                          className={`dashboard-platform-token dashboard-platform-token--${platform}`}
+                          key={`${item.id}-${platform}`}
+                        >
+                          <DashboardPlatformIcon platform={platform} />
+                        </span>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section className="panel dashboard-widget">
+              <div className="dashboard-widget__header">
+                <div>
+                  <p className="section__eyebrow">Platform health</p>
+                  <h2 className="section__title dashboard-widget__title">Connected channels</h2>
+                </div>
+              </div>
+              <div className="dashboard-widget__list">
+                {platformHealth.map((platform) => {
+                  const content = (
+                    <article className="dashboard-platform-row">
+                      <span
+                        className={`dashboard-platform-token dashboard-platform-token--${platform.platform}`}
+                        aria-hidden="true"
+                      >
+                        <DashboardPlatformIcon platform={platform.platform} />
+                      </span>
+                      <div className="dashboard-platform-row__body">
+                        <p className="dashboard-platform-row__title">{platform.label}</p>
+                        <p className="dashboard-platform-row__copy">{platform.subtitle}</p>
+                      </div>
+                      <span
+                        className={`status-pill ${
+                          platform.status === "connected"
+                            ? "status-pill--connected"
+                            : platform.status === "needs_attention"
+                              ? "status-pill--needs_attention"
+                              : "status-pill--not_connected"
+                        }`}
+                      >
+                        {platform.status === "connected"
+                          ? "Connected"
+                          : platform.status === "needs_attention"
+                            ? "Needs attention"
+                            : "Not connected"}
+                      </span>
+                    </article>
+                  );
+
+                  return platform.status === "needs_attention" ? (
+                    <Link href="/connections" key={platform.platform}>
+                      {content}
+                    </Link>
+                  ) : (
+                    <div key={platform.platform}>{content}</div>
+                  );
+                })}
+              </div>
+            </section>
+          </aside>
+        </section>
+      </div>
+    </main>
+  );
+}
