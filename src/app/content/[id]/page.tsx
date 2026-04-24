@@ -875,8 +875,11 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   return (
     <main>
       <div className="shell workspace-page">
-        <section className="content-detail-header">
-          <h1 className="content-detail-header__title">Edit Post</h1>
+        <section className="section-header content-detail-header">
+          <div className="section-header__copy">
+            <p className="section-header__eyebrow">Edit post</p>
+            <h1 className="section-header__title content-detail-header__title">Edit Post</h1>
+          </div>
           <div className="content-detail-summary">
             <span className="content-summary-pill">Stage {baseStatus}</span>
             <span className="content-summary-pill">Channels {variantsByPlatform.size}</span>
@@ -900,12 +903,12 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
         <section className="content-detail-shell">
           <div className="content-detail-column content-detail-column--global">
-            <article className="card form-card content-sidebar">
-              <div>
-                <p className="section__eyebrow">Main post</p>
-                <h2 className="section__title form-card__title">Keep the original version strong.</h2>
+            <article className="product-surface content-sidebar content-sidebar--global">
+              <div className="section-header__copy content-sidebar__header">
+                <p className="section-header__eyebrow">Main post</p>
+                <h2 className="section-header__title content-sidebar__title">Keep the original version strong.</h2>
               </div>
-              <p className="card__copy">
+              <p className="section-header__subtitle content-sidebar__copy">
                 This is the base version every channel can start from. Keep the main message clean
                 here, then make channel-specific changes only when they actually help.
               </p>
@@ -1045,12 +1048,12 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           </div>
 
           <div className="content-detail-column content-detail-column--platform">
-            <article className="panel section content-workbench content-workbench--primary">
-              <div className="content-workbench__header">
-                <div>
-                  <p className="section__eyebrow">Current channel</p>
-                  <h2 className="section__title form-card__title">Edit the {activePlatformLabel} version.</h2>
-                  <p className="section__copy content-workbench__copy">
+            <article className="product-surface content-workbench content-workbench--primary">
+              <div className="section-header content-workbench__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Current channel</p>
+                  <h2 className="section-header__title content-workbench__title">Edit the {activePlatformLabel} version.</h2>
+                  <p className="section-header__subtitle content-workbench__copy">
                     Keep the active channel in focus here. Change the wording, account choice, and
                     scheduling for {activePlatformLabel} without losing the main post underneath it.
                   </p>

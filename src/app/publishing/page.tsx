@@ -792,22 +792,22 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   return (
     <main>
       <div className="shell workspace-page publishing-dashboard">
-        <section className="hero publishing-mission-control">
-          <div className="publishing-mission-control__content">
-            <div className="publishing-mission-control__copy">
+        <section className="product-hero publishing-mission-control">
+          <div className="product-hero__content publishing-mission-control__content">
+            <div className="product-hero__copy publishing-mission-control__copy">
               <div className="publishing-mission-control__pills">
-                <span className="connections-hero__tag">Publishing</span>
-                <span className="publishing-hero-pill">
+                <span className="soft-pill soft-pill--active">• Publishing</span>
+                <span className="soft-pill soft-pill--neutral publishing-hero-pill">
                   {workerHeartbeat?.activeWorkerCount ? "Auto-send active" : "Auto-send paused"}
                 </span>
               </div>
               <div className="publishing-mission-control__title-wrap">
-                <h1 className="publishing-mission-control__title">
+                <h1 className="product-title publishing-mission-control__title">
                   {getPublishingTitle(attentionCount)}
                 </h1>
-                <p className="publishing-mission-control__copy-text">{headerSubtitle}</p>
+                <p className="product-subtitle publishing-mission-control__copy-text">{headerSubtitle}</p>
               </div>
-              <div className="publishing-mission-control__actions">
+              <div className="product-actions publishing-mission-control__actions">
                 {nextUp ? (
                   <form action={reschedulePublication}>
                     <input name="publicationId" type="hidden" value={nextUp.id} />
@@ -836,42 +836,42 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 </button>
               </div>
             </div>
-            <div className="publishing-mission-control__metrics">
-              <article className="publishing-summary-card">
-                <div className="publishing-summary-card__top">
-                  <p className="publishing-summary-card__label">Up next</p>
+            <div className="product-hero__metrics publishing-mission-control__metrics">
+              <article className="metric-card publishing-summary-card">
+                <div className="metric-card__top publishing-summary-card__top">
+                  <p className="metric-card__label publishing-summary-card__label">Up next</p>
                   <span className="publishing-summary-card__dot publishing-summary-card__dot--green" />
                 </div>
-                <p className="publishing-summary-card__value">{nextUp ? 1 : 0}</p>
-                <p className="publishing-summary-card__subtext">
+                <p className="metric-card__value publishing-summary-card__value">{nextUp ? 1 : 0}</p>
+                <p className="metric-card__subtext publishing-summary-card__subtext">
                   {nextUp ? formatFutureOffset(nextUp.scheduledFor, now) : "No post queued"}
                 </p>
               </article>
-              <article className="publishing-summary-card">
-                <div className="publishing-summary-card__top">
-                  <p className="publishing-summary-card__label">Scheduled</p>
+              <article className="metric-card publishing-summary-card">
+                <div className="metric-card__top publishing-summary-card__top">
+                  <p className="metric-card__label publishing-summary-card__label">Scheduled</p>
                   <span className="publishing-summary-card__dot publishing-summary-card__dot--neutral" />
                 </div>
-                <p className="publishing-summary-card__value">
+                <p className="metric-card__value publishing-summary-card__value">
                   {state.status === "ready" ? state.summary.scheduled : 0}
                 </p>
-                <p className="publishing-summary-card__subtext">Queued across the workspace</p>
+                <p className="metric-card__subtext publishing-summary-card__subtext">Queued across the workspace</p>
               </article>
-              <article className="publishing-summary-card">
-                <div className="publishing-summary-card__top">
-                  <p className="publishing-summary-card__label">Published today</p>
+              <article className="metric-card publishing-summary-card">
+                <div className="metric-card__top publishing-summary-card__top">
+                  <p className="metric-card__label publishing-summary-card__label">Published today</p>
                   <span className="publishing-summary-card__dot publishing-summary-card__dot--green" />
                 </div>
-                <p className="publishing-summary-card__value">{publishedToday}</p>
-                <p className="publishing-summary-card__subtext">Posts already out today</p>
+                <p className="metric-card__value publishing-summary-card__value">{publishedToday}</p>
+                <p className="metric-card__subtext publishing-summary-card__subtext">Posts already out today</p>
               </article>
-              <article className="publishing-summary-card publishing-summary-card--alert">
-                <div className="publishing-summary-card__top">
-                  <p className="publishing-summary-card__label">Needs attention</p>
+              <article className="metric-card publishing-summary-card publishing-summary-card--alert">
+                <div className="metric-card__top publishing-summary-card__top">
+                  <p className="metric-card__label publishing-summary-card__label">Needs attention</p>
                   <span className="publishing-summary-card__dot publishing-summary-card__dot--red" />
                 </div>
-                <p className="publishing-summary-card__value">{attentionCount}</p>
-                <p className="publishing-summary-card__subtext">
+                <p className="metric-card__value publishing-summary-card__value">{attentionCount}</p>
+                <p className="metric-card__subtext publishing-summary-card__subtext">
                   {attentionCount > 0 ? "Blocking items to clear" : "Nothing blocking delivery"}
                 </p>
               </article>
@@ -933,13 +933,15 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
               <article className="panel publishing-up-next">
                 <div className="publishing-up-next__main">
                   <div className="publishing-up-next__content">
-                    <div className="publishing-up-next__eyebrow-row">
-                      <p className="section__eyebrow">Up next</p>
+                    <div className="section-header publishing-up-next__eyebrow-row">
+                      <div className="section-header__copy">
+                        <p className="section-header__eyebrow">Up next</p>
+                      </div>
                       <span className="publishing-pill publishing-pill--time">
                         {nextUp ? formatFutureOffset(nextUp.scheduledFor, now) : "No post queued"}
                       </span>
                     </div>
-                    <h2 className="publishing-up-next__title">
+                    <h2 className="section-header__title publishing-up-next__title">
                       {nextUp
                         ? getPublicationDisplayTitle({
                             variantTitle: nextUp.variantTitle,
@@ -948,7 +950,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                           })
                         : "Nothing is queued yet"}
                     </h2>
-                    <p className="publishing-up-next__copy">
+                    <p className="section-header__subtitle publishing-up-next__copy">
                       {nextUp
                         ? getBodyPreview(nextUp.variantBody, 170) ??
                           "This post is ready to move next."
@@ -1035,10 +1037,10 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
               </article>
 
               <aside className="panel publishing-alerts">
-                <div className="publishing-alerts__header">
-                  <div>
-                    <p className="section__eyebrow publishing-alerts__eyebrow">Needs attention</p>
-                    <h2 className="publishing-alerts__title">
+                <div className="section-header publishing-alerts__header">
+                  <div className="section-header__copy">
+                    <p className="section-header__eyebrow publishing-alerts__eyebrow">Needs attention</p>
+                    <h2 className="section-header__title publishing-alerts__title">
                       {attentionItems.length} item{attentionItems.length === 1 ? "" : "s"} are
                       blocking delivery
                     </h2>

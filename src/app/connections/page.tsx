@@ -333,38 +333,42 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   return (
     <main>
       <div className="shell workspace-page connections-page-shell">
-        <section className="connections-hero">
-          <div className="connections-hero__content">
-            <div className="connections-hero__copy">
-              <p className="hero__eyebrow">Connections</p>
-              <h1 className="connections-hero__title">
+        <section className="product-hero connections-hero">
+          <div className="product-hero__content connections-hero__content">
+            <div className="product-hero__copy connections-hero__copy">
+              <p className="product-eyebrow">Connections</p>
+              <h1 className="product-title connections-hero__title">
                 Keep the right accounts connected before it&apos;s time to post.
               </h1>
-              <p className="hero__copy">
+              <p className="product-subtitle connections-hero__subtitle">
                 Keep every publishing account in one place, catch reconnect issues before they block a post, and give your team one clear view of what is ready right now.
               </p>
               <div className="connections-hero__signals" aria-label="Connection highlights">
                 {connectionSignals.map((signal) => (
-                  <span className="connections-hero__tag" key={signal}>
+                  <span className="soft-pill soft-pill--neutral connections-hero__tag" key={signal}>
                     {signal}
                   </span>
                 ))}
               </div>
             </div>
-            <div className="connections-hero__metrics">
-              <article className="connections-hero__metric">
-                <p className="connections-hero__metric-label">Channels</p>
-                <p className="connections-hero__metric-value">
+            <div className="product-hero__metrics connections-hero__metrics">
+              <article className="metric-card connections-hero__metric">
+                <div className="metric-card__top">
+                  <p className="metric-card__label">Channels</p>
+                </div>
+                <p className="metric-card__value connections-hero__metric-value">
                   {state.status === "ready" ? state.platformCards.length : 7}
                 </p>
-                <p className="connections-hero__metric-copy">Available</p>
+                <p className="metric-card__subtext connections-hero__metric-copy">Available</p>
               </article>
-              <article className="connections-hero__metric">
-                <p className="connections-hero__metric-label">Connected</p>
-                <p className="connections-hero__metric-value">
+              <article className="metric-card connections-hero__metric">
+                <div className="metric-card__top">
+                  <p className="metric-card__label">Connected</p>
+                </div>
+                <p className="metric-card__value connections-hero__metric-value">
                   {state.status === "ready" ? state.summary.totalConnections : 0}
                 </p>
-                <p className="connections-hero__metric-copy">Linked</p>
+                <p className="metric-card__subtext connections-hero__metric-copy">Linked</p>
               </article>
             </div>
           </div>
@@ -436,12 +440,14 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
 
         <section className="panel section trust-surface connections-shell">
           <article className="connections-platforms">
-            <div className="connections-platforms__header">
-              <div>
-                <p className="section__eyebrow">Platforms</p>
-                <h2 className="section__title form-card__title">Review each platform and the accounts connected to it.</h2>
+            <div className="section-header connections-platforms__header">
+              <div className="section-header__copy">
+                <p className="section-header__eyebrow">Platforms</p>
+                <h2 className="section-header__title connections-platforms__title">
+                  Review each platform and the accounts connected to it.
+                </h2>
               </div>
-              <p className="connections-platforms__counter">
+              <p className="soft-pill soft-pill--neutral connections-platforms__counter">
                 {connectedPlatformCount} / {state.status === "ready" ? state.platformCards.length : 7} channels connected
               </p>
             </div>

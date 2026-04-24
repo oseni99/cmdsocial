@@ -136,16 +136,16 @@ function MetricCard({
   value,
 }: DashboardMetricCard) {
   return (
-    <article className="dashboard-metric-card">
-      <div className="dashboard-metric-card__top">
-        <p className="dashboard-metric-card__label">{label}</p>
+    <article className="metric-card dashboard-metric-card">
+      <div className="metric-card__top dashboard-metric-card__top">
+        <p className="metric-card__label dashboard-metric-card__label">{label}</p>
         <span
           aria-hidden="true"
           className={`dashboard-metric-card__indicator dashboard-metric-card__indicator--${indicator}`}
         />
       </div>
-      <p className="dashboard-metric-card__value">{value}</p>
-      <p className="dashboard-metric-card__subtext">{subtext}</p>
+      <p className="metric-card__value dashboard-metric-card__value">{value}</p>
+      <p className="metric-card__subtext dashboard-metric-card__subtext">{subtext}</p>
     </article>
   );
 }
@@ -394,21 +394,21 @@ export function DashboardView({
   return (
     <main>
       <div className="shell workspace-page dashboard-shell">
-        <section className="hero dashboard-executive">
-          <div className="hero__content dashboard-executive__content">
-            <div className="dashboard-executive__copy">
+        <section className="product-hero dashboard-executive">
+          <div className="product-hero__content dashboard-executive__content">
+            <div className="product-hero__copy dashboard-executive__copy">
               <div className="dashboard-executive__topline">
-                <span className="dashboard-executive__pill">• Dashboard</span>
+                <span className="soft-pill soft-pill--active dashboard-executive__pill">• Dashboard</span>
                 <span className="dashboard-executive__date">{currentDate}</span>
               </div>
-              <h1 className="dashboard-executive__title">
+              <h1 className="product-title dashboard-executive__title">
                 {greeting}, {queueSummary.userName}
               </h1>
-              <p className="hero__copy">
+              <p className="product-subtitle dashboard-executive__subtitle">
                 You have {queueSummary.scheduledToday} posts scheduled today and{" "}
                 {queueSummary.draftsWaiting} drafts waiting for review.
               </p>
-              <div className="hero__actions dashboard-executive__actions">
+              <div className="product-actions dashboard-executive__actions">
                 <Link className="button" href="/content">
                   Create a post
                 </Link>
@@ -417,7 +417,7 @@ export function DashboardView({
                 </Link>
               </div>
             </div>
-            <div className="dashboard-executive__metrics">
+            <div className="product-hero__metrics dashboard-executive__metrics">
               {metricCards.map((card) => (
                 <MetricCard key={card.label} {...card} />
               ))}
@@ -426,7 +426,7 @@ export function DashboardView({
         </section>
 
         {!onboardingDismissed && onboarding.items.length > 0 ? (
-          <section className="panel dashboard-onboarding">
+          <section className="product-surface dashboard-onboarding">
             <div className="dashboard-onboarding__top">
               <div className="dashboard-onboarding__progress">
                 <div
@@ -438,10 +438,10 @@ export function DashboardView({
                 >
                   <span>{onboarding.completionPercent}%</span>
                 </div>
-                <div className="dashboard-onboarding__copy">
-                  <p className="section__eyebrow">Getting started</p>
-                  <h2 className="dashboard-onboarding__title">{onboarding.title}</h2>
-                  <p className="dashboard-onboarding__subtitle">{onboarding.subtitle}</p>
+                <div className="section-header__copy dashboard-onboarding__copy">
+                  <p className="section-header__eyebrow">Getting started</p>
+                  <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
+                  <p className="section-header__subtitle dashboard-onboarding__subtitle">{onboarding.subtitle}</p>
                 </div>
               </div>
               <div className="dashboard-onboarding__actions">
@@ -482,10 +482,10 @@ export function DashboardView({
             <DashboardChart days={chartDays} />
 
             <section className="panel dashboard-feed">
-              <div className="dashboard-feed__header">
-                <div>
-                  <p className="section__eyebrow">Recent activity</p>
-                  <h2 className="section__title dashboard-feed__title">What changed in your workspace</h2>
+              <div className="section-header dashboard-feed__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Recent activity</p>
+                  <h2 className="section-header__title dashboard-feed__title">What changed in your workspace</h2>
                 </div>
               </div>
               <div className="dashboard-feed__list">
@@ -510,10 +510,10 @@ export function DashboardView({
 
           <aside className="dashboard-grid__secondary">
             <section className="panel dashboard-widget">
-              <div className="dashboard-widget__header">
-                <div>
-                  <p className="section__eyebrow">Scheduled queue</p>
-                  <h2 className="section__title dashboard-widget__title">What is coming up next</h2>
+              <div className="section-header dashboard-widget__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Scheduled queue</p>
+                  <h2 className="section-header__title dashboard-widget__title">What is coming up next</h2>
                 </div>
               </div>
               <div className="dashboard-widget__list">
@@ -548,10 +548,10 @@ export function DashboardView({
             </section>
 
             <section className="panel dashboard-widget">
-              <div className="dashboard-widget__header">
-                <div>
-                  <p className="section__eyebrow">Platform health</p>
-                  <h2 className="section__title dashboard-widget__title">Connected channels</h2>
+              <div className="section-header dashboard-widget__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Platform health</p>
+                  <h2 className="section-header__title dashboard-widget__title">Connected channels</h2>
                 </div>
               </div>
               <div className="dashboard-widget__list">

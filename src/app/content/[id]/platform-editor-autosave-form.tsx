@@ -893,14 +893,14 @@ export function PlatformEditorAutosaveForm({
         </div>
       </section>
 
-      <article className="card platform-card platform-card--active">
+      <article className="product-surface platform-card platform-card--active">
         <div className="platform-card__header">
-          <div>
-            <p className="section__eyebrow">{activePlatformLabel}</p>
-            <h3 className="card__title">{activePlatformLabel} version</h3>
+          <div className="section-header__copy">
+            <p className="section-header__eyebrow">{activePlatformLabel}</p>
+            <h3 className="section-header__title platform-card__title">{activePlatformLabel} version</h3>
           </div>
         </div>
-        <div className="compact-form form-stack">
+        <div className="compact-form form-stack platform-card__body">
           {cloneSourceOptions.length > 0 ? (
             <div className="attempt-panel">
               <p className="attempt-panel__title">Start from another version</p>

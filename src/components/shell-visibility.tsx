@@ -63,9 +63,12 @@ export function ShellVisibility({ children, hasSession, workspaces }: ShellVisib
         id="primary-sidebar"
       >
         <div className="app-sidebar__top">
-          <Link className="app-sidebar__wordmark" href="/dashboard">
-            CMD Social
-          </Link>
+          <div className="app-sidebar__brand">
+            <Link className="app-sidebar__wordmark" href="/dashboard">
+              CMD Social
+            </Link>
+            <p className="app-sidebar__caption">Publishing command center</p>
+          </div>
           <button
             aria-label="Close navigation"
             className="app-sidebar__close"
@@ -77,6 +80,7 @@ export function ShellVisibility({ children, hasSession, workspaces }: ShellVisib
         </div>
 
         <nav aria-label="Primary app navigation" className="app-sidebar__nav">
+          <p className="app-sidebar__section-label">Workspace</p>
           {APP_NAV_ITEMS.map((item) => (
             <Link
               aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
@@ -91,6 +95,8 @@ export function ShellVisibility({ children, hasSession, workspaces }: ShellVisib
         </nav>
 
         <div className="app-sidebar__bottom">
+          <div className="app-sidebar__bottom-group">
+            <p className="app-sidebar__section-label">Current workspace</p>
           {activeWorkspace ? (
             <Link
               className="workspace-chip workspace-chip--sidebar"
@@ -109,6 +115,11 @@ export function ShellVisibility({ children, hasSession, workspaces }: ShellVisib
               Open workspace
             </Link>
           )}
+            {activeWorkspace ? (
+              <p className="app-sidebar__workspace-meta">
+                {activeWorkspace.role === "owner" ? "Owner access" : "Member access"}
+              </p>
+            ) : null}
           {workspaces.length > 1 ? (
             <Link
               className="app-sidebar__workspace-link"
@@ -118,6 +129,7 @@ export function ShellVisibility({ children, hasSession, workspaces }: ShellVisib
               Change workspace
             </Link>
           ) : null}
+          </div>
           <form action="/logout" method="post">
             <button className="app-sidebar__logout" type="submit">
               Log out

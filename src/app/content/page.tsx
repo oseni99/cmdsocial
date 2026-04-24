@@ -201,20 +201,20 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           <span>Content</span>
         </nav>
 
-        <section className="hero content-library-hero">
-          <div className="hero__content content-library-hero__content">
-            <div className="content-library-hero__copy">
-              <p className="content-library-hero__pill">• Content library</p>
-              <h1 className="content-library-hero__title">
+        <section className="product-hero content-library-hero">
+          <div className="product-hero__content content-library-hero__content">
+            <div className="product-hero__copy content-library-hero__copy">
+              <p className="soft-pill soft-pill--active content-library-hero__pill">• Content library</p>
+              <h1 className="product-title content-library-hero__title">
                 <span className="content-library-hero__title-strong">Write once.</span>{" "}
                 <span className="content-library-hero__title-soft">Tailor everywhere.</span>
               </h1>
-              <p className="hero__copy">
+              <p className="product-subtitle content-library-hero__subtitle">
                 Build the core message once, then open any post when you want to adapt the wording,
                 media, and publishing setup for each channel.
               </p>
             </div>
-            <div className="content-library-metrics">
+            <div className="product-hero__metrics content-library-metrics">
               {contentMetricCards.map((metric) => {
                 const value =
                   metric.key === "total"
@@ -226,12 +226,12 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                         : publishedThisWeekCount;
 
                 return (
-                  <article className="content-library-metric-card" key={metric.key}>
+                  <article className="metric-card content-library-metric-card" key={metric.key}>
                     <span className="content-library-metric-card__icon" aria-hidden="true">
                       <MetricIcon kind={metric.icon} />
                     </span>
-                    <p className="content-library-metric-card__label">{metric.label}</p>
-                    <p className="content-library-metric-card__value">{value}</p>
+                    <p className="metric-card__label content-library-metric-card__label">{metric.label}</p>
+                    <p className="metric-card__value content-library-metric-card__value">{value}</p>
                   </article>
                 );
               })}
@@ -252,7 +252,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </section>
         ) : null}
 
-        <section className="panel content-inline-composer">
+        <section className="product-surface content-inline-composer">
           <form action={createContent} className="content-inline-composer__form">
             <div className="content-inline-composer__header">
               <div className="content-inline-composer__identity">
@@ -329,8 +329,8 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </form>
         </section>
 
-        <section className="panel content-library-controls">
-          <div className="content-library-controls__search-row">
+        <section className="product-surface content-library-controls">
+          <div className="toolbar-row content-library-controls__search-row">
             <label className="content-library-search">
               <span aria-hidden="true" className="content-library-search__icon">
                 <svg fill="none" viewBox="0 0 20 20">
@@ -340,7 +340,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               </span>
               <input placeholder="Search posts, snippets, or recent drafts" type="search" />
             </label>
-            <div className="content-library-controls__buttons">
+            <div className="toolbar-row content-library-controls__buttons">
               <button className="button--ghost content-library-controls__ghost" type="button">
                 <span aria-hidden="true">
                   <svg fill="none" viewBox="0 0 20 20">
@@ -359,23 +359,25 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               </button>
             </div>
           </div>
-          <div className="content-library-controls__status-row" aria-label="Status filters">
-            <span className="content-library-status-pill content-library-status-pill--active">
+          <div className="toolbar-row content-library-controls__status-row" aria-label="Status filters">
+            <span className="soft-pill soft-pill--neutral content-library-status-pill content-library-status-pill--active">
               All {totalCount}
             </span>
-            <span className="content-library-status-pill">Drafts {draftCount}</span>
-            <span className="content-library-status-pill">Ready {readyCount}</span>
-            <span className="content-library-status-pill">Published {publishedThisWeekCount}</span>
-            <span className="content-library-status-pill">Archived {archivedCount}</span>
+            <span className="soft-pill soft-pill--neutral content-library-status-pill">Drafts {draftCount}</span>
+            <span className="soft-pill soft-pill--neutral content-library-status-pill">Ready {readyCount}</span>
+            <span className="soft-pill soft-pill--neutral content-library-status-pill">Published {publishedThisWeekCount}</span>
+            <span className="soft-pill soft-pill--neutral content-library-status-pill">Archived {archivedCount}</span>
           </div>
         </section>
 
         <section className="content-library-posts">
-          <div className="content-library-posts__header">
-            <div>
-              <p className="section__eyebrow">Your posts</p>
-              <h2 className="section__title form-card__title">Everything your workspace is working on</h2>
-              <p className="content-library__summary-copy">
+          <div className="section-header content-library-posts__header">
+            <div className="section-header__copy">
+              <p className="section-header__eyebrow">Your posts</p>
+              <h2 className="section-header__title content-library-posts__title">
+                Everything your workspace is working on
+              </h2>
+              <p className="section-header__subtitle content-library__summary-copy">
                 {totalCount} post{totalCount === 1 ? "" : "s"} total. {draftCount} draft
                 {draftCount === 1 ? "" : "s"} - {readyCount} ready to publish.
               </p>
