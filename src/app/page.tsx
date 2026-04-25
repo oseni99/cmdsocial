@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
 import { getCurrentSession } from "@/lib/auth/session";
 
@@ -221,10 +220,18 @@ function LandingFeatureIcon({
 
 export default async function Home() {
   const session = await getCurrentSession();
-
-  if (session) {
-    redirect("/dashboard");
-  }
+  const navPrimaryHref = session ? "/dashboard" : "/signup";
+  const navPrimaryLabel = session ? "Go to dashboard" : "Get started";
+  const navSecondaryHref = session ? "/content" : "/login";
+  const navSecondaryLabel = session ? "Open content" : "Log in";
+  const heroPrimaryHref = session ? "/content" : "/signup";
+  const heroPrimaryLabel = session ? "Open your workspace" : "Start your workspace";
+  const heroSecondaryHref = session ? "/dashboard" : "/login";
+  const heroSecondaryLabel = session ? "Go to dashboard" : "Log in";
+  const ctaPrimaryHref = session ? "/content" : "/signup";
+  const ctaPrimaryLabel = session ? "Open your workspace" : "Start your workspace";
+  const ctaSecondaryHref = session ? "/dashboard" : "/login";
+  const ctaSecondaryLabel = session ? "Go to dashboard" : "Log in";
 
   return (
     <main className="landing-main">
@@ -235,11 +242,11 @@ export default async function Home() {
               CMD Social
             </Link>
             <div className="landing-nav__actions">
-              <Link className="landing-link" href="/login">
-                Log in
+              <Link className="landing-link" href={navSecondaryHref}>
+                {navSecondaryLabel}
               </Link>
-              <Link className="landing-button landing-button--dark" href="/signup">
-                Get started
+              <Link className="landing-button landing-button--dark" href={navPrimaryHref}>
+                {navPrimaryLabel}
               </Link>
             </div>
           </header>
@@ -258,11 +265,11 @@ export default async function Home() {
               keep track of what is scheduled, published, or still needs attention.
             </p>
             <div className="landing-actions">
-              <Link className="landing-button landing-button--dark" href="/signup">
-                Start your workspace
+              <Link className="landing-button landing-button--dark" href={heroPrimaryHref}>
+                {heroPrimaryLabel}
               </Link>
-              <Link className="landing-button landing-button--ghost" href="/login">
-                Log in
+              <Link className="landing-button landing-button--ghost" href={heroSecondaryHref}>
+                {heroSecondaryLabel}
               </Link>
             </div>
             <div className="landing-proof" aria-label="Trust signals">
@@ -432,11 +439,11 @@ export default async function Home() {
               and begin planning and publishing right away.
             </p>
             <div className="landing-actions">
-              <Link className="landing-button landing-button--dark" href="/signup">
-                Start your workspace
+              <Link className="landing-button landing-button--dark" href={ctaPrimaryHref}>
+                {ctaPrimaryLabel}
               </Link>
-              <Link className="landing-button landing-button--ghost" href="/login">
-                Log in
+              <Link className="landing-button landing-button--ghost" href={ctaSecondaryHref}>
+                {ctaSecondaryLabel}
               </Link>
             </div>
           </div>
