@@ -289,12 +289,40 @@ function getHistoryRowSecondaryAction(publication: PublicationItem) {
   return null;
 }
 
+function getPublicationHistoryOpenHref(publication: PublicationItem) {
+  switch (publication.status) {
+    case "published":
+    case "failed":
+    case "reconnect_needed":
+    case "canceled":
+      return `/history/publication/${publication.id}`;
+    case "scheduled":
+    case "publishing":
+    default:
+      return `/content/${publication.contentItemId}`;
+  }
+}
+
 function getPublishingTitle(attentionCount: number) {
   if (attentionCount > 0) {
     return "A few posts need attention.";
   }
 
   return "Your publishing queue is healthy.";
+}
+
+function PublishingCheckIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+      <path
+        d="M5.5 10.25L8.35 13.1L14.5 6.95"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
 }
 
 function isSameCalendarDay(left: Date, right: Date) {
@@ -877,7 +905,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
         ? state.workspace.ownerName ?? state.workspace.ownerEmail
         : "Workspace",
       platforms: [publication.variantPlatform],
-      openHref: `/content/${publication.contentItemId}`,
+      openHref: getPublicationHistoryOpenHref(publication),
       secondaryHref: secondaryAction?.href ?? null,
       secondaryLabel: secondaryAction?.label ?? null,
     };
@@ -898,9 +926,6 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
             <div className="product-hero__copy publishing-mission-control__copy">
               <div className="publishing-mission-control__pills">
                 <span className="soft-pill soft-pill--active">• Publishing</span>
-                <span className="soft-pill soft-pill--neutral publishing-hero-pill">
-                  {workerHeartbeat?.activeWorkerCount ? "Auto-send active" : "Auto-send paused"}
-                </span>
               </div>
               <div className="publishing-mission-control__title-wrap">
                 <h1 className="product-title publishing-mission-control__title">
@@ -927,14 +952,6 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     Create a post
                   </Link>
                 )}
-                <button
-                  className="button--ghost publishing-mission-control__ghost"
-                  disabled
-                  title="Auto-send pause control is not wired into the worker runtime yet."
-                  type="button"
-                >
-                  Pause auto-send
-                </button>
               </div>
             </div>
             <div className="product-hero__metrics publishing-mission-control__metrics">
@@ -966,10 +983,20 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 <p className="metric-card__value publishing-summary-card__value">{publishedToday}</p>
                 <p className="metric-card__subtext publishing-summary-card__subtext">Posts already out today</p>
               </article>
-              <article className="metric-card publishing-summary-card publishing-summary-card--alert">
+              <article
+                className={`metric-card publishing-summary-card ${
+                  attentionCount > 0 ? "publishing-summary-card--alert" : ""
+                }`}
+              >
                 <div className="metric-card__top publishing-summary-card__top">
                   <p className="metric-card__label publishing-summary-card__label">Needs attention</p>
-                  <span className="publishing-summary-card__dot publishing-summary-card__dot--red" />
+                  <span
+                    className={`publishing-summary-card__dot ${
+                      attentionCount > 0
+                        ? "publishing-summary-card__dot--red"
+                        : "publishing-summary-card__dot--neutral"
+                    }`}
+                  />
                 </div>
                 <p className="metric-card__value publishing-summary-card__value">{attentionCount}</p>
                 <p className="metric-card__subtext publishing-summary-card__subtext">
@@ -1032,44 +1059,40 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           <>
             <section className="publishing-action-grid">
               <article className="panel publishing-up-next">
-                <div className="publishing-up-next__main">
-                  <div className="publishing-up-next__content">
-                    <div className="section-header publishing-up-next__eyebrow-row">
-                      <div className="section-header__copy">
-                        <p className="section-header__eyebrow">Up next</p>
+                {nextUp ? (
+                  <div className="publishing-up-next__main">
+                    <div className="publishing-up-next__content">
+                      <div className="section-header publishing-up-next__eyebrow-row">
+                        <div className="section-header__copy">
+                          <p className="section-header__eyebrow">Up next</p>
+                        </div>
+                        <span className="publishing-pill publishing-pill--time">
+                          {formatFutureOffset(nextUp.scheduledFor, now)}
+                        </span>
                       </div>
-                      <span className="publishing-pill publishing-pill--time">
-                        {nextUp ? formatFutureOffset(nextUp.scheduledFor, now) : "No post queued"}
-                      </span>
-                    </div>
-                    <h2 className="section-header__title publishing-up-next__title">
-                      {nextUp
-                        ? getPublicationDisplayTitle({
-                            variantTitle: nextUp.variantTitle,
-                            contentItemTitle: nextUp.contentItemTitle,
-                            variantBody: nextUp.variantBody,
-                          })
-                        : "Nothing is queued yet"}
-                    </h2>
-                    <p className="section-header__subtitle publishing-up-next__copy">
-                      {nextUp
-                        ? getBodyPreview(nextUp.variantBody, 170) ??
-                          "This post is ready to move next."
-                        : "Your next queued post will appear here as soon as one is scheduled."}
-                    </p>
-                    <div className="publishing-up-next__meta">
-                      <span className="chip">
-                        {nextCluster.length} variant{nextCluster.length === 1 ? "" : "s"}
-                      </span>
-                      <span className="chip">
-                        {new Set(nextCluster.map((item) => item.variantPlatform)).size} channel
-                        {new Set(nextCluster.map((item) => item.variantPlatform)).size === 1
-                          ? ""
-                          : "s"}
-                      </span>
-                    </div>
-                    <div className="publishing-up-next__actions">
-                      {nextUp ? (
+                      <h2 className="section-header__title publishing-up-next__title">
+                        {getPublicationDisplayTitle({
+                          variantTitle: nextUp.variantTitle,
+                          contentItemTitle: nextUp.contentItemTitle,
+                          variantBody: nextUp.variantBody,
+                        })}
+                      </h2>
+                      <p className="section-header__subtitle publishing-up-next__copy">
+                        {getBodyPreview(nextUp.variantBody, 170) ??
+                          "This post is ready to move next."}
+                      </p>
+                      <div className="publishing-up-next__meta">
+                        <span className="chip">
+                          {nextCluster.length} variant{nextCluster.length === 1 ? "" : "s"}
+                        </span>
+                        <span className="chip">
+                          {new Set(nextCluster.map((item) => item.variantPlatform)).size} channel
+                          {new Set(nextCluster.map((item) => item.variantPlatform)).size === 1
+                            ? ""
+                            : "s"}
+                        </span>
+                      </div>
+                      <div className="publishing-up-next__actions">
                         <form action={reschedulePublication}>
                           <input name="publicationId" type="hidden" value={nextUp.id} />
                           <input name="returnStatus" type="hidden" value="all" />
@@ -1082,80 +1105,97 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                             Send now
                           </button>
                         </form>
-                      ) : null}
-                      {nextUp ? (
                         <Link className="button--ghost" href={`/content/${nextUp.contentItemId}`}>
                           Edit post
                         </Link>
-                      ) : null}
-                      <a className="publishing-inline-link" href="#publishing-history">
-                        Reschedule
-                      </a>
+                        <a className="publishing-inline-link" href="#publishing-history">
+                          Reschedule
+                        </a>
+                      </div>
                     </div>
-                  </div>
-                  <div className="publishing-up-next__schedule">
-                    <p className="section__eyebrow">Scheduled for</p>
-                    {nextUp ? (
+                    <div className="publishing-up-next__schedule">
+                      <p className="section__eyebrow">Scheduled for</p>
                       <PublishingTimezoneToggle
                         scheduledForIso={nextUp.scheduledFor.toISOString()}
                         targetTimezone={targetTimezone}
                       />
-                    ) : (
-                      <div className="publishing-timezone-toggle">
-                        <p className="publishing-timezone-toggle__time">No time set</p>
-                      </div>
-                    )}
-                    <div className="publishing-readiness">
-                      {nextCluster.map((publication) => (
-                        <div className="publishing-readiness__row" key={publication.id}>
-                          <div className="publishing-readiness__platform">
-                            <span
-                              className={`publishing-platform-badge publishing-platform-badge--${publication.variantPlatform}`}
-                            >
-                              <PublishingPlatformIcon platform={publication.variantPlatform} />
-                            </span>
-                            <div>
-                              <p className="publishing-readiness__platform-label">
-                                {getPlatformLabel(publication.variantPlatform)}
-                              </p>
-                              <p className="publishing-readiness__account">
-                                {publication.connectionLabel}
-                              </p>
+                      <div className="publishing-readiness">
+                        {nextCluster.map((publication) => (
+                          <div className="publishing-readiness__row" key={publication.id}>
+                            <div className="publishing-readiness__platform">
+                              <span
+                                className={`publishing-platform-badge publishing-platform-badge--${publication.variantPlatform}`}
+                              >
+                                <PublishingPlatformIcon platform={publication.variantPlatform} />
+                              </span>
+                              <div>
+                                <p className="publishing-readiness__platform-label">
+                                  {getPlatformLabel(publication.variantPlatform)}
+                                </p>
+                                <p className="publishing-readiness__account">
+                                  {publication.connectionLabel}
+                                </p>
+                              </div>
                             </div>
+                            <span
+                              className={`publishing-readiness__status publishing-readiness__status--${getStatusTone(
+                                publication.status,
+                              )}`}
+                            >
+                              {getReadinessLabel(publication.status)}
+                            </span>
                           </div>
-                          <span
-                            className={`publishing-readiness__status publishing-readiness__status--${getStatusTone(
-                              publication.status,
-                            )}`}
-                          >
-                            {getReadinessLabel(publication.status)}
-                          </span>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="publishing-up-next__empty">
+                    <p className="section-header__eyebrow">Up next</p>
+                    <h2 className="section-header__title publishing-up-next__title">
+                      Nothing is queued yet
+                    </h2>
+                    <p className="section-header__subtitle publishing-up-next__copy">
+                      Your next queued post will appear here as soon as one is scheduled.
+                    </p>
+                    <Link className="button publishing-up-next__empty-action" href="/content">
+                      Create a post
+                    </Link>
+                  </div>
+                )}
               </article>
 
-              <aside className="panel publishing-alerts">
+              <aside
+                className={`panel publishing-alerts ${
+                  attentionItems.length === 0 ? "publishing-alerts--calm" : ""
+                }`}
+              >
                 <div className="section-header publishing-alerts__header">
                   <div className="section-header__copy">
                     <p className="section-header__eyebrow publishing-alerts__eyebrow">Needs attention</p>
                     <h2 className="section-header__title publishing-alerts__title">
-                      {attentionItems.length} item{attentionItems.length === 1 ? "" : "s"} are
-                      blocking delivery
+                      {attentionItems.length === 0
+                        ? "All clear"
+                        : `${attentionItems.length} item${
+                            attentionItems.length === 1 ? "" : "s"
+                          } are blocking delivery`}
                     </h2>
                   </div>
-                  <a className="publishing-inline-link" href="#publishing-history">
-                    Resolve all
-                  </a>
+                  {attentionItems.length > 0 ? (
+                    <a className="publishing-inline-link" href="#publishing-history">
+                      Resolve all
+                    </a>
+                  ) : null}
                 </div>
                 <div className="publishing-alerts__list">
                   {attentionItems.length === 0 ? (
-                    <article className="publishing-alert-card publishing-alert-card--calm">
-                      <p className="publishing-alert-card__title">Nothing urgent right now</p>
+                    <article className="publishing-alerts__empty">
+                      <span className="publishing-alerts__empty-icon">
+                        <PublishingCheckIcon />
+                      </span>
+                      <p className="publishing-alert-card__title">All clear</p>
                       <p className="publishing-alert-card__copy">
-                        All queued posts are clear to keep moving through delivery.
+                        No items are blocking delivery right now.
                       </p>
                     </article>
                   ) : (

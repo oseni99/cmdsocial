@@ -311,7 +311,6 @@ const contentMetricCards = [
   { key: "published", label: "Published this week", icon: "published" as const },
 ];
 
-const inlineTargetPlatforms = ["x", "linkedin", "instagram", "threads", "facebook"] as const;
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const activeStatus = normalizeContentListStatus(getSingleParam(resolvedSearchParams, "status"));
@@ -424,7 +423,6 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                   </p>
                 </div>
               </div>
-              <span className="content-summary-pill content-summary-pill--ready">Core draft</span>
             </div>
 
             {feedback === "error" && form === "create" && message ? (
@@ -435,49 +433,14 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               <textarea
                 className="content-inline-composer__textarea"
                 name="body"
-                placeholder="What’s the main idea you want to share across your channels?"
+                placeholder="What are you posting about?"
                 required
-                rows={6}
+                rows={4}
               />
             </label>
 
             <div className="content-inline-composer__toolbar">
-              <div className="content-inline-composer__tools">
-                <button className="button--ghost content-inline-composer__ghost" type="button">
-                  Media
-                </button>
-                <button className="button--ghost content-inline-composer__ghost" type="button">
-                  Link
-                </button>
-                <button className="content-inline-composer__assist" type="button">
-                  <span aria-hidden="true">
-                    <svg fill="none" viewBox="0 0 20 20">
-                      <path d="M10 2.8L11.8 8.2L17.2 10L11.8 11.8L10 17.2L8.2 11.8L2.8 10L8.2 8.2L10 2.8Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                  AI assist
-                </button>
-              </div>
               <div className="content-inline-composer__actions">
-                <div className="content-inline-composer__targets">
-                  <span className="content-inline-composer__targets-label">Targets:</span>
-                  <div className="content-inline-composer__targets-icons">
-                    {inlineTargetPlatforms.map((platform) => (
-                      <span
-                        key={platform}
-                        className={`content-inline-composer__target-icon content-inline-composer__target-icon--${platform}`}
-                        aria-hidden="true"
-                      >
-                        <TargetIcon platform={platform} />
-                      </span>
-                    ))}
-                    <span className="content-inline-composer__target-more" aria-hidden="true">
-                      <svg fill="none" viewBox="0 0 16 16">
-                        <path d="M4 6L8 10L12 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-                      </svg>
-                    </span>
-                  </div>
-                </div>
                 <button className="button" type="submit">
                   Create draft
                 </button>
