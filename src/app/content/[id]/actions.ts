@@ -1196,10 +1196,7 @@ export async function uploadContentImage(formData: FormData) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "success",
-        message: `${formatMediaFeedbackFilename(
-          uploadResult.originalFilename,
-          "Media",
-        )} added to source media. Platforms without their own override will use it by default.`,
+        message: `${formatMediaFeedbackFilename(uploadResult.originalFilename, "Media")} added to source media. Platforms without their own override will use it by default.`,
         form: "media",
       }),
     );

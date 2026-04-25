@@ -21,8 +21,6 @@ const AUTOSAVE_DELAY_MS = 900;
 
 function buildSnapshot(params: {
   body: string;
-  notes: string;
-  stage: ContentStage;
 }) {
   return JSON.stringify(params);
 }
@@ -36,16 +34,12 @@ export function BaseContentAutosaveForm({
   manualErrorMessage,
 }: BaseContentAutosaveFormProps) {
   const [body, setBody] = useState(initialBody);
-  const [notes, setNotes] = useState(initialNotes);
-  const [stage, setStage] = useState<ContentStage>(initialStage);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [autosaveMessage, setAutosaveMessage] = useState("All changes saved");
   const latestRequestIdRef = useRef(0);
   const lastSavedSnapshotRef = useRef(
     buildSnapshot({
       body: initialBody,
-      notes: initialNotes,
-      stage: initialStage,
     }),
   );
 
@@ -53,16 +47,12 @@ export function BaseContentAutosaveForm({
     () =>
       buildSnapshot({
         body,
-        notes,
-        stage,
       }),
-    [body, notes, stage],
+    [body],
   );
 
   function updateDirtyState(nextValues: {
     body: string;
-    notes: string;
-    stage: ContentStage;
   }) {
     if (buildSnapshot(nextValues) === lastSavedSnapshotRef.current) {
       setSaveState("saved");
@@ -88,8 +78,8 @@ export function BaseContentAutosaveForm({
       void autosaveContentItem({
         contentItemId,
         body,
-        notes,
-        stage,
+        notes: initialNotes,
+        stage: initialStage,
       })
         .then((result) => {
           if (latestRequestIdRef.current !== requestId) {
@@ -117,11 +107,13 @@ export function BaseContentAutosaveForm({
     }, AUTOSAVE_DELAY_MS);
 
     return () => window.clearTimeout(timeout);
-  }, [body, contentItemId, currentSnapshot, notes, stage]);
+  }, [body, contentItemId, currentSnapshot, initialNotes, initialStage]);
 
   return (
     <form action={updateContentItem} className="form-stack" id="base-content-form">
       <input name="contentItemId" type="hidden" value={contentItemId} />
+      <input name="notes" type="hidden" value={initialNotes} />
+      <input name="stage" type="hidden" value={initialStage} />
       <label className="field">
         <span className="field__label">Core content</span>
         <textarea
@@ -132,54 +124,12 @@ export function BaseContentAutosaveForm({
             setBody(nextBody);
             updateDirtyState({
               body: nextBody,
-              notes,
-              stage,
             });
           }}
           required
-          rows={4}
+          rows={10}
           value={body}
         />
-      </label>
-      <label className="field">
-        <span className="field__label">Notes</span>
-        <textarea
-          className="field__textarea"
-          name="notes"
-          onChange={(event) => {
-            const nextNotes = event.target.value;
-            setNotes(nextNotes);
-            updateDirtyState({
-              body,
-              notes: nextNotes,
-              stage,
-            });
-          }}
-          placeholder="Optional internal notes for future editing or positioning."
-          rows={2}
-          value={notes}
-        />
-      </label>
-      <label className="field">
-        <span className="field__label">Stage</span>
-        <select
-          className="field__input"
-          name="stage"
-          onChange={(event) => {
-            const nextStage = event.target.value as ContentStage;
-            setStage(nextStage);
-            updateDirtyState({
-              body,
-              notes,
-              stage: nextStage,
-            });
-          }}
-          value={stage}
-        >
-          <option value="idea">Idea</option>
-          <option value="draft">Draft</option>
-          <option value="ready">Ready</option>
-        </select>
       </label>
       <p
         aria-live="polite"
