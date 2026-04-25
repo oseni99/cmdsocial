@@ -3,9 +3,7 @@ import Link from "next/link";
 import {
   createContent,
   deleteContent,
-  duplicateContent,
   setContentStatus,
-  updateContentListItem,
 } from "./actions";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
@@ -25,6 +23,10 @@ type TargetPlatform =
 type ContentListPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
+
+type ContentListStatus = "all" | "archived" | "draft" | "ready";
+type ContentListSort = "oldest" | "recent";
+type ContentListTargets = "all" | "with";
 
 function formatTimestamp(date: Date) {
   return new Intl.DateTimeFormat("en-US", {
@@ -74,15 +76,81 @@ function getSingleParam(
   return value;
 }
 
+function normalizeContentListStatus(value: string | undefined): ContentListStatus {
+  return value === "draft" || value === "ready" || value === "archived" ? value : "all";
+}
+
+function normalizeContentListSort(value: string | undefined): ContentListSort {
+  return value === "oldest" ? "oldest" : "recent";
+}
+
+function normalizeContentListTargets(value: string | undefined): ContentListTargets {
+  return value === "with" ? "with" : "all";
+}
+
+function buildContentListHref(params: {
+  q?: string;
+  sort?: ContentListSort;
+  status?: ContentListStatus;
+  targets?: ContentListTargets;
+}) {
+  const searchParams = new URLSearchParams();
+  const q = params.q?.trim() ?? "";
+
+  if (params.status && params.status !== "all") {
+    searchParams.set("status", params.status);
+  }
+
+  if (q) {
+    searchParams.set("q", q);
+  }
+
+  if (params.sort && params.sort !== "recent") {
+    searchParams.set("sort", params.sort);
+  }
+
+  if (params.targets && params.targets !== "all") {
+    searchParams.set("targets", params.targets);
+  }
+
+  const query = searchParams.toString();
+  return query ? `/content?${query}` : "/content";
+}
+
 function StatusPill({
   active = false,
   count,
+  href,
   label,
 }: {
   active?: boolean;
   count: number;
+  href?: string;
   label: string;
 }) {
+  const className =
+    `content-library-status-pill ${active ? "content-library-status-pill--active" : ""}`;
+
+  if (href) {
+    return (
+      <Link
+        className={className}
+        href={href}
+      >
+        <span>{label}</span>
+        <span
+          className={`content-library-status-pill__count ${
+            active
+              ? "content-library-status-pill__count--active"
+              : "content-library-status-pill__count--inactive"
+          }`}
+        >
+          {count}
+        </span>
+      </Link>
+    );
+  }
+
   return (
     <span
       className={`content-library-status-pill ${active ? "content-library-status-pill--active" : ""}`}
@@ -243,32 +311,40 @@ const contentMetricCards = [
   { key: "published", label: "Published this week", icon: "published" as const },
 ];
 
-const inlineTargetPlatforms = ["x", "linkedin", "instagram", "threads", "facebook"] as const;
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
-  const state = await getContentWorkspaceState();
+  const activeStatus = normalizeContentListStatus(getSingleParam(resolvedSearchParams, "status"));
+  const activeSort = normalizeContentListSort(getSingleParam(resolvedSearchParams, "sort"));
+  const activeTargets = normalizeContentListTargets(getSingleParam(resolvedSearchParams, "targets"));
+  const query = getSingleParam(resolvedSearchParams, "q")?.trim() ?? "";
+  const state = await getContentWorkspaceState({
+    query,
+    sort: activeSort,
+    status: activeStatus,
+    targets: activeTargets,
+  });
   const connectionsState = state.status === "ready" ? await getConnectionsWorkspaceState() : null;
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const form = getSingleParam(resolvedSearchParams, "form");
   const draftCount =
     state.status === "ready"
-      ? state.items.filter((item) => item.status === "draft").length
+      ? state.summary.drafts
       : 0;
   const readyCount =
     state.status === "ready"
-      ? state.items.filter((item) => item.status === "ready").length
+      ? state.summary.ready
       : 0;
   const archivedCount =
     state.status === "ready"
-      ? state.items.filter((item) => item.status === "archived").length
+      ? state.summary.archived
       : 0;
-  const totalCount = state.status === "ready" ? state.items.length : 0;
+  const totalCount = state.status === "ready" ? state.summary.total : 0;
   const publishedThisWeekCount = 0;
   const firstRunGuidance =
     state.status === "ready" && connectionsState?.status === "ready"
       ? getFirstRunGuidance({
-          contentCount: state.items.length,
+          contentCount: state.summary.total,
           connectionCount: connectionsState.summary.totalConnections,
         })
       : null;
@@ -347,7 +423,6 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                   </p>
                 </div>
               </div>
-              <span className="content-summary-pill content-summary-pill--ready">Core draft</span>
             </div>
 
             {feedback === "error" && form === "create" && message ? (
@@ -358,49 +433,14 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               <textarea
                 className="content-inline-composer__textarea"
                 name="body"
-                placeholder="What’s the main idea you want to share across your channels?"
+                placeholder="What are you posting about?"
                 required
-                rows={6}
+                rows={4}
               />
             </label>
 
             <div className="content-inline-composer__toolbar">
-              <div className="content-inline-composer__tools">
-                <button className="button--ghost content-inline-composer__ghost" type="button">
-                  Media
-                </button>
-                <button className="button--ghost content-inline-composer__ghost" type="button">
-                  Link
-                </button>
-                <button className="content-inline-composer__assist" type="button">
-                  <span aria-hidden="true">
-                    <svg fill="none" viewBox="0 0 20 20">
-                      <path d="M10 2.8L11.8 8.2L17.2 10L11.8 11.8L10 17.2L8.2 11.8L2.8 10L8.2 8.2L10 2.8Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                  AI assist
-                </button>
-              </div>
               <div className="content-inline-composer__actions">
-                <div className="content-inline-composer__targets">
-                  <span className="content-inline-composer__targets-label">Targets:</span>
-                  <div className="content-inline-composer__targets-icons">
-                    {inlineTargetPlatforms.map((platform) => (
-                      <span
-                        key={platform}
-                        className={`content-inline-composer__target-icon content-inline-composer__target-icon--${platform}`}
-                        aria-hidden="true"
-                      >
-                        <TargetIcon platform={platform} />
-                      </span>
-                    ))}
-                    <span className="content-inline-composer__target-more" aria-hidden="true">
-                      <svg fill="none" viewBox="0 0 16 16">
-                        <path d="M4 6L8 10L12 6" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-                      </svg>
-                    </span>
-                  </div>
-                </div>
                 <button className="button" type="submit">
                   Create draft
                 </button>
@@ -409,42 +449,110 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </form>
         </section>
 
-        <section className="product-surface content-library-controls">
+        <section className="content-library-controls">
+          <div className="toolbar-row content-library-controls__status-row" aria-label="Status filters">
+            <StatusPill
+              active={activeStatus === "all"}
+              count={totalCount}
+              href={buildContentListHref({
+                q: query,
+                sort: activeSort,
+                status: "all",
+                targets: activeTargets,
+              })}
+              label="All"
+            />
+            <StatusPill
+              active={activeStatus === "draft"}
+              count={draftCount}
+              href={buildContentListHref({
+                q: query,
+                sort: activeSort,
+                status: "draft",
+                targets: activeTargets,
+              })}
+              label="Drafts"
+            />
+            <StatusPill
+              active={activeStatus === "ready"}
+              count={readyCount}
+              href={buildContentListHref({
+                q: query,
+                sort: activeSort,
+                status: "ready",
+                targets: activeTargets,
+              })}
+              label="Ready"
+            />
+            <StatusPill count={publishedThisWeekCount} label="Published" />
+            <StatusPill
+              active={activeStatus === "archived"}
+              count={archivedCount}
+              href={buildContentListHref({
+                q: query,
+                sort: activeSort,
+                status: "archived",
+                targets: activeTargets,
+              })}
+              label="Archived"
+            />
+          </div>
           <div className="toolbar-row content-library-controls__search-row">
-            <label className="content-library-search">
-              <span aria-hidden="true" className="content-library-search__icon">
-                <svg fill="none" viewBox="0 0 20 20">
-                  <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.5" />
-                  <path d="M13.2 13.2L17 17" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-                </svg>
-              </span>
-              <input placeholder="Search posts, snippets, or recent drafts" type="search" />
-            </label>
+            <form action="/content" className="content-library-controls__search-form" method="get">
+              <input name="status" type="hidden" value={activeStatus} />
+              <input name="sort" type="hidden" value={activeSort} />
+              <input name="targets" type="hidden" value={activeTargets} />
+              <label className="content-library-search">
+                <span aria-hidden="true" className="content-library-search__icon">
+                  <svg fill="none" viewBox="0 0 20 20">
+                    <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M13.2 13.2L17 17" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
+                  </svg>
+                </span>
+                <input
+                  defaultValue={query}
+                  name="q"
+                  placeholder="Search posts, snippets, or recent drafts"
+                  type="search"
+                />
+              </label>
+            </form>
             <div className="toolbar-row content-library-controls__buttons">
-              <button className="button--ghost content-library-controls__ghost" type="button">
+              <Link
+                className={`button--ghost content-library-controls__ghost ${
+                  activeTargets === "with" ? "content-library-controls__ghost--active" : ""
+                }`}
+                href={buildContentListHref({
+                  q: query,
+                  sort: activeSort,
+                  status: activeStatus,
+                  targets: activeTargets === "with" ? "all" : "with",
+                })}
+              >
                 <span aria-hidden="true">
                   <svg fill="none" viewBox="0 0 20 20">
                     <path d="M4 6H16M6.5 10H13.5M8.5 14H11.5" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
                   </svg>
                 </span>
-                Filters
-              </button>
-              <button className="button--ghost content-library-controls__ghost" type="button">
+                {activeTargets === "with" ? "Targets only" : "Filters"}
+              </Link>
+              <Link
+                className="button--ghost content-library-controls__ghost"
+                href={buildContentListHref({
+                  q: query,
+                  sort: activeSort === "recent" ? "oldest" : "recent",
+                  status: activeStatus,
+                  targets: activeTargets,
+                })}
+              >
                 <span aria-hidden="true">
                   <svg fill="none" viewBox="0 0 20 20">
                     <path d="M6 7L10 11L14 7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
                   </svg>
                 </span>
-                Sort: Recent
-              </button>
+                Sort: {activeSort === "recent" ? "Recent" : "Oldest"}
+              </Link>
             </div>
-          </div>
-          <div className="toolbar-row content-library-controls__status-row" aria-label="Status filters">
-            <StatusPill active count={totalCount} label="All" />
-            <StatusPill count={draftCount} label="Drafts" />
-            <StatusPill count={readyCount} label="Ready" />
-            <StatusPill count={publishedThisWeekCount} label="Published" />
-            <StatusPill count={archivedCount} label="Archived" />
           </div>
         </section>
 
@@ -551,47 +659,20 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                         </form>
                       )}
                     </div>
-                    <details className="editor-panel compact-form content-library-card__menu">
-                      <summary className="content-library-card__menu-button" aria-label={`More actions for ${getContentLabel(contentItem.title, contentItem.body)}`}>
-                        ...
+                    <details className="content-library-card__delete">
+                      <summary className="content-library-card__delete-link">
+                        Delete
                       </summary>
-                      <div className="content-library-card__menu-panel">
-                        <form action={updateContentListItem} className="form-stack compact-form content-library-card__edit-form">
+                      <div className="content-library-card__delete-panel">
+                        <p className="content-library-card__delete-copy">
+                          Delete permanently. If this post already has publishing history, the app will block deletion and ask you to archive it instead.
+                        </p>
+                        <form action={deleteContent}>
                           <input name="contentId" type="hidden" value={contentItem.id} />
-                          <label className="field">
-                            <span className="field__label">Core content</span>
-                            <textarea
-                              className="field__textarea"
-                              defaultValue={contentItem.body}
-                              name="body"
-                              rows={6}
-                            />
-                          </label>
-                          <button className="button" type="submit">
-                            Save content
-                          </button>
-                        </form>
-                        <form action={duplicateContent}>
-                          <input name="contentId" type="hidden" value={contentItem.id} />
-                          <button className="content-library-card__menu-action" type="submit">
-                            Duplicate
-                          </button>
-                        </form>
-                        {contentItem.status !== "archived" ? (
-                          <form action={setContentStatus}>
-                            <input name="contentId" type="hidden" value={contentItem.id} />
-                            <input name="status" type="hidden" value="archived" />
-                            <button className="content-library-card__menu-action" type="submit">
-                              Archive
-                            </button>
-                          </form>
-                        ) : null}
-                        <form action={deleteContent} className="form-stack compact-form content-library-card__delete-form">
-                          <input name="contentId" type="hidden" value={contentItem.id} />
-                          <p className="table__subcopy">
-                            Delete is permanent. If this post already has publishing history, archive it instead.
-                          </p>
-                          <button className="content-library-card__menu-action content-library-card__menu-action--danger" type="submit">
+                          <button
+                            className="content-library-card__menu-action content-library-card__menu-action--danger"
+                            type="submit"
+                          >
                             Confirm delete
                           </button>
                         </form>

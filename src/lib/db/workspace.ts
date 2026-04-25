@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import {
   AuthRequiredError,
@@ -278,27 +278,106 @@ export async function getIdeasWorkspaceState(): Promise<
   }
 }
 
-export async function getContentWorkspaceState(): Promise<
-  WorkspaceState<
-    Array<{
-      id: number;
-      title: string | null;
-      body: string;
-      status: "draft" | "ready" | "archived";
-      createdAt: Date;
-      updatedAt: Date;
-      variantCount: number;
-      targets: Array<{
-        id: number;
-        platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
-        handle: string;
-      }>;
-    }>
-  >
+type ContentWorkspaceFilters = {
+  query?: string;
+  sort?: "oldest" | "recent";
+  status?: "all" | "archived" | "draft" | "ready";
+  targets?: "all" | "with";
+};
+
+type ContentWorkspaceItem = {
+  id: number;
+  title: string | null;
+  body: string;
+  status: "draft" | "ready" | "archived";
+  createdAt: Date;
+  updatedAt: Date;
+  variantCount: number;
+  targets: Array<{
+    id: number;
+    platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
+    handle: string;
+  }>;
+};
+
+export async function getContentWorkspaceState(
+  filters: ContentWorkspaceFilters = {},
+): Promise<
+  | {
+      status: "ready";
+      workspace: WorkspaceSummary;
+      items: ContentWorkspaceItem[];
+      summary: {
+        archived: number;
+        drafts: number;
+        ready: number;
+        total: number;
+      };
+    }
+  | {
+      status: "empty";
+      message: string;
+    }
+  | {
+      status: "error";
+      message: string;
+    }
 > {
   try {
     const workspace = await requireDefaultWorkspace();
     const db = getDb();
+    const normalizedStatus = filters.status ?? "all";
+    const normalizedSort = filters.sort ?? "recent";
+    const normalizedTargets = filters.targets ?? "all";
+    const query = filters.query?.trim() ?? "";
+    const escapedQuery = query.replace(/[\\%_]/g, "\\$&").toLowerCase();
+    const searchPattern = `%${escapedQuery}%`;
+    const baseConditions = [
+      eq(contentItems.workspaceId, workspace.id),
+      inArray(contentItems.stage, ["draft", "ready"]),
+    ];
+    const filteredConditions = [...baseConditions];
+
+    if (normalizedStatus === "draft") {
+      filteredConditions.push(eq(contentItems.stage, "draft"));
+      filteredConditions.push(sql`${contentItems.archivedAt} is null`);
+    } else if (normalizedStatus === "ready") {
+      filteredConditions.push(eq(contentItems.stage, "ready"));
+      filteredConditions.push(sql`${contentItems.archivedAt} is null`);
+    } else if (normalizedStatus === "archived") {
+      filteredConditions.push(sql`${contentItems.archivedAt} is not null`);
+    }
+
+    if (normalizedTargets === "with") {
+      filteredConditions.push(
+        sql`exists (
+          select 1
+          from ${variants}
+          inner join ${variantPreferredAccounts}
+            on ${variantPreferredAccounts.variantId} = ${variants.id}
+          where ${variants.contentItemId} = ${contentItems.id}
+        )`,
+      );
+    }
+
+    if (query) {
+      filteredConditions.push(
+        sql`(
+          lower(coalesce(${contentItems.title}, '')) like ${searchPattern} escape '\\'
+          or lower(${contentItems.body}) like ${searchPattern} escape '\\'
+        )`,
+      );
+    }
+
+    const summaryRows = await db
+      .select({
+        archived: sql<number>`count(*) filter (where ${contentItems.archivedAt} is not null)`.mapWith(Number),
+        drafts: sql<number>`count(*) filter (where ${contentItems.archivedAt} is null and ${contentItems.stage} = 'draft')`.mapWith(Number),
+        ready: sql<number>`count(*) filter (where ${contentItems.archivedAt} is null and ${contentItems.stage} = 'ready')`.mapWith(Number),
+        total: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(contentItems)
+      .where(and(...baseConditions));
 
     const rows = await db
       .select({
@@ -313,14 +392,13 @@ export async function getContentWorkspaceState(): Promise<
       })
       .from(contentItems)
       .leftJoin(variants, eq(variants.contentItemId, contentItems.id))
-      .where(
-        and(
-          eq(contentItems.workspaceId, workspace.id),
-          inArray(contentItems.stage, ["draft", "ready"]),
-        ),
-      )
+      .where(and(...filteredConditions))
       .groupBy(contentItems.id)
-      .orderBy(desc(contentItems.updatedAt));
+      .orderBy(
+        normalizedSort === "oldest"
+          ? asc(contentItems.updatedAt)
+          : desc(contentItems.updatedAt),
+      );
 
     const contentIds = rows.map((row) => row.id);
     const targetRows =
@@ -384,6 +462,12 @@ export async function getContentWorkspaceState(): Promise<
         variantCount: row.variantCount,
         targets: targetsByContentId.get(row.id) ?? [],
       })),
+      summary: summaryRows[0] ?? {
+        archived: 0,
+        drafts: 0,
+        ready: 0,
+        total: 0,
+      },
     };
   } catch (error) {
     if (isRedirectError(error)) {

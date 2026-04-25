@@ -28,6 +28,8 @@ type PublishingHistoryTab =
   | "failed"
   | "paused";
 
+type PublishingHistorySort = "recent" | "oldest";
+
 type PublishingHistoryRow = {
   id: number;
   title: string;
@@ -44,6 +46,8 @@ type PublishingHistoryRow = {
 type PublishingTabDefinition = {
   id: PublishingHistoryTab;
   label: string;
+  count: number;
+  href: string;
 };
 
 function getStatusLabel(status: PublishingHistoryStatus) {
@@ -60,24 +64,6 @@ function getStatusLabel(status: PublishingHistoryStatus) {
       return "Reconnect";
     case "canceled":
       return "Paused";
-  }
-}
-
-function matchesTab(row: PublishingHistoryRow, tab: PublishingHistoryTab) {
-  switch (tab) {
-    case "scheduled":
-      return row.status === "scheduled";
-    case "sending":
-      return row.status === "publishing";
-    case "published":
-      return row.status === "published";
-    case "failed":
-      return row.status === "failed" || row.status === "reconnect_needed";
-    case "paused":
-      return row.status === "canceled";
-    case "all":
-    default:
-      return true;
   }
 }
 
@@ -238,58 +224,25 @@ export function PublishingHistoryTable({
   bulkDeleteAction,
   bulkPauseAction,
   bulkRescheduleAction,
-  initialTab,
+  activeTab,
+  activeSort,
+  query,
   rows,
+  sortHref,
   tabs,
 }: {
   bulkDeleteAction: (formData: FormData) => Promise<void>;
   bulkPauseAction: (formData: FormData) => Promise<void>;
   bulkRescheduleAction: (formData: FormData) => Promise<void>;
-  initialTab: PublishingHistoryTab;
+  activeTab: PublishingHistoryTab;
+  activeSort: PublishingHistorySort;
+  query: string;
   rows: PublishingHistoryRow[];
+  sortHref: string;
   tabs: PublishingTabDefinition[];
 }) {
-  const [activeTab, setActiveTab] = useState<PublishingHistoryTab>(initialTab);
-  const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-
-  const counts = useMemo(
-    () =>
-      tabs.reduce<Record<PublishingHistoryTab, number>>(
-        (result, tab) => {
-          result[tab.id] = rows.filter((row) => matchesTab(row, tab.id)).length;
-          return result;
-        },
-        {
-          all: 0,
-          scheduled: 0,
-          sending: 0,
-          published: 0,
-          failed: 0,
-          paused: 0,
-        },
-      ),
-    [rows, tabs],
-  );
-
-  const filteredRows = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-
-    return rows.filter((row) => {
-      if (!matchesTab(row, activeTab)) {
-        return false;
-      }
-
-      if (!normalizedQuery) {
-        return true;
-      }
-
-      const haystack = `${row.title} ${row.snippet ?? ""} ${row.owner} ${row.platforms.join(" ")}`.toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
-  }, [activeTab, query, rows]);
-
-  const visibleIds = filteredRows.map((row) => row.id);
+  const visibleIds = rows.map((row) => row.id);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
 
@@ -316,48 +269,54 @@ export function PublishingHistoryTable({
           <p className="section__eyebrow">Publishing history</p>
           <h2 className="section__title">Every scheduled, sent, and blocked post</h2>
         </div>
+      </div>
+
+      <div className="publishing-history__toolbar">
+        <div className="publishing-history__tabs" role="tablist" aria-label="Publishing tabs">
+          {tabs.map((tab) => (
+            <Link
+              aria-selected={activeTab === tab.id}
+              className={`publishing-history__tab ${
+                activeTab === tab.id ? "publishing-history__tab--active" : ""
+              }`}
+              href={tab.href}
+              key={tab.id}
+              role="tab"
+            >
+              {tab.label} <span className="publishing-history__tab-count">{tab.count}</span>
+            </Link>
+          ))}
+        </div>
+
         <div className="publishing-history__controls">
-          <label className="publishing-search">
-            <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-              <path
-                d="M13.8 13.8L17 17M15.4 9.2C15.4 12.6242 12.6242 15.4 9.2 15.4C5.77584 15.4 3 12.6242 3 9.2C3 5.77584 5.77584 3 9.2 3C12.6242 3 15.4 5.77584 15.4 9.2Z"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.5"
+          <form action="/publishing" className="publishing-history__search-form" method="get">
+            <input name="status" type="hidden" value={activeTab} />
+            <input name="sort" type="hidden" value={activeSort} />
+            <label className="publishing-search">
+              <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+                <path
+                  d="M13.8 13.8L17 17M15.4 9.2C15.4 12.6242 12.6242 15.4 9.2 15.4C5.77584 15.4 3 12.6242 3 9.2C3 5.77584 5.77584 3 9.2 3C12.6242 3 15.4 5.77584 15.4 9.2Z"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.5"
+                />
+              </svg>
+              <input
+                defaultValue={query}
+                name="q"
+                placeholder="Search posts..."
+                type="search"
               />
-            </svg>
-            <input
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search posts..."
-              type="search"
-              value={query}
-            />
-          </label>
+            </label>
+          </form>
           <button className="button--ghost publishing-history__ghost" type="button">
             Filters
           </button>
-          <button className="button--ghost publishing-history__ghost" type="button">
-            Sort: Recent
-          </button>
+          <Link className="button--ghost publishing-history__ghost" href={sortHref}>
+            Sort: {activeSort === "recent" ? "Recent" : "Oldest"}
+          </Link>
         </div>
-      </div>
-
-      <div className="publishing-history__tabs" role="tablist" aria-label="Publishing tabs">
-        {tabs.map((tab) => (
-          <button
-            aria-selected={activeTab === tab.id}
-            className={`publishing-history__tab ${
-              activeTab === tab.id ? "publishing-history__tab--active" : ""
-            }`}
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            role="tab"
-            type="button"
-          >
-            {tab.label} {counts[tab.id]}
-          </button>
-        ))}
       </div>
 
       <div className="publishing-history__table-shell">
@@ -381,14 +340,14 @@ export function PublishingHistoryTable({
             </tr>
           </thead>
           <tbody>
-            {filteredRows.length === 0 ? (
+            {rows.length === 0 ? (
               <tr>
                 <td className="publishing-history__empty" colSpan={7}>
                   No posts match this view yet.
                 </td>
               </tr>
             ) : (
-              filteredRows.map((row) => (
+              rows.map((row) => (
                 <tr key={row.id}>
                   <td className="publishing-history__checkbox-cell">
                     <input
@@ -401,7 +360,7 @@ export function PublishingHistoryTable({
                   <td>
                     <div className="publishing-history__post">
                       <p className="publishing-history__post-title">{row.title}</p>
-                      {row.snippet ? (
+                      {row.snippet && row.snippet !== row.title ? (
                         <p className="publishing-history__post-copy">{row.snippet}</p>
                       ) : null}
                     </div>
@@ -429,7 +388,7 @@ export function PublishingHistoryTable({
                   <td className="publishing-history__owner">{row.owner}</td>
                   <td>
                     <div className="publishing-history__actions">
-                      <Link className="publishing-history__link" href={row.openHref}>
+                      <Link className="publishing-history__action-link" href={row.openHref}>
                         Open
                       </Link>
                       {row.secondaryHref && row.secondaryLabel ? (

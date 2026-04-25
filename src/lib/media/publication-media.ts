@@ -116,13 +116,22 @@ export function validatePublicationMediaToken(params: {
   return nowSeconds <= payload.exp;
 }
 
+export function buildSignedPublicationMediaPath(mediaId: number) {
+  if (!Number.isInteger(mediaId) || mediaId <= 0) {
+    throw new Error("A valid publication media id is required before building a public URL.");
+  }
+
+  const routeUrl = new URL(`/api/publication-media/${mediaId}`, DEFAULT_APP_URL);
+  routeUrl.searchParams.set("token", createPublicationMediaToken(mediaId));
+  return `${routeUrl.pathname}${routeUrl.search}`;
+}
+
 export function buildSignedPublicationMediaUrl(mediaId: number) {
   if (!Number.isInteger(mediaId) || mediaId <= 0) {
     throw new Error("A valid publication media id is required before building a public URL.");
   }
 
-  const routeUrl = new URL(`/api/publication-media/${mediaId}`, getPublicationMediaBaseUrl());
-  routeUrl.searchParams.set("token", createPublicationMediaToken(mediaId));
+  const routeUrl = new URL(buildSignedPublicationMediaPath(mediaId), getPublicationMediaBaseUrl());
   return routeUrl.toString();
 }
 

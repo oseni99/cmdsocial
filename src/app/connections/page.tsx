@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { eq } from "drizzle-orm";
 
-import { renameConnectedAccount } from "./actions";
+import { PlatformConnectionCardView } from "./platform-connection-card";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
+import { getDb } from "@/lib/db/client";
+import { publications, variantPreferredAccounts } from "@/lib/db/schema";
 import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { canManageWorkspaceConnections } from "@/lib/workspaces/settings";
 import {
@@ -40,17 +43,6 @@ type ConnectionsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function formatDate(date: Date | null) {
-  if (!date) {
-    return "Not set";
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
 function getSingleParam(
   searchParams: Record<string, string | string[] | undefined>,
   key: string,
@@ -62,52 +54,6 @@ function getSingleParam(
   }
 
   return value;
-}
-
-function getPlatformCardSentence(
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
-) {
-  switch (platform) {
-    case "x":
-      return "Connect your X account to publish directly to your timeline.";
-    case "linkedin":
-      return "Connect your LinkedIn account so your workspace can publish company or profile posts.";
-    case "instagram":
-      return "Connect your Instagram professional account to prepare direct publishing.";
-    case "facebook":
-      return "Connect the Facebook Pages your team publishes to from this workspace.";
-    case "threads":
-      return "Connect your Threads account to keep short-form publishing ready.";
-    case "tiktok":
-      return "Connect your TikTok creator account so video publishing is ready when you need it.";
-    case "youtube":
-      return "Connect your YouTube channel to prepare direct video publishing from the same workspace.";
-    default:
-      return "Connect this platform to make it available for publishing.";
-  }
-}
-
-function getPlatformCardSubtitle(
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
-) {
-  switch (platform) {
-    case "x":
-      return "Post directly to timeline";
-    case "linkedin":
-      return "Share updates to your audience";
-    case "instagram":
-      return "Prepare direct visual publishing";
-    case "facebook":
-      return "Manage Page publishing access";
-    case "threads":
-      return "Keep short-form posting ready";
-    case "tiktok":
-      return "Prepare creator video publishing";
-    case "youtube":
-      return "Connect channels for video uploads";
-    default:
-      return "Publishing connection";
-  }
 }
 
 function getPlatformIcon(
@@ -209,87 +155,6 @@ function getPlatformIcon(
   }
 }
 
-function getAccountsToggleLabel(count: number) {
-  return count === 1 ? "View connected account" : `Show ${count} linked accounts`;
-}
-
-function getAccountInitials(label: string) {
-  const parts = label
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .slice(0, 2);
-
-  if (parts.length === 0) {
-    return "AC";
-  }
-
-  return parts.map((part) => part[0]?.toUpperCase() ?? "").join("");
-}
-
-function getAccountPreviewMeta(params: {
-  platformHandle: string | null;
-  platformDisplayName: string | null;
-  platformAccountId: string;
-}) {
-  return params.platformHandle ?? params.platformDisplayName ?? params.platformAccountId;
-}
-
-function getAccountHealthLabel(params: {
-  status: "active" | "reconnect_needed" | "disconnected" | "error";
-  authorizationStatus: "active" | "expired" | "revoked" | "error";
-  tokenExpiresAt: Date | null;
-}) {
-  if (params.status === "active" && params.authorizationStatus === "active") {
-    return "LIVE";
-  }
-
-  if (params.authorizationStatus === "expired") {
-    return "Expired";
-  }
-
-  if (params.authorizationStatus === "revoked" || params.authorizationStatus === "error") {
-    return "Reconnect";
-  }
-
-  if (params.status === "reconnect_needed" || params.status === "error") {
-    return "Needs attention";
-  }
-
-  if (params.status === "disconnected") {
-    return "Disconnected";
-  }
-
-  if (params.tokenExpiresAt) {
-    const diff = params.tokenExpiresAt.getTime() - Date.now();
-    const hours = Math.round(diff / (1000 * 60 * 60));
-
-    if (hours > 0 && hours <= 48) {
-      return `Expires in ${hours}h`;
-    }
-  }
-
-  return "Connected";
-}
-
-function getEmptyStateSentence(
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
-) {
-  switch (platform) {
-    case "facebook":
-      return "No Facebook Pages are linked yet.";
-    case "instagram":
-      return "No Instagram professional accounts are linked yet.";
-    case "threads":
-      return "No Threads profiles are linked yet.";
-    case "tiktok":
-      return "No TikTok creator accounts are linked yet.";
-    case "youtube":
-      return "No YouTube channels are linked yet.";
-    default:
-      return "No linked accounts yet for this platform.";
-  }
-}
-
 function getReconnectHref(params: {
   platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
   xConnectStartUrl: string;
@@ -358,6 +223,17 @@ function getReconnectGuidance(params: {
 export default async function ConnectionsPage({ searchParams }: ConnectionsPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getConnectionsWorkspaceState();
+  const visibleConnectionItems =
+    state.status === "ready"
+      ? state.items.filter((item) => item.status !== "disconnected")
+      : [];
+  const visiblePlatformCards =
+    state.status === "ready"
+      ? state.platformCards.map((card) => ({
+          ...card,
+          accounts: card.accounts.filter((account) => account.status !== "disconnected"),
+        }))
+      : [];
   const contentState = state.status === "ready" ? await getContentWorkspaceState() : null;
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
@@ -374,17 +250,52 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
     state.status === "ready" && Number.isInteger(focusAccountId) && focusAccountId > 0
       ? state.items.find((account) => account.id === focusAccountId) ?? null
       : null;
+  const removePreview =
+    state.status === "ready" && activeForm === "remove" && focusedAccount
+      ? await (async () => {
+          const db = getDb();
+          const publicationRows = await db
+            .select({
+              id: publications.id,
+              status: publications.status,
+            })
+            .from(publications)
+            .where(eq(publications.connectedAccountId, focusedAccount.id));
+          const preferredRows = await db
+            .select({
+              id: variantPreferredAccounts.id,
+            })
+            .from(variantPreferredAccounts)
+            .where(eq(variantPreferredAccounts.connectedAccountId, focusedAccount.id));
+
+          const counts = {
+            scheduled: publicationRows.filter((row) => row.status === "scheduled").length,
+            publishing: publicationRows.filter((row) => row.status === "publishing").length,
+            reconnectNeeded: publicationRows.filter((row) => row.status === "reconnect_needed").length,
+            published: publicationRows.filter((row) => row.status === "published").length,
+            failed: publicationRows.filter((row) => row.status === "failed").length,
+            canceled: publicationRows.filter((row) => row.status === "canceled").length,
+            preferredSelections: preferredRows.length,
+          };
+
+          return {
+            counts,
+            hasBlockingWork:
+              counts.scheduled > 0 || counts.publishing > 0 || counts.reconnectNeeded > 0,
+          };
+        })()
+      : null;
   const canManageConnections =
     state.status === "ready" ? canManageWorkspaceConnections(state.workspace.role) : false;
   const connectedPlatformCount =
-    state.status === "ready"
-      ? state.platformCards.filter((card) => card.accounts.length > 0).length
+    visiblePlatformCards.length > 0
+      ? visiblePlatformCards.filter((card) => card.accounts.length > 0).length
       : 0;
   const firstRunGuidance =
     state.status === "ready" && contentState?.status === "ready"
       ? getFirstRunGuidance({
           contentCount: contentState.items.length,
-          connectionCount: state.summary.totalConnections,
+          connectionCount: visibleConnectionItems.length,
         })
       : null;
 
@@ -403,7 +314,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               </p>
               <div className="connections-hero__signals" aria-label="Connection highlights">
                 {connectionSignals.map((signal) => (
-                  <span className="soft-pill soft-pill--neutral connections-hero__tag" key={signal}>
+                  <span className="soft-pill soft-pill--active connections-hero__tag" key={signal}>
                     {signal}
                   </span>
                 ))}
@@ -424,7 +335,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                   <p className="metric-card__label">Connected</p>
                 </div>
                 <p className="metric-card__value connections-hero__metric-value">
-                  {state.status === "ready" ? state.summary.totalConnections : 0}
+                  {state.status === "ready" ? visibleConnectionItems.length : 0}
                 </p>
                 <p className="metric-card__subtext connections-hero__metric-copy">Linked</p>
               </article>
@@ -479,7 +390,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           </section>
         ) : null}
 
-        {state.status === "ready" && state.summary.totalConnections === 0 && firstRunGuidance ? (
+        {state.status === "ready" && visibleConnectionItems.length === 0 && firstRunGuidance ? (
           <section className="panel feedback-banner">
             <p className="feedback-banner__title">{firstRunGuidance.title}</p>
             <p className="feedback-banner__copy">{firstRunGuidance.copy}</p>
@@ -506,12 +417,12 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                 </h2>
               </div>
               <p className="soft-pill soft-pill--neutral connections-platforms__counter">
-                {connectedPlatformCount} / {state.status === "ready" ? state.platformCards.length : 7} channels connected
+                {connectedPlatformCount} / {state.status === "ready" ? visiblePlatformCards.length : 7} channels connected
               </p>
             </div>
             {!canManageConnections ? (
-              <div className="empty-state empty-state--subtle connections-owner-note">
-                <p className="table__copy">
+              <div className="connections-owner-note">
+                <p className="connections-owner-note__copy">
                   Members can review connected accounts here, but only workspace owners can connect, reconnect, or relabel the shared accounts the team publishes through.
                 </p>
               </div>
@@ -522,191 +433,33 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               </div>
             ) : (
               <div className="platform-grid platform-grid--connections">
-                {state.platformCards.map((card) => (
-                  <article className="card platform-card platform-card--connection" key={card.platform}>
-                    <div className="platform-card__header platform-card__header--connection">
-                      <div className="platform-card__identity">
-                        <span
-                          className={`platform-card__logo platform-card__logo--${card.platform}`}
-                          aria-hidden="true"
-                        >
-                          {getPlatformIcon(card.platform)}
-                        </span>
-                        <div>
-                          <h3 className="card__title">{card.label}</h3>
-                          <p className="platform-card__subtitle">
-                            {getPlatformCardSubtitle(card.platform)}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`platform-card__state ${
-                          card.accounts.length > 0
-                            ? "platform-card__state--connected"
-                            : "platform-card__state--disconnected"
-                        }`}
-                      >
-                        {card.accounts.length > 0 ? "Connected" : "Not connected"}
-                      </span>
-                    </div>
-                    <p className="platform-card__description">{getPlatformCardSentence(card.platform)}</p>
-                    <div className="platform-card__linked-box">
-                      <span className="platform-card__linked-label">
-                        {card.accounts.length} LINKED ACCOUNT{card.accounts.length === 1 ? "" : "S"}
-                      </span>
-                    </div>
-                    {card.accounts.length > 0 ? (
-                      <>
-                        <div className="platform-card__accounts-preview">
-                          {card.accounts.slice(0, 2).map((account) => (
-                            <div className="platform-card__account-row" key={account.id}>
-                              <div className="platform-card__account-main">
-                                <span className="platform-card__account-avatar" aria-hidden="true">
-                                  {getAccountInitials(account.accountLabel)}
-                                </span>
-                                <div className="platform-card__account-copy">
-                                  <p className="platform-card__account-name">{account.accountLabel}</p>
-                                  <p className="platform-card__account-meta">
-                                    {getAccountPreviewMeta({
-                                      platformHandle: account.platformHandle,
-                                      platformDisplayName: account.platformDisplayName,
-                                      platformAccountId: account.platformAccountId,
-                                    })}
-                                  </p>
-                                </div>
-                              </div>
-                              <span className="platform-card__account-badge">
-                                {getAccountHealthLabel({
-                                  status: account.status,
-                                  authorizationStatus: account.authorizationStatus,
-                                  tokenExpiresAt: account.tokenExpiresAt,
-                                })}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {card.accounts.length > 2 ? (
-                          <details className="platform-card__accounts-overlay">
-                            <summary className="platform-card__accounts-summary">
-                              <span>{getAccountsToggleLabel(card.accounts.length)}</span>
-                              <span aria-hidden="true" className="platform-card__accounts-chevron">
-                                <svg fill="none" height="16" viewBox="0 0 20 20" width="16">
-                                  <path
-                                    d="M5 7.5L10 12.5L15 7.5"
-                                    stroke="currentColor"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth="1.75"
-                                  />
-                                </svg>
-                              </span>
-                            </summary>
-                            <div className="platform-card__accounts-popover">
-                              <div className="platform-card__accounts-popover-header">
-                                <div>
-                                  <p className="platform-card__accounts-popover-title">
-                                    Linked accounts
-                                  </p>
-                                  <p className="platform-card__accounts-popover-copy">
-                                    Review every account connected to {card.label}.
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="platform-card__accounts-list">
-                                {card.accounts.map((account) => (
-                                  <div className="platform-card__account-row platform-card__account-row--overlay" key={account.id}>
-                                    <div className="platform-card__account-main">
-                                      <span className="platform-card__account-avatar" aria-hidden="true">
-                                        {getAccountInitials(account.accountLabel)}
-                                      </span>
-                                      <div className="platform-card__account-copy">
-                                        <p className="platform-card__account-name">{account.accountLabel}</p>
-                                        <p className="platform-card__account-meta">
-                                          {getAccountPreviewMeta({
-                                            platformHandle: account.platformHandle,
-                                            platformDisplayName: account.platformDisplayName,
-                                            platformAccountId: account.platformAccountId,
-                                          })}
-                                        </p>
-                                      </div>
-                                    </div>
-                                    <div className="platform-card__account-actions">
-                                      <span className="platform-card__account-badge">
-                                        {getAccountHealthLabel({
-                                          status: account.status,
-                                          authorizationStatus: account.authorizationStatus,
-                                          tokenExpiresAt: account.tokenExpiresAt,
-                                        })}
-                                      </span>
-                                      <button
-                                        aria-disabled="true"
-                                        className="platform-card__account-remove"
-                                        title="Disconnect controls are coming next."
-                                        type="button"
-                                      >
-                                        <span aria-hidden="true">×</span>
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </details>
-                        ) : null}
-                      </>
-                    ) : (
-                      <div className="empty-state empty-state--subtle platform-card__empty-state">
-                        <p className="table__copy">{getEmptyStateSentence(card.platform)}</p>
-                      </div>
-                    )}
-                    <div className="platform-card__footer platform-card__footer--connection">
-                      <div className="platform-card__actions">
-                        {card.actionDisabled ? (
-                          <span aria-disabled="true" className="button--disabled platform-card__button">
-                            + Connect {card.label}
-                          </span>
-                        ) : canManageConnections ? (
-                          <Link
-                            className="button platform-card__button"
-                            href={
-                              card.platform === "x"
-                                ? xConnectStartUrl
-                                : card.platform === "linkedin"
-                                  ? linkedInConnectStartUrl
-                                  : card.platform === "instagram"
-                                    ? instagramConnectStartUrl
-                                    : card.platform === "threads"
-                                      ? threadsConnectStartUrl
-                                      : card.platform === "tiktok"
-                                        ? tikTokConnectStartUrl
-                                        : card.platform === "youtube"
-                                          ? youtubeConnectStartUrl
-                                          : card.platform === "facebook"
-                                            ? metaConnectStartUrl
-                                            : (card.actionHref ?? "/connections")
-                            }
-                          >
-                            + Connect {card.label}
-                          </Link>
-                        ) : (
-                          <span aria-disabled="true" className="button--disabled platform-card__button">
-                            + Connect {card.label}
-                          </span>
-                        )}
-                        <Link className="platform-card__icon-button" href="/publishing" aria-label={`Open ${card.label} publishing history`}>
-                          <svg fill="none" height="16" viewBox="0 0 16 16" width="16">
-                            <path
-                              d="M8 3.333V8L11 9.667M14 8A6 6 0 1 1 8 2a5.97 5.97 0 0 1 4.243 1.757"
-                              stroke="currentColor"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth="1.5"
-                            />
-                          </svg>
-                        </Link>
-                      </div>
-                    </div>
-                  </article>
+                {visiblePlatformCards.map((card) => (
+                  <PlatformConnectionCardView
+                    key={card.platform}
+                    card={card}
+                    canManageConnections={canManageConnections}
+                    connectHref={
+                      card.platform === "x"
+                        ? xConnectStartUrl
+                        : card.platform === "linkedin"
+                          ? linkedInConnectStartUrl
+                          : card.platform === "instagram"
+                            ? instagramConnectStartUrl
+                            : card.platform === "threads"
+                              ? threadsConnectStartUrl
+                              : card.platform === "tiktok"
+                                ? tikTokConnectStartUrl
+                                : card.platform === "youtube"
+                                  ? youtubeConnectStartUrl
+                                  : card.platform === "facebook"
+                                    ? metaConnectStartUrl
+                                    : (card.actionHref ?? "/connections")
+                    }
+                    icon={getPlatformIcon(card.platform)}
+                    activeForm={activeForm}
+                    focusAccountId={focusAccountId}
+                    removePreview={removePreview}
+                  />
                 ))}
               </div>
             )}

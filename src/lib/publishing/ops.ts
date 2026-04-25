@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { requireDefaultWorkspace } from "@/lib/db/workspace";
@@ -8,6 +8,7 @@ import {
   providerAuthorizations,
   providerWebhookEvents,
   publicationEvents,
+  publicationMedia,
   publications,
   publishAttempts,
   variants,
@@ -150,6 +151,7 @@ export async function getPublicationInspectorState(publicationId: number) {
       accountStatus: connectedAccounts.status,
       platformAccountId: connectedAccounts.platformAccountId,
       platformHandle: connectedAccounts.platformHandle,
+      platformDisplayName: connectedAccounts.platformDisplayName,
       providerAuthorizationId: providerAuthorizations.id,
       authorizationStatus: providerAuthorizations.status,
       authorizationProvider: providerAuthorizations.provider,
@@ -213,6 +215,18 @@ export async function getPublicationInspectorState(publicationId: number) {
     .where(eq(publicationEvents.publicationId, publication.id))
     .orderBy(desc(publicationEvents.createdAt), desc(publicationEvents.id));
 
+  const media = await db
+    .select({
+      id: publicationMedia.id,
+      kind: publicationMedia.kind,
+      mimeType: publicationMedia.mimeType,
+      originalFilename: publicationMedia.originalFilename,
+      sortOrder: publicationMedia.sortOrder,
+    })
+    .from(publicationMedia)
+    .where(eq(publicationMedia.publicationId, publication.id))
+    .orderBy(asc(publicationMedia.sortOrder), asc(publicationMedia.id));
+
   const webhookRows = publication.authorizationProvider === "meta"
     ? await db
         .select({
@@ -248,6 +262,7 @@ export async function getPublicationInspectorState(publicationId: number) {
     status: "ready" as const,
     workspace,
     publication,
+    media,
     attempts,
     events,
     webhookDeliveries: relatedWebhookDeliveries,
