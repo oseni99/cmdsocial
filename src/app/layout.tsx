@@ -34,7 +34,12 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.variable} ${geistMono.variable}`}>
-        <ShellVisibility hasSession={Boolean(session)} workspaces={workspaces}>
+        <ShellVisibility
+          hasSession={Boolean(session)}
+          userDisplayName={session?.displayName ?? null}
+          userEmail={session?.email ?? null}
+          workspaces={workspaces}
+        >
           {children}
         </ShellVisibility>
       </body>

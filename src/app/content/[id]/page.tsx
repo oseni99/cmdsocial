@@ -877,14 +877,13 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       <div className="shell workspace-page">
         <section className="section-header content-detail-header">
           <div className="section-header__copy">
-            <p className="section-header__eyebrow">Edit post</p>
             <h1 className="section-header__title content-detail-header__title">Edit Post</h1>
           </div>
           <div className="content-detail-summary">
-            <span className="content-summary-pill">Stage {baseStatus}</span>
-            <span className="content-summary-pill">Channels {variantsByPlatform.size}</span>
-            <span className="content-summary-pill">Posts {publicationRows.length}</span>
-            <span className="content-summary-pill">Active {activePlatformLabel}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Stage {baseStatus}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Channels {variantsByPlatform.size}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Posts {publicationRows.length}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Active {activePlatformLabel}</span>
           </div>
         </section>
 
@@ -926,13 +925,27 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 <p className="table__subcopy">
                   Upload media here once. Every channel can use it by default, override it, or skip it later.
                 </p>
-                <form action={uploadContentImage} className="form-stack compact-form">
+                <form action={uploadContentImage} className="form-stack">
                   <input name="contentItemId" type="hidden" value={contentItem.id} />
-                  <label className="field">
-                    <span className="field__label">Media file</span>
+                  <label className="media-dropzone field">
+                    <span aria-hidden="true" className="media-dropzone__icon">
+                      <svg fill="none" viewBox="0 0 24 24">
+                        <path
+                          d="M7.5 16.5L10.5 13.5L13 16L16.5 12.5L19.5 15.5M8 20H16C18.21 20 20 18.21 20 16V8C20 5.79 18.21 4 16 4H8C5.79 4 4 5.79 4 8V16C4 18.21 5.79 20 8 20ZM9 9.5C9 10.33 8.33 11 7.5 11C6.67 11 6 10.33 6 9.5C6 8.67 6.67 8 7.5 8C8.33 8 9 8.67 9 9.5Z"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.5"
+                        />
+                      </svg>
+                    </span>
+                    <span className="media-dropzone__title">Click or drag media here</span>
+                    <span className="media-dropzone__copy">
+                      PNG, JPG, WEBP, MP4, MOV, and WEBM source files are supported.
+                    </span>
                     <input
                       accept="image/*,video/mp4,video/quicktime,video/webm"
-                      className="field__input"
+                      className="media-dropzone__input"
                       name="image"
                       type="file"
                     />
@@ -1010,12 +1023,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 )}
               </div>
 
-              <div className="metadata-grid content-sidebar__meta">
-                <p className="table__subcopy">Created: {formatDate(contentItem.createdAt)}</p>
-                <p className="table__subcopy">Updated: {formatDate(contentItem.updatedAt)}</p>
-                <p className="table__subcopy">
-                  Archived: {contentItem.archivedAt ? formatDate(contentItem.archivedAt) : "No"}
+              <div className="content-sidebar__meta">
+                <p className="content-sidebar__meta-row">
+                  <span>Created: {formatDate(contentItem.createdAt)}</span>
+                  <span>Updated: {formatDate(contentItem.updatedAt)}</span>
                 </p>
+                {contentItem.archivedAt ? (
+                  <p className="content-sidebar__meta-row content-sidebar__meta-row--single">
+                    <span>Archived: {formatDate(contentItem.archivedAt)}</span>
+                  </p>
+                ) : null}
               </div>
 
               <div className="content-detail-utilities">
@@ -1404,7 +1421,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             </div>
             <div className="content-sticky-actions__side content-sticky-actions__side--primary">
               <button
-                className="button--ghost"
+                className="button--ghost content-sticky-actions__ghost"
                 form="base-content-form"
                 name="intent"
                 type="submit"
@@ -1413,7 +1430,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 Save Draft
               </button>
               <button
-                className="button"
+                className="button content-sticky-actions__primary"
                 disabled={scheduleAllEligiblePlatformCount === 0}
                 form="platform-editor-form"
                 formAction={scheduleAllPublications}

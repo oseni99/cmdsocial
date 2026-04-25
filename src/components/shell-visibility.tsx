@@ -17,6 +17,8 @@ type WorkspaceLink = {
 type ShellVisibilityProps = {
   children: ReactNode;
   hasSession: boolean;
+  userDisplayName: string | null;
+  userEmail: string | null;
   workspaces: WorkspaceLink[];
 };
 
@@ -31,10 +33,48 @@ function isNavItemActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function ShellVisibility({ children, hasSession, workspaces }: ShellVisibilityProps) {
+function getUserName(displayName: string | null, email: string | null) {
+  if (displayName?.trim()) {
+    return displayName.trim();
+  }
+
+  if (email) {
+    const [localPart] = email.split("@");
+    return localPart;
+  }
+
+  return "User";
+}
+
+function getInitials(name: string) {
+  const segments = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (segments.length === 0) {
+    return "U";
+  }
+
+  if (segments.length === 1) {
+    return segments[0].slice(0, 2).toUpperCase();
+  }
+
+  return `${segments[0][0] ?? ""}${segments[1][0] ?? ""}`.toUpperCase();
+}
+
+export function ShellVisibility({
+  children,
+  hasSession,
+  userDisplayName,
+  userEmail,
+  workspaces,
+}: ShellVisibilityProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
+  const userName = getUserName(userDisplayName, userEmail);
+  const userInitials = getInitials(userName);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -95,46 +135,44 @@ export function ShellVisibility({ children, hasSession, workspaces }: ShellVisib
         </nav>
 
         <div className="app-sidebar__bottom">
-          <div className="app-sidebar__bottom-group">
-            <p className="app-sidebar__section-label">Current workspace</p>
-          {activeWorkspace ? (
-            <Link
-              className="workspace-chip workspace-chip--sidebar"
-              href="/workspace"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <span className="workspace-chip__label">Workspace</span>
-              <span className="workspace-chip__name">{activeWorkspace.name}</span>
-            </Link>
-          ) : (
-            <Link
-              className="app-sidebar__workspace-link"
-              href="/workspace"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Open workspace
-            </Link>
-          )}
-            {activeWorkspace ? (
-              <p className="app-sidebar__workspace-meta">
-                {activeWorkspace.role === "owner" ? "Owner access" : "Member access"}
-              </p>
-            ) : null}
-          {workspaces.length > 1 ? (
-            <Link
-              className="app-sidebar__workspace-link"
-              href="/workspace"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Change workspace
-            </Link>
-          ) : null}
-          </div>
-          <form action="/logout" method="post">
-            <button className="app-sidebar__logout" type="submit">
-              Log out
-            </button>
-          </form>
+          <details className="app-sidebar__account-menu">
+            <summary className="app-sidebar__account-summary">
+              <span aria-hidden="true" className="app-sidebar__account-avatar">
+                {userInitials}
+              </span>
+              <span className="app-sidebar__account-copy">
+                <span className="app-sidebar__account-name">{userName}</span>
+                <span className="app-sidebar__account-workspace">
+                  {activeWorkspace?.name ?? "Open workspace"}
+                </span>
+              </span>
+              <span aria-hidden="true" className="app-sidebar__account-chevron">
+                <svg fill="none" viewBox="0 0 16 16">
+                  <path
+                    d="M4.25 6.5L8 10.25L11.75 6.5"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.4"
+                  />
+                </svg>
+              </span>
+            </summary>
+            <div className="app-sidebar__account-popover">
+              <Link
+                className="app-sidebar__account-action"
+                href="/workspace"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                {workspaces.length > 1 ? "Switch workspace" : "Open workspace"}
+              </Link>
+              <form action="/logout" method="post">
+                <button className="app-sidebar__account-action" type="submit">
+                  Log out
+                </button>
+              </form>
+            </div>
+          </details>
         </div>
       </aside>
 

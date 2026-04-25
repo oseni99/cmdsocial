@@ -137,7 +137,7 @@ export function BaseContentAutosaveForm({
             });
           }}
           required
-          rows={8}
+          rows={4}
           value={body}
         />
       </label>
@@ -156,7 +156,7 @@ export function BaseContentAutosaveForm({
             });
           }}
           placeholder="Optional internal notes for future editing or positioning."
-          rows={4}
+          rows={2}
           value={notes}
         />
       </label>

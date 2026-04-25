@@ -239,6 +239,10 @@ function getAccountHealthLabel(params: {
   authorizationStatus: "active" | "expired" | "revoked" | "error";
   tokenExpiresAt: Date | null;
 }) {
+  if (params.status === "active" && params.authorizationStatus === "active") {
+    return "LIVE";
+  }
+
   if (params.authorizationStatus === "expired") {
     return "Expired";
   }
@@ -547,26 +551,29 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                     </div>
                     <p className="platform-card__description">{getPlatformCardSentence(card.platform)}</p>
                     <div className="platform-card__linked-box">
-                      <span className="platform-card__linked-label">Linked accounts</span>
-                      <strong className="platform-card__linked-value">{card.accounts.length}</strong>
+                      <span className="platform-card__linked-label">
+                        {card.accounts.length} LINKED ACCOUNT{card.accounts.length === 1 ? "" : "S"}
+                      </span>
                     </div>
                     {card.accounts.length > 0 ? (
                       <>
                         <div className="platform-card__accounts-preview">
                           {card.accounts.slice(0, 2).map((account) => (
                             <div className="platform-card__account-row" key={account.id}>
-                              <span className="platform-card__account-avatar" aria-hidden="true">
-                                {getAccountInitials(account.accountLabel)}
-                              </span>
-                              <div className="platform-card__account-copy">
-                                <p className="platform-card__account-name">{account.accountLabel}</p>
-                                <p className="platform-card__account-meta">
-                                  {getAccountPreviewMeta({
-                                    platformHandle: account.platformHandle,
-                                    platformDisplayName: account.platformDisplayName,
-                                    platformAccountId: account.platformAccountId,
-                                  })}
-                                </p>
+                              <div className="platform-card__account-main">
+                                <span className="platform-card__account-avatar" aria-hidden="true">
+                                  {getAccountInitials(account.accountLabel)}
+                                </span>
+                                <div className="platform-card__account-copy">
+                                  <p className="platform-card__account-name">{account.accountLabel}</p>
+                                  <p className="platform-card__account-meta">
+                                    {getAccountPreviewMeta({
+                                      platformHandle: account.platformHandle,
+                                      platformDisplayName: account.platformDisplayName,
+                                      platformAccountId: account.platformAccountId,
+                                    })}
+                                  </p>
+                                </div>
                               </div>
                               <span className="platform-card__account-badge">
                                 {getAccountHealthLabel({
@@ -608,18 +615,20 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                               <div className="platform-card__accounts-list">
                                 {card.accounts.map((account) => (
                                   <div className="platform-card__account-row platform-card__account-row--overlay" key={account.id}>
-                                    <span className="platform-card__account-avatar" aria-hidden="true">
-                                      {getAccountInitials(account.accountLabel)}
-                                    </span>
-                                    <div className="platform-card__account-copy">
-                                      <p className="platform-card__account-name">{account.accountLabel}</p>
-                                      <p className="platform-card__account-meta">
-                                        {getAccountPreviewMeta({
-                                          platformHandle: account.platformHandle,
-                                          platformDisplayName: account.platformDisplayName,
-                                          platformAccountId: account.platformAccountId,
-                                        })}
-                                      </p>
+                                    <div className="platform-card__account-main">
+                                      <span className="platform-card__account-avatar" aria-hidden="true">
+                                        {getAccountInitials(account.accountLabel)}
+                                      </span>
+                                      <div className="platform-card__account-copy">
+                                        <p className="platform-card__account-name">{account.accountLabel}</p>
+                                        <p className="platform-card__account-meta">
+                                          {getAccountPreviewMeta({
+                                            platformHandle: account.platformHandle,
+                                            platformDisplayName: account.platformDisplayName,
+                                            platformAccountId: account.platformAccountId,
+                                          })}
+                                        </p>
+                                      </div>
                                     </div>
                                     <div className="platform-card__account-actions">
                                       <span className="platform-card__account-badge">
