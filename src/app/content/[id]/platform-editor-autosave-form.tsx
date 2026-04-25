@@ -8,7 +8,6 @@ import type { YouTubePrivacyStatus } from "@/lib/content/variant-settings";
 
 import {
   autosaveVariant,
-  cloneVariantIntoPlatform,
   scheduleVariantPublication,
   upsertVariant,
 } from "./actions";
@@ -35,11 +34,6 @@ type ScheduleAllRow = {
   }>;
 };
 
-type CloneSourceOption = {
-  platform: EditorPlatform;
-  label: string;
-};
-
 type AvailableAccount = {
   id: number;
   accountLabel: string;
@@ -58,7 +52,6 @@ type PlatformEditorAutosaveFormProps = {
   initialYouTubePlaylistId: string;
   initialYouTubePlaylistConnectedAccountId: number | null;
   availableAccounts: AvailableAccount[];
-  cloneSourceOptions: CloneSourceOption[];
   initialSelectedConnectedAccountIds: number[];
   platformOptions: PlatformOption[];
   scheduleAllRows: ScheduleAllRow[];
@@ -461,6 +454,15 @@ function buildPlatformPath(contentItemId: number, platform: EditorPlatform) {
   return `/content/${contentItemId}?platform=${platform}`;
 }
 
+function getCompactAccountHandle(account: AvailableAccount) {
+  return account.platformHandle?.trim() || account.accountLabel;
+}
+
+function getCompactAccountAvatar(account: AvailableAccount) {
+  const source = getCompactAccountHandle(account).replace(/^@/, "").trim();
+  return source.charAt(0).toUpperCase() || "?";
+}
+
 function PlatformLogo({
   platform,
 }: {
@@ -688,7 +690,6 @@ export function PlatformEditorAutosaveForm({
   initialYouTubePlaylistId,
   initialYouTubePlaylistConnectedAccountId,
   availableAccounts,
-  cloneSourceOptions,
   initialSelectedConnectedAccountIds,
   platformOptions,
   scheduleAllRows,
@@ -1067,7 +1068,7 @@ export function PlatformEditorAutosaveForm({
               <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
             </div>
             <p className="schedule-all-footer__note">
-              Exact duplicates are ignored. Use the sticky action bar to schedule the ready channels.
+              Matching schedules are skipped automatically. Click Schedule Ready Channels when you're ready.
             </p>
           </div>
           {showScheduleAllError ? (
@@ -1085,32 +1086,6 @@ export function PlatformEditorAutosaveForm({
           </div>
         </div>
         <div className="form-stack platform-card__body">
-          {cloneSourceOptions.length > 0 ? (
-            <div className="attempt-panel">
-              <p className="attempt-panel__title">Start from another version</p>
-              <label className="field">
-                <span className="field__label">Saved source version</span>
-                <select
-                  className="field__input"
-                  defaultValue={cloneSourceOptions[0].platform}
-                  name="sourcePlatform"
-                >
-                  {cloneSourceOptions.map((option) => (
-                    <option key={option.platform} value={option.platform}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="table__subcopy">
-                Copies the saved text only into {activePlatformLabel} and saves the destination as
-                draft. Remembered {activePlatformLabel} accounts stay as they are.
-              </p>
-              <button className="button--ghost" formAction={cloneVariantIntoPlatform} type="submit">
-                Clone into {activePlatformLabel}
-              </button>
-            </div>
-          ) : null}
           {activePlatform === "youtube" ? (
             <label className="field">
               <span className="field__label">YouTube title</span>
@@ -1299,14 +1274,15 @@ export function PlatformEditorAutosaveForm({
           ) : null}
         </div>
 
-        <div className="attempt-panel schedule-panel">
-          <p className="attempt-panel__title">Schedule post</p>
+        <section className="schedule-panel">
+          <p className="editor-section-title">Schedule post</p>
           <div className="field">
             <span className="field__label">Connected accounts</span>
             <div className="account-checklist">
               {availableAccounts.length > 0 ? (
                 availableAccounts.map((account) => {
                   const inputId = `account-${activePlatform}-${account.id}`;
+                  const compactHandle = getCompactAccountHandle(account);
 
                   return (
                     <label className="account-choice" htmlFor={inputId} key={account.id}>
@@ -1347,11 +1323,11 @@ export function PlatformEditorAutosaveForm({
                       <span aria-hidden="true" className="account-choice__indicator">
                         <CheckIcon />
                       </span>
+                      <span aria-hidden="true" className="account-choice__avatar">
+                        {getCompactAccountAvatar(account)}
+                      </span>
                       <span className="account-choice__body">
-                        <span className="account-choice__label">{account.accountLabel}</span>
-                        {account.platformHandle ? (
-                          <span className="account-choice__meta">{account.platformHandle}</span>
-                        ) : null}
+                        <span className="account-choice__label">{compactHandle}</span>
                       </span>
                     </label>
                   );
@@ -1395,7 +1371,7 @@ export function PlatformEditorAutosaveForm({
           >
             Schedule post
           </button>
-        </div>
+        </section>
       </article>
     </form>
   );

@@ -56,10 +56,6 @@ export const dynamic = "force-dynamic";
 export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditorPlatform = (typeof EDITOR_PLATFORMS)[number];
-type CloneSourceOption = {
-  platform: EditorPlatform;
-  label: string;
-};
 type ScheduleAllPreflightCheck = {
   label: string;
   passed: boolean;
@@ -354,20 +350,6 @@ export function buildScheduleAllPreflightChecks(params: {
         : "Fail. Rules and account readiness must both pass before this platform can be scheduled.",
     },
   ];
-}
-
-export function getCloneSourceOptions(params: {
-  activePlatform: EditorPlatform;
-  savedPlatforms: EditorPlatform[];
-}): CloneSourceOption[] {
-  const savedPlatforms = new Set(params.savedPlatforms);
-
-  return EDITOR_PLATFORMS.filter(
-    (platform) => platform !== params.activePlatform && savedPlatforms.has(platform),
-  ).map((platform) => ({
-    platform,
-    label: getPlatformLabel(platform),
-  }));
 }
 
 export default async function ContentPage({ params, searchParams }: ContentPageProps) {
@@ -846,15 +828,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     (total, row) => total + row.eligiblePublicationCount,
     0,
   );
-  const cloneSourceOptions = getCloneSourceOptions({
-    activePlatform,
-    savedPlatforms: Array.from(variantsByPlatform.keys()),
-  });
-  const activeMediaCapabilitySummary = getMediaCapabilitySummary(
-    activePlatform,
-    activeEffectiveMedia.length,
-    activeEffectiveMedia.map((item) => item.kind),
-  );
   const activeMediaSelectionLimit = getPlatformMediaSelectionLimit(activePlatform);
   const canSelectMoreCustomMedia =
     activeMediaSelectionLimit === null || activeVariantMedia.length < activeMediaSelectionLimit;
@@ -1094,7 +1067,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 activePlatformLabel={activePlatformLabel}
                 activeVariantId={activeVariant?.id ?? null}
                 availableAccounts={availableAccounts}
-                cloneSourceOptions={cloneSourceOptions}
                 contentItemId={contentItem.id}
                 initialTitle={activeVariant?.title ?? ""}
                 initialBody={activeVariant?.body ?? contentItem.body}
@@ -1138,21 +1110,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 <p className="table__subcopy">Available accounts: {availableAccounts.length}</p>
               </div>
 
-              <div className="attempt-panel attempt-panel--media-hub">
-                <p className="attempt-panel__title">Media for this channel</p>
-                <p className="table__subcopy">
-                  Start with the media from the main post, then decide whether this
-                  channel should use it, skip it, or choose a custom selection.
-                </p>
-                <p className="table__subcopy">{activeMediaSourceLabel}</p>
-                <p className="table__subcopy">{activeMediaCapabilitySummary}</p>
+              <section className="content-workbench__section">
+                <p className="editor-section-title">Media for this channel</p>
+                <p className="content-workbench__section-copy">{activeMediaSourceLabel}</p>
                 <div className="media-mode-switch">
                   <form action={setVariantMediaMode}>
                     <input name="contentItemId" type="hidden" value={contentItem.id} />
                     <input name="platform" type="hidden" value={activePlatform} />
                     <input name="mediaMode" type="hidden" value="inherit" />
                     <button
-                      className="button--ghost"
+                      className="button--ghost media-mode-switch__button"
                       disabled={activeMediaMode === "inherit"}
                       type="submit"
                     >
@@ -1164,7 +1131,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <input name="platform" type="hidden" value={activePlatform} />
                     <input name="mediaMode" type="hidden" value="custom" />
                     <button
-                      className="button--ghost"
+                      className="button--ghost media-mode-switch__button"
                       disabled={activeMediaMode === "custom"}
                       type="submit"
                     >
@@ -1176,7 +1143,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <input name="platform" type="hidden" value={activePlatform} />
                     <input name="mediaMode" type="hidden" value="none" />
                     <button
-                      className="button--ghost"
+                      className="button--ghost media-mode-switch__button"
                       disabled={activeMediaMode === "none"}
                       type="submit"
                     >
@@ -1355,7 +1322,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     </p>
                   </div>
                 )}
-              </div>
+              </section>
 
               {activeVariantIssues.length > 0 ? (
                 <div className="attempt-panel">
