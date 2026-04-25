@@ -210,7 +210,65 @@ function getPlatformIcon(
 }
 
 function getAccountsToggleLabel(count: number) {
-  return count === 1 ? "View connected account" : `View connected accounts (${count})`;
+  return count === 1 ? "View connected account" : `Show ${count} linked accounts`;
+}
+
+function getAccountInitials(label: string) {
+  const parts = label
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (parts.length === 0) {
+    return "AC";
+  }
+
+  return parts.map((part) => part[0]?.toUpperCase() ?? "").join("");
+}
+
+function getAccountPreviewMeta(params: {
+  platformHandle: string | null;
+  platformDisplayName: string | null;
+  platformAccountId: string;
+}) {
+  return params.platformHandle ?? params.platformDisplayName ?? params.platformAccountId;
+}
+
+function getAccountHealthLabel(params: {
+  status: "active" | "reconnect_needed" | "disconnected" | "error";
+  authorizationStatus: "active" | "expired" | "revoked" | "error";
+  tokenExpiresAt: Date | null;
+}) {
+  if (params.status === "active" && params.authorizationStatus === "active") {
+    return "LIVE";
+  }
+
+  if (params.authorizationStatus === "expired") {
+    return "Expired";
+  }
+
+  if (params.authorizationStatus === "revoked" || params.authorizationStatus === "error") {
+    return "Reconnect";
+  }
+
+  if (params.status === "reconnect_needed" || params.status === "error") {
+    return "Needs attention";
+  }
+
+  if (params.status === "disconnected") {
+    return "Disconnected";
+  }
+
+  if (params.tokenExpiresAt) {
+    const diff = params.tokenExpiresAt.getTime() - Date.now();
+    const hours = Math.round(diff / (1000 * 60 * 60));
+
+    if (hours > 0 && hours <= 48) {
+      return `Expires in ${hours}h`;
+    }
+  }
+
+  return "Connected";
 }
 
 function getEmptyStateSentence(
@@ -333,38 +391,42 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   return (
     <main>
       <div className="shell workspace-page connections-page-shell">
-        <section className="connections-hero">
-          <div className="connections-hero__content">
-            <div className="connections-hero__copy">
-              <p className="hero__eyebrow">Connections</p>
-              <h1 className="connections-hero__title">
+        <section className="product-hero connections-hero">
+          <div className="product-hero__content connections-hero__content">
+            <div className="product-hero__copy connections-hero__copy">
+              <p className="product-eyebrow">Connections</p>
+              <h1 className="product-title connections-hero__title">
                 Keep the right accounts connected before it&apos;s time to post.
               </h1>
-              <p className="hero__copy">
+              <p className="product-subtitle connections-hero__subtitle">
                 Keep every publishing account in one place, catch reconnect issues before they block a post, and give your team one clear view of what is ready right now.
               </p>
               <div className="connections-hero__signals" aria-label="Connection highlights">
                 {connectionSignals.map((signal) => (
-                  <span className="connections-hero__tag" key={signal}>
+                  <span className="soft-pill soft-pill--neutral connections-hero__tag" key={signal}>
                     {signal}
                   </span>
                 ))}
               </div>
             </div>
-            <div className="connections-hero__metrics">
-              <article className="connections-hero__metric">
-                <p className="connections-hero__metric-label">Channels</p>
-                <p className="connections-hero__metric-value">
+            <div className="product-hero__metrics connections-hero__metrics">
+              <article className="metric-card connections-hero__metric">
+                <div className="metric-card__top">
+                  <p className="metric-card__label">Channels</p>
+                </div>
+                <p className="metric-card__value connections-hero__metric-value">
                   {state.status === "ready" ? state.platformCards.length : 7}
                 </p>
-                <p className="connections-hero__metric-copy">Available</p>
+                <p className="metric-card__subtext connections-hero__metric-copy">Available</p>
               </article>
-              <article className="connections-hero__metric">
-                <p className="connections-hero__metric-label">Connected</p>
-                <p className="connections-hero__metric-value">
+              <article className="metric-card connections-hero__metric">
+                <div className="metric-card__top">
+                  <p className="metric-card__label">Connected</p>
+                </div>
+                <p className="metric-card__value connections-hero__metric-value">
                   {state.status === "ready" ? state.summary.totalConnections : 0}
                 </p>
-                <p className="connections-hero__metric-copy">Linked</p>
+                <p className="metric-card__subtext connections-hero__metric-copy">Linked</p>
               </article>
             </div>
           </div>
@@ -436,12 +498,14 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
 
         <section className="panel section trust-surface connections-shell">
           <article className="connections-platforms">
-            <div className="connections-platforms__header">
-              <div>
-                <p className="section__eyebrow">Platforms</p>
-                <h2 className="section__title form-card__title">Review each platform and the accounts connected to it.</h2>
+            <div className="section-header connections-platforms__header">
+              <div className="section-header__copy">
+                <p className="section-header__eyebrow">Platforms</p>
+                <h2 className="section-header__title connections-platforms__title">
+                  Review each platform and the accounts connected to it.
+                </h2>
               </div>
-              <p className="connections-platforms__counter">
+              <p className="soft-pill soft-pill--neutral connections-platforms__counter">
                 {connectedPlatformCount} / {state.status === "ready" ? state.platformCards.length : 7} channels connected
               </p>
             </div>
@@ -487,106 +551,109 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                     </div>
                     <p className="platform-card__description">{getPlatformCardSentence(card.platform)}</p>
                     <div className="platform-card__linked-box">
-                      <span className="platform-card__linked-label">Linked accounts</span>
-                      <strong className="platform-card__linked-value">{card.accounts.length}</strong>
+                      <span className="platform-card__linked-label">
+                        {card.accounts.length} LINKED ACCOUNT{card.accounts.length === 1 ? "" : "S"}
+                      </span>
                     </div>
                     {card.accounts.length > 0 ? (
-                      <details className="platform-card__accounts-panel" open={Boolean(focusedAccount)}>
-                        <summary className="platform-card__accounts-summary">
-                          <span>{getAccountsToggleLabel(card.accounts.length)}</span>
-                          <span aria-hidden="true" className="platform-card__accounts-chevron">
-                            <svg fill="none" height="16" viewBox="0 0 20 20" width="16">
-                              <path
-                                d="M5 7.5L10 12.5L15 7.5"
-                                stroke="currentColor"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth="1.75"
-                              />
-                            </svg>
-                          </span>
-                        </summary>
-                        <div className="list-stack platform-card__accounts">
-                          {card.accounts.map((account) => (
-                            <div className="attempt-panel attempt-panel--account" key={account.id}>
-                              <div className="attempt-panel__row">
-                                <p className="attempt-panel__title">{account.accountLabel}</p>
-                                <span className={`status-pill status-pill--${account.status}`}>
-                                  {account.status}
+                      <>
+                        <div className="platform-card__accounts-preview">
+                          {card.accounts.slice(0, 2).map((account) => (
+                            <div className="platform-card__account-row" key={account.id}>
+                              <div className="platform-card__account-main">
+                                <span className="platform-card__account-avatar" aria-hidden="true">
+                                  {getAccountInitials(account.accountLabel)}
                                 </span>
-                              </div>
-                              {focusedAccount?.id === account.id ? (
-                                <div className="action-row">
-                                  <p className="table__subcopy">
-                                    This account opened Connections from Publishing.
-                                  </p>
-                                  <Link
-                                    className="button--ghost"
-                                    href={getReconnectHref({
-                                      platform: account.platform,
-                                      xConnectStartUrl,
-                                      linkedInConnectStartUrl,
-                                      instagramConnectStartUrl,
-                                      metaConnectStartUrl,
-                                      threadsConnectStartUrl,
-                                      tikTokConnectStartUrl,
-                                      youtubeConnectStartUrl,
+                                <div className="platform-card__account-copy">
+                                  <p className="platform-card__account-name">{account.accountLabel}</p>
+                                  <p className="platform-card__account-meta">
+                                    {getAccountPreviewMeta({
+                                      platformHandle: account.platformHandle,
+                                      platformDisplayName: account.platformDisplayName,
+                                      platformAccountId: account.platformAccountId,
                                     })}
-                                  >
-                                    Reconnect now
-                                  </Link>
-                                </div>
-                              ) : null}
-                              <p className="table__subcopy">
-                                {account.platformHandle ?? account.platformDisplayName ?? account.platformAccountId}
-                              </p>
-                              <div className="content-card__meta content-card__meta--compact">
-                                <span className="chip">Auth {account.authorizationStatus}</span>
-                                <span className="chip">Updated {formatDate(account.updatedAt)}</span>
-                                {account.tokenExpiresAt ? (
-                                  <span className="chip">Expires {formatDate(account.tokenExpiresAt)}</span>
-                                ) : null}
-                              </div>
-                              <details
-                                className="editor-panel"
-                                open={focusAccountId === account.id}
-                              >
-                                <summary className="editor-panel__summary">Rename</summary>
-                                {canManageConnections ? (
-                                  <form action={renameConnectedAccount} className="compact-form form-stack">
-                                    <input name="accountId" type="hidden" value={account.id} />
-                                    <label className="field">
-                                      <span className="field__label">Custom label</span>
-                                      <input
-                                        className="field__input"
-                                        defaultValue={account.accountLabel}
-                                        maxLength={255}
-                                        name="userLabel"
-                                        placeholder="myrand4acct"
-                                        type="text"
-                                      />
-                                    </label>
-                                    {feedback === "error" &&
-                                    focusAccountId === account.id &&
-                                    activeForm === "rename" ? (
-                                      <p className="form-feedback form-feedback--error">{message}</p>
-                                    ) : null}
-                                    <div className="action-row">
-                                      <button className="button" type="submit">
-                                        Save label
-                                      </button>
-                                    </div>
-                                  </form>
-                                ) : (
-                                  <p className="table__subcopy">
-                                    Only workspace owners can relabel or reconnect shared publishing accounts.
                                   </p>
-                                )}
-                              </details>
+                                </div>
+                              </div>
+                              <span className="platform-card__account-badge">
+                                {getAccountHealthLabel({
+                                  status: account.status,
+                                  authorizationStatus: account.authorizationStatus,
+                                  tokenExpiresAt: account.tokenExpiresAt,
+                                })}
+                              </span>
                             </div>
                           ))}
                         </div>
-                      </details>
+                        {card.accounts.length > 2 ? (
+                          <details className="platform-card__accounts-overlay">
+                            <summary className="platform-card__accounts-summary">
+                              <span>{getAccountsToggleLabel(card.accounts.length)}</span>
+                              <span aria-hidden="true" className="platform-card__accounts-chevron">
+                                <svg fill="none" height="16" viewBox="0 0 20 20" width="16">
+                                  <path
+                                    d="M5 7.5L10 12.5L15 7.5"
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="1.75"
+                                  />
+                                </svg>
+                              </span>
+                            </summary>
+                            <div className="platform-card__accounts-popover">
+                              <div className="platform-card__accounts-popover-header">
+                                <div>
+                                  <p className="platform-card__accounts-popover-title">
+                                    Linked accounts
+                                  </p>
+                                  <p className="platform-card__accounts-popover-copy">
+                                    Review every account connected to {card.label}.
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="platform-card__accounts-list">
+                                {card.accounts.map((account) => (
+                                  <div className="platform-card__account-row platform-card__account-row--overlay" key={account.id}>
+                                    <div className="platform-card__account-main">
+                                      <span className="platform-card__account-avatar" aria-hidden="true">
+                                        {getAccountInitials(account.accountLabel)}
+                                      </span>
+                                      <div className="platform-card__account-copy">
+                                        <p className="platform-card__account-name">{account.accountLabel}</p>
+                                        <p className="platform-card__account-meta">
+                                          {getAccountPreviewMeta({
+                                            platformHandle: account.platformHandle,
+                                            platformDisplayName: account.platformDisplayName,
+                                            platformAccountId: account.platformAccountId,
+                                          })}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <div className="platform-card__account-actions">
+                                      <span className="platform-card__account-badge">
+                                        {getAccountHealthLabel({
+                                          status: account.status,
+                                          authorizationStatus: account.authorizationStatus,
+                                          tokenExpiresAt: account.tokenExpiresAt,
+                                        })}
+                                      </span>
+                                      <button
+                                        aria-disabled="true"
+                                        className="platform-card__account-remove"
+                                        title="Disconnect controls are coming next."
+                                        type="button"
+                                      >
+                                        <span aria-hidden="true">×</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </details>
+                        ) : null}
+                      </>
                     ) : (
                       <div className="empty-state empty-state--subtle platform-card__empty-state">
                         <p className="table__copy">{getEmptyStateSentence(card.platform)}</p>

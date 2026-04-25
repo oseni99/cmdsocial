@@ -55,14 +55,14 @@ function DashboardPlatformIcon({
         <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
           <path
             d="M14.98 3.2H17.48L12.01 9.45L18.44 18H13.66L9.72 12.82L5.15 18H2.64L8.5 11.33L2.34 3.2H7.25L10.82 7.95L14.98 3.2Z"
-            fill="currentColor"
+            fill="#111111"
           />
         </svg>
       );
     case "linkedin":
       return (
         <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <rect fill="currentColor" height="14" rx="2.6" width="14" x="3" y="3" />
+          <rect fill="#0A66C2" height="14" rx="2.6" width="14" x="3" y="3" />
           <path
             d="M7.2 8.2V13M10 13V9.8C10 8.95 10.46 8.4 11.28 8.4C12.08 8.4 12.5 8.94 12.5 9.8V13M7.2 6.8C7.2 7.19 6.89 7.5 6.5 7.5C6.11 7.5 5.8 7.19 5.8 6.8C5.8 6.41 6.11 6.1 6.5 6.1C6.89 6.1 7.2 6.41 7.2 6.8Z"
             stroke="#fff"
@@ -103,7 +103,7 @@ function DashboardPlatformIcon({
         <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
           <path
             d="M13.86 8.45C13.72 6.9 12.82 5.71 11.52 5.08C10.36 4.52 8.95 4.44 7.62 4.86C5.45 5.54 4.02 7.49 4.02 9.81C4.02 12.45 5.98 14.55 8.62 14.55H8.65C10.84 14.55 12.6 13.56 13.37 11.88C13.94 10.62 14 9.2 13.86 8.45ZM8.72 12.88H8.7C7.02 12.88 5.79 11.61 5.79 9.85C5.79 8.27 6.72 6.95 8.15 6.5C9.02 6.22 9.93 6.28 10.7 6.65C11.44 7.01 11.98 7.71 12.13 8.65C11.97 8.59 11.79 8.55 11.59 8.52C11.24 7.62 10.34 7 9.19 7C7.75 7 6.66 8.08 6.66 9.5C6.66 10.87 7.65 11.92 8.94 11.92C9.73 11.92 10.44 11.49 10.88 10.82C11.23 10.89 11.51 11.01 11.71 11.17C11.19 12.22 10.1 12.88 8.72 12.88Z"
-            fill="currentColor"
+            fill="#111111"
           />
         </svg>
       );
@@ -136,16 +136,16 @@ function MetricCard({
   value,
 }: DashboardMetricCard) {
   return (
-    <article className="dashboard-metric-card">
-      <div className="dashboard-metric-card__top">
-        <p className="dashboard-metric-card__label">{label}</p>
+    <article className="metric-card dashboard-metric-card">
+      <div className="metric-card__top dashboard-metric-card__top">
+        <p className="metric-card__label dashboard-metric-card__label">{label}</p>
         <span
           aria-hidden="true"
           className={`dashboard-metric-card__indicator dashboard-metric-card__indicator--${indicator}`}
         />
       </div>
-      <p className="dashboard-metric-card__value">{value}</p>
-      <p className="dashboard-metric-card__subtext">{subtext}</p>
+      <p className="metric-card__value dashboard-metric-card__value">{value}</p>
+      <p className="metric-card__subtext dashboard-metric-card__subtext">{subtext}</p>
     </article>
   );
 }
@@ -394,21 +394,21 @@ export function DashboardView({
   return (
     <main>
       <div className="shell workspace-page dashboard-shell">
-        <section className="hero dashboard-executive">
-          <div className="hero__content dashboard-executive__content">
-            <div className="dashboard-executive__copy">
+        <section className="product-hero dashboard-executive">
+          <div className="product-hero__content dashboard-executive__content">
+            <div className="product-hero__copy dashboard-executive__copy">
               <div className="dashboard-executive__topline">
-                <span className="dashboard-executive__pill">• Dashboard</span>
+                <span className="soft-pill soft-pill--active dashboard-executive__pill">• Dashboard</span>
                 <span className="dashboard-executive__date">{currentDate}</span>
               </div>
-              <h1 className="dashboard-executive__title">
+              <h1 className="product-title dashboard-executive__title">
                 {greeting}, {queueSummary.userName}
               </h1>
-              <p className="hero__copy">
+              <p className="product-subtitle dashboard-executive__subtitle">
                 You have {queueSummary.scheduledToday} posts scheduled today and{" "}
                 {queueSummary.draftsWaiting} drafts waiting for review.
               </p>
-              <div className="hero__actions dashboard-executive__actions">
+              <div className="product-actions dashboard-executive__actions">
                 <Link className="button" href="/content">
                   Create a post
                 </Link>
@@ -417,7 +417,7 @@ export function DashboardView({
                 </Link>
               </div>
             </div>
-            <div className="dashboard-executive__metrics">
+            <div className="product-hero__metrics dashboard-executive__metrics">
               {metricCards.map((card) => (
                 <MetricCard key={card.label} {...card} />
               ))}
@@ -426,7 +426,7 @@ export function DashboardView({
         </section>
 
         {!onboardingDismissed && onboarding.items.length > 0 ? (
-          <section className="panel dashboard-onboarding">
+          <section className="product-surface dashboard-onboarding">
             <div className="dashboard-onboarding__top">
               <div className="dashboard-onboarding__progress">
                 <div
@@ -438,10 +438,10 @@ export function DashboardView({
                 >
                   <span>{onboarding.completionPercent}%</span>
                 </div>
-                <div className="dashboard-onboarding__copy">
-                  <p className="section__eyebrow">Getting started</p>
-                  <h2 className="dashboard-onboarding__title">{onboarding.title}</h2>
-                  <p className="dashboard-onboarding__subtitle">{onboarding.subtitle}</p>
+                <div className="section-header__copy dashboard-onboarding__copy">
+                  <p className="section-header__eyebrow">Getting started</p>
+                  <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
+                  <p className="section-header__subtitle dashboard-onboarding__subtitle">{onboarding.subtitle}</p>
                 </div>
               </div>
               <div className="dashboard-onboarding__actions">
@@ -482,10 +482,10 @@ export function DashboardView({
             <DashboardChart days={chartDays} />
 
             <section className="panel dashboard-feed">
-              <div className="dashboard-feed__header">
-                <div>
-                  <p className="section__eyebrow">Recent activity</p>
-                  <h2 className="section__title dashboard-feed__title">What changed in your workspace</h2>
+              <div className="section-header dashboard-feed__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Recent activity</p>
+                  <h2 className="section-header__title dashboard-feed__title">What changed in your workspace</h2>
                 </div>
               </div>
               <div className="dashboard-feed__list">
@@ -510,58 +510,70 @@ export function DashboardView({
 
           <aside className="dashboard-grid__secondary">
             <section className="panel dashboard-widget">
-              <div className="dashboard-widget__header">
-                <div>
-                  <p className="section__eyebrow">Scheduled queue</p>
-                  <h2 className="section__title dashboard-widget__title">What is coming up next</h2>
+              <div className="section-header dashboard-widget__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Scheduled queue</p>
+                  <h2 className="section-header__title dashboard-widget__title">What is coming up next</h2>
                 </div>
               </div>
               <div className="dashboard-widget__list">
-                {queueItems.map((item) => (
-                  <article className="dashboard-queue-item" key={item.id}>
-                    <div className="dashboard-queue-item__top">
-                      <span
-                        className={`status-pill ${
-                          item.status === "ready"
-                            ? "status-pill--ready"
-                            : "status-pill--needs_attention"
-                        }`}
-                      >
-                        {item.status === "ready" ? "Ready" : "Needs review"}
-                      </span>
-                      <span className="dashboard-queue-item__time">{item.timeLabel}</span>
-                    </div>
-                    <p className="dashboard-queue-item__title">{item.title}</p>
-                    <div className="dashboard-queue-item__platforms">
-                      {item.platforms.map((platform) => (
+                {queueItems.length > 0 ? (
+                  queueItems.map((item) => (
+                    <article className="dashboard-queue-item" key={item.id}>
+                      <div className="dashboard-queue-item__top">
                         <span
-                          className={`dashboard-platform-token dashboard-platform-token--${platform}`}
-                          key={`${item.id}-${platform}`}
+                          className={`status-pill ${
+                            item.status === "ready"
+                              ? "status-pill--ready"
+                              : "status-pill--needs_attention"
+                          }`}
                         >
-                          <DashboardPlatformIcon platform={platform} />
+                          {item.status === "ready" ? "Ready" : "Needs review"}
                         </span>
-                      ))}
-                    </div>
-                  </article>
-                ))}
+                        <span className="dashboard-queue-item__time">{item.timeLabel}</span>
+                      </div>
+                      <p className="dashboard-queue-item__title">{item.title}</p>
+                      <div className="dashboard-queue-item__platforms">
+                        {item.platforms.map((platform) => (
+                          <span
+                            className={`dashboard-platform-token dashboard-platform-token--${platform}`}
+                            key={`${item.id}-${platform}`}
+                          >
+                            <DashboardPlatformIcon platform={platform} />
+                          </span>
+                        ))}
+                      </div>
+                    </article>
+                  ))
+                ) : (
+                  <div className="dashboard-widget__empty">
+                    <span className="dashboard-widget__empty-icon" aria-hidden="true">
+                      <svg fill="none" viewBox="0 0 20 20">
+                        <rect height="11" rx="2" stroke="currentColor" strokeWidth="1.5" width="12.5" x="3.75" y="5.75" />
+                        <path d="M6.75 3.75V7M13.25 3.75V7M3.75 8.25H16.25" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
+                      </svg>
+                    </span>
+                    <p className="dashboard-widget__empty-copy">No posts scheduled for today.</p>
+                    <Link className="button--ghost dashboard-widget__empty-button" href="/content">
+                      Create a post
+                    </Link>
+                  </div>
+                )}
               </div>
             </section>
 
             <section className="panel dashboard-widget">
-              <div className="dashboard-widget__header">
-                <div>
-                  <p className="section__eyebrow">Platform health</p>
-                  <h2 className="section__title dashboard-widget__title">Connected channels</h2>
+              <div className="section-header dashboard-widget__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Platform health</p>
+                  <h2 className="section-header__title dashboard-widget__title">Connected channels</h2>
                 </div>
               </div>
               <div className="dashboard-widget__list">
                 {platformHealth.map((platform) => {
                   const content = (
                     <article className="dashboard-platform-row">
-                      <span
-                        className={`dashboard-platform-token dashboard-platform-token--${platform.platform}`}
-                        aria-hidden="true"
-                      >
+                      <span className="dashboard-platform-row__logo" aria-hidden="true">
                         <DashboardPlatformIcon platform={platform.platform} />
                       </span>
                       <div className="dashboard-platform-row__body">

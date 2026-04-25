@@ -13,20 +13,18 @@ import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 
 export const dynamic = "force-dynamic";
 
+type TargetPlatform =
+  | "linkedin"
+  | "x"
+  | "instagram"
+  | "facebook"
+  | "threads"
+  | "tiktok"
+  | "youtube";
+
 type ContentListPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
-
-function formatDate(date: Date | null) {
-  if (!date) {
-    return "Not set";
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
 
 function formatTimestamp(date: Date) {
   return new Intl.DateTimeFormat("en-US", {
@@ -37,7 +35,13 @@ function formatTimestamp(date: Date) {
   }).format(date);
 }
 
-function getContentLabel(body: string) {
+function getContentLabel(title: string | null, body: string) {
+  const compactTitle = title?.replace(/\s+/g, " ").trim();
+
+  if (compactTitle) {
+    return compactTitle.length > 64 ? `${compactTitle.slice(0, 64).trimEnd()}…` : compactTitle;
+  }
+
   const compact = body.replace(/\s+/g, " ").trim();
 
   if (!compact) {
@@ -68,6 +72,73 @@ function getSingleParam(
   }
 
   return value;
+}
+
+function StatusPill({
+  active = false,
+  count,
+  label,
+}: {
+  active?: boolean;
+  count: number;
+  label: string;
+}) {
+  return (
+    <span
+      className={`content-library-status-pill ${active ? "content-library-status-pill--active" : ""}`}
+    >
+      <span>{label}</span>
+      <span
+        className={`content-library-status-pill__count ${
+          active
+            ? "content-library-status-pill__count--active"
+            : "content-library-status-pill__count--inactive"
+        }`}
+      >
+        {count}
+      </span>
+    </span>
+  );
+}
+
+function getStatusLabel(status: "draft" | "ready" | "archived") {
+  if (status === "ready") {
+    return "Ready";
+  }
+
+  if (status === "archived") {
+    return "Archived";
+  }
+
+  return "Draft";
+}
+
+function getStatusCardClassName(status: "draft" | "ready" | "archived") {
+  if (status === "ready") {
+    return "content-library-card content-library-card--ready";
+  }
+
+  if (status === "archived") {
+    return "content-library-card content-library-card--archived";
+  }
+
+  return "content-library-card content-library-card--draft";
+}
+
+function getVisibleTargets(
+  targets: Array<{ id: number; platform: TargetPlatform; handle: string }>,
+) {
+  if (targets.length <= 3) {
+    return {
+      hiddenHandles: [] as string[],
+      visibleTargets: targets,
+    };
+  }
+
+  return {
+    hiddenHandles: targets.slice(2).map((target) => target.handle),
+    visibleTargets: targets.slice(0, 2),
+  };
 }
 
 function MetricIcon({ kind }: { kind: "posts" | "drafts" | "ready" | "published" }) {
@@ -102,7 +173,7 @@ function MetricIcon({ kind }: { kind: "posts" | "drafts" | "ready" | "published"
   }
 }
 
-function TargetIcon({ platform }: { platform: "x" | "linkedin" | "instagram" | "threads" | "facebook" }) {
+function TargetIcon({ platform }: { platform: TargetPlatform }) {
   switch (platform) {
     case "x":
       return (
@@ -149,6 +220,19 @@ function TargetIcon({ platform }: { platform: "x" | "linkedin" | "instagram" | "
           <path d="M10.85 14V10.42H12.28L12.5 8.83H10.85V7.85C10.85 7.39 11.07 7.07 11.82 7.07H12.67V5.62C12.51 5.6 12.08 5.56 11.46 5.56C10.03 5.56 9.12 6.4 9.12 8.08V8.83H7.84V10.42H9.12V14" fill="#fff" />
         </svg>
       );
+    case "tiktok":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path d="M11.58 5.12C12.1 6.05 13.01 6.7 14.15 6.89V8.64C13.25 8.58 12.34 8.3 11.58 7.8V11.87C11.58 13.99 9.98 15.59 7.92 15.59C5.87 15.59 4.27 13.99 4.27 11.94C4.27 9.99 5.72 8.48 7.64 8.29V10.16C6.82 10.34 6.23 11.04 6.23 11.94C6.23 12.95 6.99 13.71 7.92 13.71C8.94 13.71 9.63 13.01 9.63 11.94V4.17H11.58V5.12Z" fill="currentColor" />
+        </svg>
+      );
+    case "youtube":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path d="M17.13 6.31C16.78 5.37 16.05 4.63 15.11 4.29C13.41 3.67 10.67 3.67 10.67 3.67C10.67 3.67 7.92 3.67 6.22 4.29C5.28 4.63 4.55 5.37 4.2 6.31C3.58 8.01 3.58 10 3.58 10C3.58 10 3.58 11.99 4.2 13.69C4.55 14.63 5.28 15.37 6.22 15.71C7.92 16.33 10.67 16.33 10.67 16.33C10.67 16.33 13.41 16.33 15.11 15.71C16.05 15.37 16.78 14.63 17.13 13.69C17.75 11.99 17.75 10 17.75 10C17.75 10 17.75 8.01 17.13 6.31Z" fill="currentColor" />
+          <path d="M9.49 12.57L12.96 10L9.49 7.43V12.57Z" fill="#fff" />
+        </svg>
+      );
   }
 }
 
@@ -160,8 +244,6 @@ const contentMetricCards = [
 ];
 
 const inlineTargetPlatforms = ["x", "linkedin", "instagram", "threads", "facebook"] as const;
-const exampleTargets = ["x", "linkedin", "threads"] as const;
-
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getContentWorkspaceState();
@@ -169,7 +251,6 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const form = getSingleParam(resolvedSearchParams, "form");
-  const focusContentId = Number(getSingleParam(resolvedSearchParams, "focusContentId") ?? 0);
   const draftCount =
     state.status === "ready"
       ? state.items.filter((item) => item.status === "draft").length
@@ -201,20 +282,20 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           <span>Content</span>
         </nav>
 
-        <section className="hero content-library-hero">
-          <div className="hero__content content-library-hero__content">
-            <div className="content-library-hero__copy">
-              <p className="content-library-hero__pill">• Content library</p>
-              <h1 className="content-library-hero__title">
+        <section className="product-hero content-library-hero">
+          <div className="product-hero__content content-library-hero__content">
+            <div className="product-hero__copy content-library-hero__copy">
+              <p className="soft-pill soft-pill--active content-library-hero__pill">• Content library</p>
+              <h1 className="product-title content-library-hero__title">
                 <span className="content-library-hero__title-strong">Write once.</span>{" "}
                 <span className="content-library-hero__title-soft">Tailor everywhere.</span>
               </h1>
-              <p className="hero__copy">
+              <p className="product-subtitle content-library-hero__subtitle">
                 Build the core message once, then open any post when you want to adapt the wording,
                 media, and publishing setup for each channel.
               </p>
             </div>
-            <div className="content-library-metrics">
+            <div className="product-hero__metrics content-library-metrics">
               {contentMetricCards.map((metric) => {
                 const value =
                   metric.key === "total"
@@ -226,12 +307,12 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                         : publishedThisWeekCount;
 
                 return (
-                  <article className="content-library-metric-card" key={metric.key}>
+                  <article className="metric-card content-library-metric-card" key={metric.key}>
                     <span className="content-library-metric-card__icon" aria-hidden="true">
                       <MetricIcon kind={metric.icon} />
                     </span>
-                    <p className="content-library-metric-card__label">{metric.label}</p>
-                    <p className="content-library-metric-card__value">{value}</p>
+                    <p className="metric-card__label content-library-metric-card__label">{metric.label}</p>
+                    <p className="metric-card__value content-library-metric-card__value">{value}</p>
                   </article>
                 );
               })}
@@ -252,7 +333,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </section>
         ) : null}
 
-        <section className="panel content-inline-composer">
+        <section className="product-surface content-inline-composer">
           <form action={createContent} className="content-inline-composer__form">
             <div className="content-inline-composer__header">
               <div className="content-inline-composer__identity">
@@ -274,7 +355,6 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
             ) : null}
 
             <label className="content-inline-composer__body">
-              <span className="sr-only">Create a new post</span>
               <textarea
                 className="content-inline-composer__textarea"
                 name="body"
@@ -329,8 +409,8 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </form>
         </section>
 
-        <section className="panel content-library-controls">
-          <div className="content-library-controls__search-row">
+        <section className="product-surface content-library-controls">
+          <div className="toolbar-row content-library-controls__search-row">
             <label className="content-library-search">
               <span aria-hidden="true" className="content-library-search__icon">
                 <svg fill="none" viewBox="0 0 20 20">
@@ -340,7 +420,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               </span>
               <input placeholder="Search posts, snippets, or recent drafts" type="search" />
             </label>
-            <div className="content-library-controls__buttons">
+            <div className="toolbar-row content-library-controls__buttons">
               <button className="button--ghost content-library-controls__ghost" type="button">
                 <span aria-hidden="true">
                   <svg fill="none" viewBox="0 0 20 20">
@@ -359,23 +439,23 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               </button>
             </div>
           </div>
-          <div className="content-library-controls__status-row" aria-label="Status filters">
-            <span className="content-library-status-pill content-library-status-pill--active">
-              All {totalCount}
-            </span>
-            <span className="content-library-status-pill">Drafts {draftCount}</span>
-            <span className="content-library-status-pill">Ready {readyCount}</span>
-            <span className="content-library-status-pill">Published {publishedThisWeekCount}</span>
-            <span className="content-library-status-pill">Archived {archivedCount}</span>
+          <div className="toolbar-row content-library-controls__status-row" aria-label="Status filters">
+            <StatusPill active count={totalCount} label="All" />
+            <StatusPill count={draftCount} label="Drafts" />
+            <StatusPill count={readyCount} label="Ready" />
+            <StatusPill count={publishedThisWeekCount} label="Published" />
+            <StatusPill count={archivedCount} label="Archived" />
           </div>
         </section>
 
         <section className="content-library-posts">
-          <div className="content-library-posts__header">
-            <div>
-              <p className="section__eyebrow">Your posts</p>
-              <h2 className="section__title form-card__title">Everything your workspace is working on</h2>
-              <p className="content-library__summary-copy">
+          <div className="section-header content-library-posts__header">
+            <div className="section-header__copy">
+              <p className="section-header__eyebrow">Your posts</p>
+              <h2 className="section-header__title content-library-posts__title">
+                Everything your workspace is working on
+              </h2>
+              <p className="section-header__subtitle content-library__summary-copy">
                 {totalCount} post{totalCount === 1 ? "" : "s"} total. {draftCount} draft
                 {draftCount === 1 ? "" : "s"} - {readyCount} ready to publish.
               </p>
@@ -388,39 +468,60 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
             </div>
           ) : (
             <div className="content-library-grid">
-              {state.items.map((contentItem) => (
-                <article className="content-library-card" key={contentItem.id}>
+              {state.items.map((contentItem) => {
+                const { hiddenHandles, visibleTargets } = getVisibleTargets(contentItem.targets);
+                const hiddenTargetsLabel = hiddenHandles.join(", ");
+
+                return (
+                <article className={getStatusCardClassName(contentItem.status)} key={contentItem.id}>
                   <div className="content-library-card__top">
+                    <h3 className="content-library-card__title">
+                      {getContentLabel(contentItem.title, contentItem.body)}
+                    </h3>
                     <span className="content-library-draft-pill">
-                      {contentItem.status === "ready" ? "Ready" : contentItem.status === "archived" ? "Archived" : "Draft"}
-                    </span>
-                    <span className="content-library-card__timestamp">
-                      {formatTimestamp(contentItem.updatedAt)}
+                      {getStatusLabel(contentItem.status)}
                     </span>
                   </div>
 
                   <div className="content-library-card__body">
-                    <h3 className="content-library-card__title">{getContentLabel(contentItem.body)}</h3>
                     <p className="content-library-card__snippet">{getContentPreview(contentItem.body)}</p>
+                    <p className="content-library-card__meta">
+                      Edited {formatTimestamp(contentItem.updatedAt)} • {contentItem.variantCount} variant
+                      {contentItem.variantCount === 1 ? "" : "s"}
+                    </p>
                   </div>
 
                   <div className="content-library-card__targets">
                     <div className="content-library-card__targets-row">
-                      <span className="content-library-card__targets-label">Targets</span>
-                      <span className="content-library-card__targets-count">
-                        {contentItem.variantCount} variant{contentItem.variantCount === 1 ? "" : "s"}
-                      </span>
+                      <span className="content-library-card__targets-label">Publishing to</span>
+                      <Link className="content-library-card__targets-manage" href={`/content/${contentItem.id}`}>
+                        Manage targets
+                      </Link>
                     </div>
-                    <div className="content-library-card__targets-icons">
-                      {exampleTargets.map((platform) => (
+                    <div className="content-library-card__target-list">
+                      {visibleTargets.length > 0 ? (
+                        visibleTargets.map((target) => (
+                          <span className="content-library-card__target-pill" key={target.id}>
+                            <span
+                              className={`content-library-card__target-icon content-library-card__target-icon--${target.platform}`}
+                              aria-hidden="true"
+                            >
+                              <TargetIcon platform={target.platform} />
+                            </span>
+                            <span className="content-library-card__target-handle">{target.handle}</span>
+                          </span>
+                        ))
+                      ) : (
+                        <span className="content-library-card__target-empty">No targets selected</span>
+                      )}
+                      {hiddenHandles.length > 0 ? (
                         <span
-                          key={platform}
-                          className={`content-inline-composer__target-icon content-inline-composer__target-icon--${platform}`}
-                          aria-hidden="true"
+                          className="content-library-card__target-pill content-library-card__target-pill--more"
+                          title={hiddenTargetsLabel}
                         >
-                          <TargetIcon platform={platform} />
+                          +{hiddenHandles.length} more
                         </span>
-                      ))}
+                      ) : null}
                     </div>
                   </div>
 
@@ -429,11 +530,32 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                       <Link className="button content-library-card__open" href={`/content/${contentItem.id}`}>
                         Open
                       </Link>
-                      <details
-                        className="editor-panel compact-form content-library-card__inline-edit"
-                        open={feedback === "error" && form === "edit" && focusContentId === contentItem.id}
-                      >
-                        <summary className="button--ghost content-library-card__summary-button">Edit</summary>
+                      <Link className="content-library-card__edit-button" href={`/content/${contentItem.id}`}>
+                        Edit
+                      </Link>
+                      {contentItem.status !== "ready" ? (
+                        <form action={setContentStatus}>
+                          <input name="contentId" type="hidden" value={contentItem.id} />
+                          <input name="status" type="hidden" value="ready" />
+                          <button className="content-library-card__ready-button" type="submit">
+                            Mark ready
+                          </button>
+                        </form>
+                      ) : (
+                        <form action={setContentStatus}>
+                          <input name="contentId" type="hidden" value={contentItem.id} />
+                          <input name="status" type="hidden" value="draft" />
+                          <button className="content-library-card__ready-button" type="submit">
+                            Move to draft
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                    <details className="editor-panel compact-form content-library-card__menu">
+                      <summary className="content-library-card__menu-button" aria-label={`More actions for ${getContentLabel(contentItem.title, contentItem.body)}`}>
+                        ...
+                      </summary>
+                      <div className="content-library-card__menu-panel">
                         <form action={updateContentListItem} className="form-stack compact-form content-library-card__edit-form">
                           <input name="contentId" type="hidden" value={contentItem.id} />
                           <label className="field">
@@ -449,46 +571,35 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                             Save content
                           </button>
                         </form>
-                      </details>
-                      <form action={duplicateContent}>
-                        <input name="contentId" type="hidden" value={contentItem.id} />
-                        <button className="button--ghost" type="submit">
-                          Duplicate
-                        </button>
-                      </form>
-                      {contentItem.status !== "archived" ? (
-                        <form action={setContentStatus}>
+                        <form action={duplicateContent}>
                           <input name="contentId" type="hidden" value={contentItem.id} />
-                          <input name="status" type="hidden" value="archived" />
-                          <button className="button--ghost" type="submit">
-                            Archive
+                          <button className="content-library-card__menu-action" type="submit">
+                            Duplicate
                           </button>
                         </form>
-                      ) : (
-                        <form action={setContentStatus}>
+                        {contentItem.status !== "archived" ? (
+                          <form action={setContentStatus}>
+                            <input name="contentId" type="hidden" value={contentItem.id} />
+                            <input name="status" type="hidden" value="archived" />
+                            <button className="content-library-card__menu-action" type="submit">
+                              Archive
+                            </button>
+                          </form>
+                        ) : null}
+                        <form action={deleteContent} className="form-stack compact-form content-library-card__delete-form">
                           <input name="contentId" type="hidden" value={contentItem.id} />
-                          <input name="status" type="hidden" value="draft" />
-                          <button className="button--ghost" type="submit">
-                            Restore
+                          <p className="table__subcopy">
+                            Delete is permanent. If this post already has publishing history, archive it instead.
+                          </p>
+                          <button className="content-library-card__menu-action content-library-card__menu-action--danger" type="submit">
+                            Confirm delete
                           </button>
                         </form>
-                      )}
-                    </div>
-                    <details className="editor-panel compact-form content-library-card__delete">
-                      <summary className="content-library-card__delete-button">Delete</summary>
-                      <form action={deleteContent} className="form-stack compact-form content-library-card__delete-form">
-                        <input name="contentId" type="hidden" value={contentItem.id} />
-                        <p className="table__subcopy">
-                          Delete is permanent. If this post already has publishing history, archive it instead.
-                        </p>
-                        <button className="button--ghost" type="submit">
-                          Confirm delete
-                        </button>
-                      </form>
+                      </div>
                     </details>
                   </div>
                 </article>
-              ))}
+              )})}
 
               <article className="content-library-add-card">
                 <div className="content-library-add-card__inner">

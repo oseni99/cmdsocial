@@ -8,7 +8,6 @@ import type { YouTubePrivacyStatus } from "@/lib/content/variant-settings";
 
 import {
   autosaveVariant,
-  cloneVariantIntoPlatform,
   scheduleVariantPublication,
   upsertVariant,
 } from "./actions";
@@ -35,11 +34,6 @@ type ScheduleAllRow = {
   }>;
 };
 
-type CloneSourceOption = {
-  platform: EditorPlatform;
-  label: string;
-};
-
 type AvailableAccount = {
   id: number;
   accountLabel: string;
@@ -58,7 +52,6 @@ type PlatformEditorAutosaveFormProps = {
   initialYouTubePlaylistId: string;
   initialYouTubePlaylistConnectedAccountId: number | null;
   availableAccounts: AvailableAccount[];
-  cloneSourceOptions: CloneSourceOption[];
   initialSelectedConnectedAccountIds: number[];
   platformOptions: PlatformOption[];
   scheduleAllRows: ScheduleAllRow[];
@@ -97,6 +90,7 @@ type SchedulePopoverSelectProps = {
   value: string;
   options: ScheduleSelectOption[];
   onChange: (value: string) => void;
+  onOpenChange?: (open: boolean) => void;
 };
 
 type ScheduleDatePopoverProps = {
@@ -104,6 +98,7 @@ type ScheduleDatePopoverProps = {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
+  onOpenChange?: (open: boolean) => void;
 };
 
 function buildScheduledForValue(date: string, time: string) {
@@ -205,6 +200,7 @@ function ScheduleDatePopover({
   placeholder,
   value,
   onChange,
+  onOpenChange,
 }: ScheduleDatePopoverProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -230,6 +226,10 @@ function ScheduleDatePopover({
       setViewMonth(selectedDate);
     }
   }, [selectedDate]);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
 
   useEffect(() => {
     if (!open) {
@@ -265,10 +265,10 @@ function ScheduleDatePopover({
         className={`schedule-popover__trigger ${value ? "" : "schedule-popover__trigger--placeholder"}`}
         onClick={() => setOpen((current) => !current)}
         type="button"
-      >
+        >
         <span>{selectedDate ? formatScheduleDateLabel(value) : placeholder}</span>
         <span aria-hidden="true" className="schedule-popover__chevron">
-          {open ? "▴" : "▾"}
+          <ChevronDownIcon />
         </span>
       </button>
       {open ? (
@@ -335,7 +335,7 @@ function buildScheduleTimeOptions() {
   const options: ScheduleSelectOption[] = [];
 
   for (let hour = 0; hour < 24; hour += 1) {
-    for (let minute = 0; minute < 60; minute += 15) {
+    for (let minute = 0; minute < 60; minute += 1) {
       const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
       const label = new Intl.DateTimeFormat("en-US", {
         hour: "numeric",
@@ -355,10 +355,15 @@ function SchedulePopoverSelect({
   value,
   options,
   onChange,
+  onOpenChange,
 }: SchedulePopoverSelectProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const selectedOption = options.find((option) => option.value === value) ?? null;
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
 
   useEffect(() => {
     if (!open) {
@@ -394,10 +399,10 @@ function SchedulePopoverSelect({
         className={`schedule-popover__trigger ${value ? "" : "schedule-popover__trigger--placeholder"}`}
         onClick={() => setOpen((current) => !current)}
         type="button"
-      >
+        >
         <span>{selectedOption?.label ?? placeholder}</span>
         <span aria-hidden="true" className="schedule-popover__chevron">
-          {open ? "▴" : "▾"}
+          <ChevronDownIcon />
         </span>
       </button>
       {open ? (
@@ -447,6 +452,170 @@ function buildSnapshot(
 
 function buildPlatformPath(contentItemId: number, platform: EditorPlatform) {
   return `/content/${contentItemId}?platform=${platform}`;
+}
+
+function getCompactAccountHandle(account: AvailableAccount) {
+  return account.platformHandle?.trim() || account.accountLabel;
+}
+
+function getCompactAccountAvatar(account: AvailableAccount) {
+  const source = getCompactAccountHandle(account).replace(/^@/, "").trim();
+  return source.charAt(0).toUpperCase() || "?";
+}
+
+function PlatformLogo({
+  platform,
+}: {
+  platform: EditorPlatform;
+}) {
+  switch (platform) {
+    case "x":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M14.98 3.2H17.48L12.01 9.45L18.44 18H13.66L9.72 12.82L5.15 18H2.64L8.5 11.33L2.34 3.2H7.25L10.82 7.95L14.98 3.2Z"
+            fill="#111111"
+          />
+        </svg>
+      );
+    case "linkedin":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <rect fill="#0A66C2" height="14" rx="2.6" width="14" x="3" y="3" />
+          <path
+            d="M7.2 8.2V13M10 13V9.8C10 8.95 10.46 8.4 11.28 8.4C12.08 8.4 12.5 8.94 12.5 9.8V13M7.2 6.8C7.2 7.19 6.89 7.5 6.5 7.5C6.11 7.5 5.8 7.19 5.8 6.8C5.8 6.41 6.11 6.1 6.5 6.1C6.89 6.1 7.2 6.41 7.2 6.8Z"
+            stroke="#fff"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.3"
+          />
+        </svg>
+      );
+    case "instagram":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <defs>
+            <linearGradient id="edit-post-instagram-gradient" x1="3" x2="17" y1="17" y2="3">
+              <stop offset="0%" stopColor="#F58529" />
+              <stop offset="45%" stopColor="#DD2A7B" />
+              <stop offset="100%" stopColor="#515BD4" />
+            </linearGradient>
+          </defs>
+          <rect
+            fill="url(#edit-post-instagram-gradient)"
+            height="14"
+            rx="4"
+            width="14"
+            x="3"
+            y="3"
+          />
+          <rect height="8" rx="2.5" stroke="#fff" strokeWidth="1.4" width="8" x="6" y="6" />
+          <circle cx="10" cy="10" r="1.9" stroke="#fff" strokeWidth="1.4" />
+          <circle cx="13.5" cy="6.5" fill="#fff" r=".8" />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <circle cx="10" cy="10" fill="#1877F2" r="7" />
+          <path
+            d="M10.85 14V10.42H12.28L12.5 8.83H10.85V7.85C10.85 7.39 11.07 7.07 11.82 7.07H12.67V5.62C12.51 5.6 12.08 5.56 11.46 5.56C10.03 5.56 9.12 6.4 9.12 8.08V8.83H7.84V10.42H9.12V14"
+            fill="#fff"
+          />
+        </svg>
+      );
+    case "threads":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M13.86 8.45C13.72 6.9 12.82 5.71 11.52 5.08C10.36 4.52 8.95 4.44 7.62 4.86C5.45 5.54 4.02 7.49 4.02 9.81C4.02 12.45 5.98 14.55 8.62 14.55H8.65C10.84 14.55 12.6 13.56 13.37 11.88C13.94 10.62 14 9.2 13.86 8.45ZM8.72 12.88H8.7C7.02 12.88 5.79 11.61 5.79 9.85C5.79 8.27 6.72 6.95 8.15 6.5C9.02 6.22 9.93 6.28 10.7 6.65C11.44 7.01 11.98 7.71 12.13 8.65C11.97 8.59 11.79 8.55 11.59 8.52C11.24 7.62 10.34 7 9.19 7C7.75 7 6.66 8.08 6.66 9.5C6.66 10.87 7.65 11.92 8.94 11.92C9.73 11.92 10.44 11.49 10.88 10.82C11.23 10.89 11.51 11.01 11.71 11.17C11.19 12.22 10.1 12.88 8.72 12.88Z"
+            fill="#111111"
+          />
+        </svg>
+      );
+    case "tiktok":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M11.58 5.12C12.1 6.05 13.01 6.7 14.15 6.89V8.64C13.25 8.58 12.34 8.3 11.58 7.8V11.87C11.58 13.99 9.98 15.59 7.92 15.59C5.87 15.59 4.27 13.99 4.27 11.94C4.27 9.99 5.72 8.48 7.64 8.29V10.16C6.82 10.34 6.23 11.04 6.23 11.94C6.23 12.95 6.99 13.71 7.92 13.71C8.94 13.71 9.63 13.01 9.63 11.94V4.17H11.58V5.12Z"
+            fill="#111111"
+          />
+          <path
+            d="M11.02 5.62C11.54 6.55 12.46 7.2 13.59 7.39V9.14C12.69 9.08 11.78 8.8 11.02 8.3V12.36C11.02 14.49 9.43 16.08 7.36 16.08C5.31 16.08 3.72 14.49 3.72 12.44C3.72 10.49 5.16 8.98 7.09 8.79V10.65C6.26 10.84 5.68 11.54 5.68 12.44C5.68 13.45 6.43 14.21 7.36 14.21C8.39 14.21 9.08 13.5 9.08 12.44V4.67H11.02V5.62Z"
+            fill="#25F4EE"
+            opacity="0.78"
+          />
+          <path
+            d="M12.08 4.66C12.6 5.59 13.52 6.24 14.65 6.43V8.18C13.75 8.12 12.84 7.84 12.08 7.34V11.4C12.08 13.53 10.48 15.13 8.42 15.13C6.37 15.13 4.78 13.53 4.78 11.48C4.78 9.53 6.22 8.03 8.15 7.83V9.7C7.32 9.88 6.74 10.58 6.74 11.48C6.74 12.49 7.49 13.25 8.42 13.25C9.45 13.25 10.14 12.55 10.14 11.48V3.71H12.08V4.66Z"
+            fill="#FE2C55"
+            opacity="0.78"
+          />
+        </svg>
+      );
+    case "youtube":
+      return (
+        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
+          <path
+            d="M17.13 6.31C16.78 5.37 16.05 4.63 15.11 4.29C13.41 3.67 10.67 3.67 10.67 3.67C10.67 3.67 7.92 3.67 6.22 4.29C5.28 4.63 4.55 5.37 4.2 6.31C3.58 8.01 3.58 10 3.58 10C3.58 10 3.58 11.99 4.2 13.69C4.55 14.63 5.28 15.37 6.22 15.71C7.92 16.33 10.67 16.33 10.67 16.33C10.67 16.33 13.41 16.33 15.11 15.71C16.05 15.37 16.78 14.63 17.13 13.69C17.75 11.99 17.75 10 17.75 10C17.75 10 17.75 8.01 17.13 6.31Z"
+            fill="#FF0000"
+          />
+          <path d="M9.49 12.57L12.96 10L9.49 7.43V12.57Z" fill="#fff" />
+        </svg>
+      );
+  }
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" viewBox="0 0 16 16">
+      <path
+        d="M4 6.5L8 10L12 6.5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" viewBox="0 0 14 14">
+      <path
+        d="M3.2 7.2L5.7 9.7L10.8 4.6"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
+function AlertIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" viewBox="0 0 14 14">
+      <path
+        d="M7 4.1V7.2M7 9.75H7.01M6.16 1.93L1.67 10.01C1.3 10.68 1.79 11.5 2.56 11.5H11.44C12.21 11.5 12.7 10.68 12.33 10.01L7.84 1.93C7.46 1.24 6.54 1.24 6.16 1.93Z"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.25"
+      />
+    </svg>
+  );
+}
+
+function getScheduleBadgeClassName(tone: string) {
+  switch (tone) {
+    case "success":
+      return "schedule-all-choice__badge schedule-all-choice__badge--success";
+    case "active":
+      return "schedule-all-choice__badge schedule-all-choice__badge--active";
+    default:
+      return "schedule-all-choice__badge schedule-all-choice__badge--muted";
+  }
 }
 
 export function buildScheduleAllOverridesStorageKey(contentItemId: number) {
@@ -521,7 +690,6 @@ export function PlatformEditorAutosaveForm({
   initialYouTubePlaylistId,
   initialYouTubePlaylistConnectedAccountId,
   availableAccounts,
-  cloneSourceOptions,
   initialSelectedConnectedAccountIds,
   platformOptions,
   scheduleAllRows,
@@ -574,6 +742,8 @@ export function PlatformEditorAutosaveForm({
   const [platformScheduleDate, setPlatformScheduleDate] = useState("");
   const [platformScheduleTime, setPlatformScheduleTime] = useState("");
   const [bulkScheduleOpen, setBulkScheduleOpen] = useState(showScheduleAllError);
+  const [bulkDatePopoverOpen, setBulkDatePopoverOpen] = useState(false);
+  const [bulkTimePopoverOpen, setBulkTimePopoverOpen] = useState(false);
 
   const currentSnapshot = useMemo(
     () =>
@@ -757,6 +927,9 @@ export function PlatformEditorAutosaveForm({
             href={buildPlatformPath(contentItemId, platform.platform)}
             key={platform.platform}
           >
+            <span aria-hidden="true" className="platform-tab__logo">
+              <PlatformLogo platform={platform.platform} />
+            </span>
             {platform.label}
           </Link>
         ))}
@@ -829,19 +1002,20 @@ export function PlatformEditorAutosaveForm({
                   type="checkbox"
                   value={row.platform}
                 />
+                <span aria-hidden="true" className="schedule-all-choice__indicator">
+                  <CheckIcon />
+                </span>
                 <span className="schedule-all-choice__body">
                   <span className="schedule-all-choice__top">
-                    <span className="schedule-all-choice__label">{row.label}</span>
-                    <span
-                      className={`schedule-all-choice__badge schedule-all-choice__badge--${row.badgeTone}`}
-                    >
-                      {row.badgeLabel}
+                    <span className="schedule-all-choice__heading">
+                      <span aria-hidden="true" className="schedule-all-choice__logo">
+                        <PlatformLogo platform={row.platform} />
+                      </span>
+                      <span className="schedule-all-choice__label">{row.label}</span>
                     </span>
+                    <span className={getScheduleBadgeClassName(row.badgeTone)}>{row.badgeLabel}</span>
                   </span>
                   <span className="schedule-all-choice__meta">{row.summary}</span>
-                  <span className="schedule-all-choice__meta">
-                    Preflight: {row.preflightStatus === "pass" ? "Pass" : "Needs fixes"}
-                  </span>
                   <span className="schedule-all-preflight">
                     {row.preflightChecks.map((check) => (
                       <span
@@ -852,8 +1026,11 @@ export function PlatformEditorAutosaveForm({
                         }`}
                         key={`${row.platform}-${check.label}`}
                       >
-                        <span className="schedule-all-preflight__label">
-                          {check.passed ? "OK" : "Fix"} {check.label}
+                        <span
+                          aria-hidden="true"
+                          className="schedule-all-preflight__icon"
+                        >
+                          {check.passed ? <CheckIcon /> : <AlertIcon />}
                         </span>
                         <span className="schedule-all-preflight__detail">{check.detail}</span>
                       </span>
@@ -864,27 +1041,35 @@ export function PlatformEditorAutosaveForm({
             ))}
           </div>
           <div className="schedule-all-footer">
-            <div className="schedule-fields">
-              <ScheduleDatePopover
-                label="Publish date"
-                onChange={setScheduleAllDate}
-                placeholder="Choose a date"
-                value={scheduleAllDate}
-              />
-              <SchedulePopoverSelect
-                label="Publish time"
-                onChange={setScheduleAllTime}
-                options={scheduleTimeOptions}
-                placeholder="Choose a time"
-                value={scheduleAllTime}
-              />
+            <div
+              className={`schedule-fields ${
+                bulkDatePopoverOpen ? "schedule-fields--calendar-open" : ""
+              } ${bulkTimePopoverOpen ? "schedule-fields--menu-open" : ""}`.trim()}
+            >
+              <div className="schedule-field">
+                <ScheduleDatePopover
+                  label="Publish date"
+                  onChange={setScheduleAllDate}
+                  onOpenChange={setBulkDatePopoverOpen}
+                  placeholder="Choose a date"
+                  value={scheduleAllDate}
+                />
+              </div>
+              <div className="schedule-field">
+                <SchedulePopoverSelect
+                  label="Publish time"
+                  onChange={setScheduleAllTime}
+                  onOpenChange={setBulkTimePopoverOpen}
+                  options={scheduleTimeOptions}
+                  placeholder="Choose a time"
+                  value={scheduleAllTime}
+                />
+              </div>
               <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
             </div>
-            <div className="schedule-all-actions">
-              <p className="table__subcopy">
-                Exact duplicates are ignored. Use the sticky action bar to schedule the ready channels.
-              </p>
-            </div>
+            <p className="schedule-all-footer__note">
+              Matching schedules are skipped automatically. Click Schedule Ready Channels when you're ready.
+            </p>
           </div>
           {showScheduleAllError ? (
             <p className="form-feedback form-feedback--error">{scheduleAllErrorMessage}</p>
@@ -893,40 +1078,14 @@ export function PlatformEditorAutosaveForm({
         </div>
       </section>
 
-      <article className="card platform-card platform-card--active">
+      <article className="product-surface platform-card platform-card--active">
         <div className="platform-card__header">
-          <div>
-            <p className="section__eyebrow">{activePlatformLabel}</p>
-            <h3 className="card__title">{activePlatformLabel} version</h3>
+          <div className="section-header__copy">
+            <p className="section-header__eyebrow">{activePlatformLabel}</p>
+            <h3 className="section-header__title platform-card__title">{activePlatformLabel} version</h3>
           </div>
         </div>
-        <div className="compact-form form-stack">
-          {cloneSourceOptions.length > 0 ? (
-            <div className="attempt-panel">
-              <p className="attempt-panel__title">Start from another version</p>
-              <label className="field">
-                <span className="field__label">Saved source version</span>
-                <select
-                  className="field__input"
-                  defaultValue={cloneSourceOptions[0].platform}
-                  name="sourcePlatform"
-                >
-                  {cloneSourceOptions.map((option) => (
-                    <option key={option.platform} value={option.platform}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="table__subcopy">
-                Copies the saved text only into {activePlatformLabel} and saves the destination as
-                draft. Remembered {activePlatformLabel} accounts stay as they are.
-              </p>
-              <button className="button--ghost" formAction={cloneVariantIntoPlatform} type="submit">
-                Clone into {activePlatformLabel}
-              </button>
-            </div>
-          ) : null}
+        <div className="form-stack platform-card__body">
           {activePlatform === "youtube" ? (
             <label className="field">
               <span className="field__label">YouTube title</span>
@@ -1115,14 +1274,15 @@ export function PlatformEditorAutosaveForm({
           ) : null}
         </div>
 
-        <div className="attempt-panel schedule-panel">
-          <p className="attempt-panel__title">Schedule post</p>
+        <section className="schedule-panel">
+          <p className="editor-section-title">Schedule post</p>
           <div className="field">
             <span className="field__label">Connected accounts</span>
             <div className="account-checklist">
               {availableAccounts.length > 0 ? (
                 availableAccounts.map((account) => {
                   const inputId = `account-${activePlatform}-${account.id}`;
+                  const compactHandle = getCompactAccountHandle(account);
 
                   return (
                     <label className="account-choice" htmlFor={inputId} key={account.id}>
@@ -1160,11 +1320,14 @@ export function PlatformEditorAutosaveForm({
                         type="checkbox"
                         value={account.id}
                       />
+                      <span aria-hidden="true" className="account-choice__indicator">
+                        <CheckIcon />
+                      </span>
+                      <span aria-hidden="true" className="account-choice__avatar">
+                        {getCompactAccountAvatar(account)}
+                      </span>
                       <span className="account-choice__body">
-                        <span className="account-choice__label">{account.accountLabel}</span>
-                        {account.platformHandle ? (
-                          <span className="account-choice__meta">{account.platformHandle}</span>
-                        ) : null}
+                        <span className="account-choice__label">{compactHandle}</span>
                       </span>
                     </label>
                   );
@@ -1208,7 +1371,7 @@ export function PlatformEditorAutosaveForm({
           >
             Schedule post
           </button>
-        </div>
+        </section>
       </article>
     </form>
   );

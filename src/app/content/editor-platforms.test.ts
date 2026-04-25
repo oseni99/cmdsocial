@@ -4,25 +4,11 @@ import test from "node:test";
 import {
   buildScheduleAllPreflightChecks,
   EDITOR_PLATFORMS,
-  getCloneSourceOptions,
   getMediaCapabilitySummary,
 } from "./[id]/page";
 
 test("threads, tiktok, and youtube are exposed as real content editor platforms", () => {
   assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"]);
-});
-
-test("clone sources only include other saved platform versions", () => {
-  assert.deepEqual(
-    getCloneSourceOptions({
-      activePlatform: "threads",
-      savedPlatforms: ["x", "threads", "facebook"],
-    }),
-    [
-      { platform: "x", label: "X" },
-      { platform: "facebook", label: "Facebook" },
-    ],
-  );
 });
 
 test("threads media copy reflects live video and mixed-carousel support", () => {

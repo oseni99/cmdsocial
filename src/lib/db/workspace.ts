@@ -12,8 +12,10 @@ import {
 import { getDb } from "./client";
 import { getDatabaseSetupHint } from "./config";
 import {
+  connectedAccounts,
   contentItems,
   users,
+  variantPreferredAccounts,
   variants,
   workspaceMemberships,
   workspaces,
@@ -286,6 +288,11 @@ export async function getContentWorkspaceState(): Promise<
       createdAt: Date;
       updatedAt: Date;
       variantCount: number;
+      targets: Array<{
+        id: number;
+        platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
+        handle: string;
+      }>;
     }>
   >
 > {
@@ -315,6 +322,55 @@ export async function getContentWorkspaceState(): Promise<
       .groupBy(contentItems.id)
       .orderBy(desc(contentItems.updatedAt));
 
+    const contentIds = rows.map((row) => row.id);
+    const targetRows =
+      contentIds.length === 0
+        ? []
+        : await db
+            .select({
+              contentItemId: variants.contentItemId,
+              connectedAccountId: connectedAccounts.id,
+              platform: connectedAccounts.platform,
+              platformHandle: connectedAccounts.platformHandle,
+              platformDisplayName: connectedAccounts.platformDisplayName,
+              userLabel: connectedAccounts.userLabel,
+            })
+            .from(variantPreferredAccounts)
+            .innerJoin(variants, eq(variants.id, variantPreferredAccounts.variantId))
+            .innerJoin(
+              connectedAccounts,
+              eq(connectedAccounts.id, variantPreferredAccounts.connectedAccountId),
+            )
+            .where(inArray(variants.contentItemId, contentIds));
+
+    const targetsByContentId = new Map<
+      number,
+      Array<{
+        id: number;
+        platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
+        handle: string;
+      }>
+    >();
+
+    for (const row of targetRows) {
+      const existingTargets = targetsByContentId.get(row.contentItemId) ?? [];
+
+      if (existingTargets.some((target) => target.id === row.connectedAccountId)) {
+        continue;
+      }
+
+      existingTargets.push({
+        id: row.connectedAccountId,
+        platform: row.platform,
+        handle:
+          row.platformHandle
+          ?? row.platformDisplayName
+          ?? row.userLabel,
+      });
+
+      targetsByContentId.set(row.contentItemId, existingTargets);
+    }
+
     return {
       status: "ready",
       workspace,
@@ -326,6 +382,7 @@ export async function getContentWorkspaceState(): Promise<
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         variantCount: row.variantCount,
+        targets: targetsByContentId.get(row.id) ?? [],
       })),
     };
   } catch (error) {

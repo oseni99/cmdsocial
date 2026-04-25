@@ -56,10 +56,6 @@ export const dynamic = "force-dynamic";
 export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditorPlatform = (typeof EDITOR_PLATFORMS)[number];
-type CloneSourceOption = {
-  platform: EditorPlatform;
-  label: string;
-};
 type ScheduleAllPreflightCheck = {
   label: string;
   passed: boolean;
@@ -354,20 +350,6 @@ export function buildScheduleAllPreflightChecks(params: {
         : "Fail. Rules and account readiness must both pass before this platform can be scheduled.",
     },
   ];
-}
-
-export function getCloneSourceOptions(params: {
-  activePlatform: EditorPlatform;
-  savedPlatforms: EditorPlatform[];
-}): CloneSourceOption[] {
-  const savedPlatforms = new Set(params.savedPlatforms);
-
-  return EDITOR_PLATFORMS.filter(
-    (platform) => platform !== params.activePlatform && savedPlatforms.has(platform),
-  ).map((platform) => ({
-    platform,
-    label: getPlatformLabel(platform),
-  }));
 }
 
 export default async function ContentPage({ params, searchParams }: ContentPageProps) {
@@ -846,15 +828,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     (total, row) => total + row.eligiblePublicationCount,
     0,
   );
-  const cloneSourceOptions = getCloneSourceOptions({
-    activePlatform,
-    savedPlatforms: Array.from(variantsByPlatform.keys()),
-  });
-  const activeMediaCapabilitySummary = getMediaCapabilitySummary(
-    activePlatform,
-    activeEffectiveMedia.length,
-    activeEffectiveMedia.map((item) => item.kind),
-  );
   const activeMediaSelectionLimit = getPlatformMediaSelectionLimit(activePlatform);
   const canSelectMoreCustomMedia =
     activeMediaSelectionLimit === null || activeVariantMedia.length < activeMediaSelectionLimit;
@@ -875,13 +848,15 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   return (
     <main>
       <div className="shell workspace-page">
-        <section className="content-detail-header">
-          <h1 className="content-detail-header__title">Edit Post</h1>
+        <section className="section-header content-detail-header">
+          <div className="section-header__copy">
+            <h1 className="section-header__title content-detail-header__title">Edit Post</h1>
+          </div>
           <div className="content-detail-summary">
-            <span className="content-summary-pill">Stage {baseStatus}</span>
-            <span className="content-summary-pill">Channels {variantsByPlatform.size}</span>
-            <span className="content-summary-pill">Posts {publicationRows.length}</span>
-            <span className="content-summary-pill">Active {activePlatformLabel}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Stage {baseStatus}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Channels {variantsByPlatform.size}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Posts {publicationRows.length}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">Active {activePlatformLabel}</span>
           </div>
         </section>
 
@@ -900,12 +875,12 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
         <section className="content-detail-shell">
           <div className="content-detail-column content-detail-column--global">
-            <article className="card form-card content-sidebar">
-              <div>
-                <p className="section__eyebrow">Main post</p>
-                <h2 className="section__title form-card__title">Keep the original version strong.</h2>
+            <article className="product-surface content-sidebar content-sidebar--global">
+              <div className="section-header__copy content-sidebar__header">
+                <p className="section-header__eyebrow">Main post</p>
+                <h2 className="section-header__title content-sidebar__title">Keep the original version strong.</h2>
               </div>
-              <p className="card__copy">
+              <p className="section-header__subtitle content-sidebar__copy">
                 This is the base version every channel can start from. Keep the main message clean
                 here, then make channel-specific changes only when they actually help.
               </p>
@@ -923,13 +898,27 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 <p className="table__subcopy">
                   Upload media here once. Every channel can use it by default, override it, or skip it later.
                 </p>
-                <form action={uploadContentImage} className="form-stack compact-form">
+                <form action={uploadContentImage} className="form-stack">
                   <input name="contentItemId" type="hidden" value={contentItem.id} />
-                  <label className="field">
-                    <span className="field__label">Media file</span>
+                  <label className="media-dropzone field">
+                    <span aria-hidden="true" className="media-dropzone__icon">
+                      <svg fill="none" viewBox="0 0 24 24">
+                        <path
+                          d="M7.5 16.5L10.5 13.5L13 16L16.5 12.5L19.5 15.5M8 20H16C18.21 20 20 18.21 20 16V8C20 5.79 18.21 4 16 4H8C5.79 4 4 5.79 4 8V16C4 18.21 5.79 20 8 20ZM9 9.5C9 10.33 8.33 11 7.5 11C6.67 11 6 10.33 6 9.5C6 8.67 6.67 8 7.5 8C8.33 8 9 8.67 9 9.5Z"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.5"
+                        />
+                      </svg>
+                    </span>
+                    <span className="media-dropzone__title">Click or drag media here</span>
+                    <span className="media-dropzone__copy">
+                      PNG, JPG, WEBP, MP4, MOV, and WEBM source files are supported.
+                    </span>
                     <input
                       accept="image/*,video/mp4,video/quicktime,video/webm"
-                      className="field__input"
+                      className="media-dropzone__input"
                       name="image"
                       type="file"
                     />
@@ -1007,12 +996,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 )}
               </div>
 
-              <div className="metadata-grid content-sidebar__meta">
-                <p className="table__subcopy">Created: {formatDate(contentItem.createdAt)}</p>
-                <p className="table__subcopy">Updated: {formatDate(contentItem.updatedAt)}</p>
-                <p className="table__subcopy">
-                  Archived: {contentItem.archivedAt ? formatDate(contentItem.archivedAt) : "No"}
+              <div className="content-sidebar__meta">
+                <p className="content-sidebar__meta-row">
+                  <span>Created: {formatDate(contentItem.createdAt)}</span>
+                  <span>Updated: {formatDate(contentItem.updatedAt)}</span>
                 </p>
+                {contentItem.archivedAt ? (
+                  <p className="content-sidebar__meta-row content-sidebar__meta-row--single">
+                    <span>Archived: {formatDate(contentItem.archivedAt)}</span>
+                  </p>
+                ) : null}
               </div>
 
               <div className="content-detail-utilities">
@@ -1045,12 +1038,12 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           </div>
 
           <div className="content-detail-column content-detail-column--platform">
-            <article className="panel section content-workbench content-workbench--primary">
-              <div className="content-workbench__header">
-                <div>
-                  <p className="section__eyebrow">Current channel</p>
-                  <h2 className="section__title form-card__title">Edit the {activePlatformLabel} version.</h2>
-                  <p className="section__copy content-workbench__copy">
+            <article className="product-surface content-workbench content-workbench--primary">
+              <div className="section-header content-workbench__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Current channel</p>
+                  <h2 className="section-header__title content-workbench__title">Edit the {activePlatformLabel} version.</h2>
+                  <p className="section-header__subtitle content-workbench__copy">
                     Keep the active channel in focus here. Change the wording, account choice, and
                     scheduling for {activePlatformLabel} without losing the main post underneath it.
                   </p>
@@ -1074,7 +1067,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 activePlatformLabel={activePlatformLabel}
                 activeVariantId={activeVariant?.id ?? null}
                 availableAccounts={availableAccounts}
-                cloneSourceOptions={cloneSourceOptions}
                 contentItemId={contentItem.id}
                 initialTitle={activeVariant?.title ?? ""}
                 initialBody={activeVariant?.body ?? contentItem.body}
@@ -1118,21 +1110,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 <p className="table__subcopy">Available accounts: {availableAccounts.length}</p>
               </div>
 
-              <div className="attempt-panel attempt-panel--media-hub">
-                <p className="attempt-panel__title">Media for this channel</p>
-                <p className="table__subcopy">
-                  Start with the media from the main post, then decide whether this
-                  channel should use it, skip it, or choose a custom selection.
-                </p>
-                <p className="table__subcopy">{activeMediaSourceLabel}</p>
-                <p className="table__subcopy">{activeMediaCapabilitySummary}</p>
+              <section className="content-workbench__section">
+                <p className="editor-section-title">Media for this channel</p>
+                <p className="content-workbench__section-copy">{activeMediaSourceLabel}</p>
                 <div className="media-mode-switch">
                   <form action={setVariantMediaMode}>
                     <input name="contentItemId" type="hidden" value={contentItem.id} />
                     <input name="platform" type="hidden" value={activePlatform} />
                     <input name="mediaMode" type="hidden" value="inherit" />
                     <button
-                      className="button--ghost"
+                      className="button--ghost media-mode-switch__button"
                       disabled={activeMediaMode === "inherit"}
                       type="submit"
                     >
@@ -1144,7 +1131,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <input name="platform" type="hidden" value={activePlatform} />
                     <input name="mediaMode" type="hidden" value="custom" />
                     <button
-                      className="button--ghost"
+                      className="button--ghost media-mode-switch__button"
                       disabled={activeMediaMode === "custom"}
                       type="submit"
                     >
@@ -1156,7 +1143,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <input name="platform" type="hidden" value={activePlatform} />
                     <input name="mediaMode" type="hidden" value="none" />
                     <button
-                      className="button--ghost"
+                      className="button--ghost media-mode-switch__button"
                       disabled={activeMediaMode === "none"}
                       type="submit"
                     >
@@ -1335,7 +1322,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     </p>
                   </div>
                 )}
-              </div>
+              </section>
 
               {activeVariantIssues.length > 0 ? (
                 <div className="attempt-panel">
@@ -1401,7 +1388,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             </div>
             <div className="content-sticky-actions__side content-sticky-actions__side--primary">
               <button
-                className="button--ghost"
+                className="button--ghost content-sticky-actions__ghost"
                 form="base-content-form"
                 name="intent"
                 type="submit"
@@ -1410,7 +1397,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 Save Draft
               </button>
               <button
-                className="button"
+                className="button content-sticky-actions__primary"
                 disabled={scheduleAllEligiblePlatformCount === 0}
                 form="platform-editor-form"
                 formAction={scheduleAllPublications}

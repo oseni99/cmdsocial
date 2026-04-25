@@ -23,18 +23,17 @@ function getGreeting(date: Date) {
   return "Good evening";
 }
 
-function getDisplayName(displayName: string | null, email: string) {
+function getPreferredFirstName(displayName: string | null, email: string) {
   if (displayName?.trim()) {
-    return displayName.trim();
+    const [firstName] = displayName.trim().split(/\s+/);
+    return firstName || displayName.trim();
   }
 
   const local = email.split("@")[0] ?? "there";
+  const [firstSegment] = local.split(/[._-]/).filter(Boolean);
+  const fallback = firstSegment ?? local;
 
-  return local
-    .split(/[._-]/)
-    .filter(Boolean)
-    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
-    .join(" ");
+  return fallback.charAt(0).toUpperCase() + fallback.slice(1);
 }
 
 function isSameDay(left: Date, right: Date) {
@@ -114,7 +113,7 @@ export default async function DashboardPage() {
     day: "numeric",
   }).format(now);
 
-  const userName = getDisplayName(session.displayName, session.email);
+  const userName = getPreferredFirstName(session.displayName, session.email);
 
   const draftsWaiting =
     contentState.status === "ready"
