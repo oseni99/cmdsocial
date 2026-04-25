@@ -4,14 +4,12 @@ import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { notFound } from "next/navigation";
 
 import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
-import { duplicateContent } from "../actions";
 import { BaseContentAutosaveForm } from "./base-content-autosave-form";
 import { ContentMediaDropzone } from "./content-media-dropzone";
+import { MediaLightboxTrigger } from "./media-lightbox-trigger";
 import { PlatformEditorAutosaveForm } from "./platform-editor-autosave-form";
 import {
   addSourceImageToVariantSelection,
-  deleteContentItem,
-  moveContentImage,
   moveVariantImage,
   removeContentImage,
   removeVariantImage,
@@ -172,17 +170,19 @@ function renderMediaPreview(params: {
   kind: "image" | "video";
   originalFilename: string | null;
   sortOrder: number;
+  compact?: boolean;
   videoMode?: "player" | "placeholder";
 }) {
   const sourceUrl = `/api/media/${params.mediaAssetId}`;
+  const previewSize = params.compact ? 48 : 160;
   const style = {
-    borderRadius: "1rem",
+    borderRadius: params.compact ? "0.75rem" : "1rem",
     display: "block",
-    height: "160px",
-    marginBottom: "0.75rem",
+    height: `${previewSize}px`,
+    marginBottom: params.compact ? "0" : "0.75rem",
     maxWidth: "100%",
     objectFit: "cover" as const,
-    width: "160px",
+    width: `${previewSize}px`,
   };
 
   if (params.kind === "video") {
@@ -192,7 +192,9 @@ function renderMediaPreview(params: {
       return (
         <div
           aria-label={params.originalFilename ?? `Video attachment ${params.sortOrder + 1}`}
-          className="media-preview media-preview--placeholder"
+          className={`media-preview media-preview--placeholder ${
+            params.compact ? "media-preview--compact" : ""
+          }`}
           style={style}
         >
           <span aria-hidden="true" className="media-preview__play">
@@ -213,11 +215,28 @@ function renderMediaPreview(params: {
   return (
     <Image
       alt={params.originalFilename ?? `Source attachment ${params.sortOrder + 1}`}
-      height={160}
+      height={previewSize}
       src={sourceUrl}
       style={style}
       unoptimized
-      width={160}
+      width={previewSize}
+    />
+  );
+}
+
+function renderCompactMediaThumbnail(params: {
+  mediaAssetId: number;
+  kind: "image" | "video";
+  originalFilename: string | null;
+  sortOrder: number;
+  storageKey: string;
+}) {
+  return (
+    <MediaLightboxTrigger
+      alt={params.originalFilename ?? `Source attachment ${params.sortOrder + 1}`}
+      filename={getMediaCardLabel(params.originalFilename, params.storageKey)}
+      kind={params.kind}
+      src={`/api/media/${params.mediaAssetId}`}
     />
   );
 }
@@ -899,60 +918,54 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   Upload media here once. Every channel can use it by default, override it, or skip it later.
                 </p>
                 <ContentMediaDropzone contentItemId={contentItem.id} />
-                {showMediaMessage && message ? (
+                {showMediaMessage && message && feedback === "error" ? (
                   <p
-                    className={`form-feedback ${
-                      feedback === "error" ? "form-feedback--error" : "form-feedback--success"
-                    }`}
+                    className="form-feedback form-feedback--error"
                   >
                     {message}
                   </p>
                 ) : null}
                 {contentMediaRows.length > 0 ? (
-                  <div className="list-stack">
+                  <div className="content-media-list">
+                    <p className="content-media-list__summary">Attached media</p>
                     {contentMediaRows.map((item, index) => (
-                      <div className="attempt-panel" key={item.mediaAssetId}>
-                        {renderMediaPreview({
-                          mediaAssetId: item.mediaAssetId,
+                      <div className="content-media-item" key={item.mediaAssetId}>
+                        {renderCompactMediaThumbnail({
                           kind: item.kind,
+                          mediaAssetId: item.mediaAssetId,
                           originalFilename: item.originalFilename,
                           sortOrder: item.sortOrder,
+                          storageKey: item.storageKey,
                         })}
-                        <p
-                          className="attempt-panel__title attempt-panel__title--media"
-                          title={item.originalFilename ?? item.storageKey}
-                        >
-                          {getMediaCardLabel(item.originalFilename, item.storageKey)}
-                        </p>
-                        <p className="table__subcopy">
-                          {item.mimeType} · Source #{item.sortOrder + 1}
-                        </p>
-                        <div className="action-row">
-                          <form action={moveContentImage}>
-                            <input name="contentItemId" type="hidden" value={contentItem.id} />
-                            <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                            <input name="direction" type="hidden" value="up" />
-                            <button className="button--ghost" disabled={index === 0} type="submit">
-                              Move up
-                            </button>
-                          </form>
-                          <form action={moveContentImage}>
-                            <input name="contentItemId" type="hidden" value={contentItem.id} />
-                            <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                            <input name="direction" type="hidden" value="down" />
-                            <button
-                              className="button--ghost"
-                              disabled={index === contentMediaRows.length - 1}
-                              type="submit"
-                            >
-                              Move down
-                            </button>
-                          </form>
+                        <div className="content-media-item__copy">
+                          <p
+                            className="content-media-item__title"
+                            title={item.originalFilename ?? item.storageKey}
+                          >
+                            {getMediaCardLabel(item.originalFilename, item.storageKey)}
+                          </p>
+                          <p className="content-media-item__meta">
+                            {item.mimeType} · Source #{item.sortOrder + 1}
+                          </p>
+                        </div>
+                        <div className="content-media-item__actions">
                           <form action={removeContentImage}>
                             <input name="contentItemId" type="hidden" value={contentItem.id} />
                             <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                            <button className="button--ghost" type="submit">
-                              Remove
+                            <button
+                              aria-label="Remove media"
+                              className="content-media-item__icon-button content-media-item__icon-button--danger"
+                              type="submit"
+                            >
+                              <svg fill="none" viewBox="0 0 16 16">
+                                <path
+                                  d="M6.5 2.75H9.5M3.75 4.5H12.25M5 4.5L5.5 12.25C5.54 12.84 6.03 13.3 6.63 13.3H9.37C9.97 13.3 10.46 12.84 10.5 12.25L11 4.5M6.5 7V10.5M9.5 7V10.5"
+                                  stroke="currentColor"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="1.4"
+                                />
+                              </svg>
                             </button>
                           </form>
                         </div>
@@ -977,33 +990,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   </p>
                 ) : null}
               </div>
-
-              <div className="content-detail-utilities">
-                <form action={duplicateContent}>
-                  <input name="contentId" type="hidden" value={contentItem.id} />
-                  <button className="button--ghost" type="submit">
-                    Duplicate content
-                  </button>
-                </form>
-                <Link className="button--ghost" href={contentItem.stage === "idea" ? "/ideas" : "/content"}>
-                  Back to {contentItem.stage === "idea" ? "Ideas" : "Content"}
-                </Link>
-              </div>
-
-              <details className="editor-panel compact-form" id="content-delete-panel">
-                <summary className="editor-panel__summary">Delete content</summary>
-                <form action={deleteContentItem} className="form-stack compact-form">
-                  <input name="contentItemId" type="hidden" value={contentItem.id} />
-                  <p className="table__subcopy">
-                    Delete is permanent. If this content already has publishing history, the app will block delete and ask you to archive it instead.
-                  </p>
-                  <div className="action-row">
-                    <button className="button--ghost" type="submit">
-                      Confirm delete
-                    </button>
-                  </div>
-                </form>
-              </details>
             </article>
           </div>
 
@@ -1126,7 +1112,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <div className="attempt-panel">
                       <p className="attempt-panel__title">Available source media</p>
                       <p className="table__subcopy">
-                        Choose which of the main post's media should appear on {activePlatformLabel}. This does not upload the file again.
+                        Select media from the main post to use on {activePlatformLabel}.
                       </p>
                       {activeMediaSelectionLimit !== null ? (
                         <p className="table__subcopy">
@@ -1138,45 +1124,68 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                         </p>
                       ) : null}
                       {contentMediaRows.length > 0 ? (
-                        <div className="list-stack">
+                        <div className="content-media-list">
                           {contentMediaRows.map((item) => (
-                            <div className="attempt-panel" key={`source-${item.mediaAssetId}`}>
-                              {renderMediaPreview({
-                                mediaAssetId: item.mediaAssetId,
+                            <div className="content-media-item" key={`source-${item.mediaAssetId}`}>
+                              {renderCompactMediaThumbnail({
                                 kind: item.kind,
+                                mediaAssetId: item.mediaAssetId,
                                 originalFilename: item.originalFilename,
                                 sortOrder: item.sortOrder,
-                                videoMode: "placeholder",
+                                storageKey: item.storageKey,
                               })}
-                              <p
-                                className="attempt-panel__title attempt-panel__title--media"
-                                title={item.originalFilename ?? item.storageKey}
-                              >
-                                {getMediaCardLabel(item.originalFilename, item.storageKey)}
-                              </p>
-                              <p className="table__subcopy">
-                                {item.mimeType} · Source #{item.sortOrder + 1}
-                              </p>
-                              <div className="action-row">
+                              <div className="content-media-item__copy">
+                                <p
+                                  className="content-media-item__title"
+                                  title={item.originalFilename ?? item.storageKey}
+                                >
+                                  {getMediaCardLabel(item.originalFilename, item.storageKey)}
+                                </p>
+                                <p className="content-media-item__meta">
+                                  {item.mimeType} · Source media #{item.sortOrder + 1}
+                                </p>
+                              </div>
+                              <div className="content-media-item__actions">
                                 <form action={addSourceImageToVariantSelection}>
                                   <input name="contentItemId" type="hidden" value={contentItem.id} />
                                   <input name="platform" type="hidden" value={activePlatform} />
                                   <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                                  <button
-                                    className="button--ghost"
-                                    disabled={
-                                      selectedCustomMediaIds.has(item.mediaAssetId) ||
-                                      (!canSelectMoreCustomMedia &&
-                                        !selectedCustomMediaIds.has(item.mediaAssetId))
-                                    }
-                                    type="submit"
-                                  >
-                                    {selectedCustomMediaIds.has(item.mediaAssetId)
-                                      ? "Already selected"
-                                      : !canSelectMoreCustomMedia
-                                        ? "Selection full"
-                                      : "Add to selection"}
-                                  </button>
+                                  {selectedCustomMediaIds.has(item.mediaAssetId) ? (
+                                    <div
+                                      aria-label="Already selected"
+                                      className="content-media-item__status-icon"
+                                      role="img"
+                                    >
+                                      <svg fill="none" viewBox="0 0 16 16">
+                                        <path
+                                          d="M3.75 8.5L6.75 11.5L12.25 5.5"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="1.6"
+                                        />
+                                      </svg>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      aria-label={
+                                        canSelectMoreCustomMedia ? "Add to selection" : "Selection full"
+                                      }
+                                      className="content-media-item__icon-button"
+                                      disabled={!canSelectMoreCustomMedia}
+                                      type="submit"
+                                    >
+                                      <svg fill="none" viewBox="0 0 16 16">
+                                        <path
+                                          d="M8 3.25V12.75M3.25 8H12.75"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="1.5"
+                                        />
+                                      </svg>
+                                    </button>
+                                  )}
                                 </form>
                               </div>
                             </div>
@@ -1194,36 +1203,51 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     <div className="attempt-panel">
                       <p className="attempt-panel__title">Custom selection</p>
                       <p className="table__subcopy">
-                        Reorder the media for this channel, or remove anything you no longer want to include.
+                        Arrange your {activePlatformLabel}-specific media order.
                       </p>
                       {activeVariantMedia.length > 0 ? (
-                        <div className="list-stack">
+                        <div className="content-media-list">
                           {activeVariantMedia.map((item, index) => (
-                            <div className="attempt-panel" key={`custom-${item.mediaAssetId}`}>
-                              {renderMediaPreview({
-                                mediaAssetId: item.mediaAssetId,
+                            <div className="content-media-item" key={`custom-${item.mediaAssetId}`}>
+                              {renderCompactMediaThumbnail({
                                 kind: item.kind,
+                                mediaAssetId: item.mediaAssetId,
                                 originalFilename: item.originalFilename,
                                 sortOrder: item.sortOrder,
-                                videoMode: "placeholder",
+                                storageKey: item.storageKey,
                               })}
-                              <p
-                                className="attempt-panel__title attempt-panel__title--media"
-                                title={item.originalFilename ?? item.storageKey}
-                              >
-                                {getMediaCardLabel(item.originalFilename, item.storageKey)}
-                              </p>
-                              <p className="table__subcopy">
-                                {item.mimeType} · Custom #{index + 1}
-                              </p>
-                              <div className="action-row">
+                              <div className="content-media-item__copy">
+                                <p
+                                  className="content-media-item__title"
+                                  title={item.originalFilename ?? item.storageKey}
+                                >
+                                  {getMediaCardLabel(item.originalFilename, item.storageKey)}
+                                </p>
+                                <p className="content-media-item__meta">
+                                  {item.mimeType} · Custom media #{index + 1}
+                                </p>
+                              </div>
+                              <div className="content-media-item__actions">
                                 <form action={moveVariantImage}>
                                   <input name="contentItemId" type="hidden" value={contentItem.id} />
                                   <input name="platform" type="hidden" value={activePlatform} />
                                   <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
                                   <input name="direction" type="hidden" value="up" />
-                                  <button className="button--ghost" disabled={index === 0} type="submit">
-                                    Move up
+                                  <button
+                                    aria-label="Move media up"
+                                    className="content-media-item__icon-button"
+                                    disabled={index === 0}
+                                    type="submit"
+                                  >
+                                    <svg fill="none" viewBox="0 0 16 16">
+                                      <path
+                                        d="M8 3.5L11.5 7M8 3.5L4.5 7M8 3.5V12.5"
+                                        stroke="currentColor"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth="1.5"
+                                      />
+                                    </svg>
                                   </button>
                                 </form>
                                 <form action={moveVariantImage}>
@@ -1232,19 +1256,40 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                                   <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
                                   <input name="direction" type="hidden" value="down" />
                                   <button
-                                    className="button--ghost"
+                                    aria-label="Move media down"
+                                    className="content-media-item__icon-button"
                                     disabled={index === activeVariantMedia.length - 1}
                                     type="submit"
                                   >
-                                    Move down
+                                    <svg fill="none" viewBox="0 0 16 16">
+                                      <path
+                                        d="M8 12.5L11.5 9M8 12.5L4.5 9M8 12.5V3.5"
+                                        stroke="currentColor"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth="1.5"
+                                      />
+                                    </svg>
                                   </button>
                                 </form>
                                 <form action={removeVariantImage}>
                                   <input name="contentItemId" type="hidden" value={contentItem.id} />
                                   <input name="platform" type="hidden" value={activePlatform} />
                                   <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                                  <button className="button--ghost" type="submit">
-                                    Remove
+                                  <button
+                                    aria-label="Remove media"
+                                    className="content-media-item__icon-button content-media-item__icon-button--danger"
+                                    type="submit"
+                                  >
+                                    <svg fill="none" viewBox="0 0 16 16">
+                                      <path
+                                        d="M6.5 2.75H9.5M3.75 4.5H12.25M5 4.5L5.5 12.25C5.54 12.84 6.03 13.3 6.63 13.3H9.37C9.97 13.3 10.46 12.84 10.5 12.25L11 4.5M6.5 7V10.5M9.5 7V10.5"
+                                        stroke="currentColor"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth="1.4"
+                                      />
+                                    </svg>
                                   </button>
                                 </form>
                               </div>
@@ -1261,25 +1306,27 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     </div>
                   </div>
                 ) : activeEffectiveMedia.length > 0 ? (
-                  <div className="list-stack">
+                  <div className="content-media-list">
                     {activeEffectiveMedia.map((item) => (
-                      <div className="attempt-panel" key={item.mediaAssetId}>
-                        {renderMediaPreview({
-                          mediaAssetId: item.mediaAssetId,
+                      <div className="content-media-item" key={item.mediaAssetId}>
+                        {renderCompactMediaThumbnail({
                           kind: item.kind,
+                          mediaAssetId: item.mediaAssetId,
                           originalFilename: item.originalFilename,
                           sortOrder: item.sortOrder,
-                          videoMode: "placeholder",
+                          storageKey: item.storageKey,
                         })}
-                        <p
-                          className="attempt-panel__title attempt-panel__title--media"
-                          title={item.originalFilename ?? item.storageKey}
-                        >
-                          {getMediaCardLabel(item.originalFilename, item.storageKey)}
-                        </p>
-                        <p className="table__subcopy">
-                          {item.mimeType} · {activeVariantMedia.length > 0 ? "Platform override" : "Source media"} #{item.sortOrder + 1}
-                        </p>
+                        <div className="content-media-item__copy">
+                          <p
+                            className="content-media-item__title"
+                            title={item.originalFilename ?? item.storageKey}
+                          >
+                            {getMediaCardLabel(item.originalFilename, item.storageKey)}
+                          </p>
+                          <p className="content-media-item__meta">
+                            {item.mimeType} · {activeVariantMedia.length > 0 ? "Platform override" : "Source media"} #{item.sortOrder + 1}
+                          </p>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1352,9 +1399,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   {contentItem.archivedAt ? "Restore" : "Archive"}
                 </button>
               </form>
-              <a className="content-sticky-actions__link" href="#content-delete-panel">
-                Delete
-              </a>
+              <Link className="content-sticky-actions__link" href={contentItem.stage === "idea" ? "/ideas" : "/content"}>
+                Back to {contentItem.stage === "idea" ? "Ideas" : "Content"}
+              </Link>
             </div>
             <div className="content-sticky-actions__side content-sticky-actions__side--primary">
               <button
@@ -1373,7 +1420,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 formAction={scheduleAllPublications}
                 type="submit"
               >
-                Schedule Ready Channels
+                Bulk Schedule Ready Channels
               </button>
             </div>
           </div>

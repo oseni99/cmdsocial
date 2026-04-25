@@ -1068,7 +1068,7 @@ export function PlatformEditorAutosaveForm({
               <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
             </div>
             <p className="schedule-all-footer__note">
-              Matching schedules are skipped automatically. Click Schedule Ready Channels when you're ready.
+              Matching schedules are skipped automatically. Click Bulk Schedule Ready Channels when you're ready.
             </p>
           </div>
           {showScheduleAllError ? (
