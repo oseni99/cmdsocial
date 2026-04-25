@@ -54,6 +54,8 @@ type PublishingHistoryTab =
   | "failed"
   | "paused";
 
+type PublishingHistorySort = "recent" | "oldest";
+
 const PUBLISHING_HISTORY_TABS: Array<{
   id: PublishingHistoryTab;
   label: string;
@@ -218,6 +220,55 @@ function getPublishingHistoryTab(rawValue: string | undefined): PublishingHistor
   }
 
   return "all";
+}
+
+function getPublishingHistorySort(rawValue: string | undefined): PublishingHistorySort {
+  return rawValue === "oldest" ? "oldest" : "recent";
+}
+
+function matchesPublishingHistoryTab(
+  status: PublicationItem["status"],
+  tab: PublishingHistoryTab,
+) {
+  switch (tab) {
+    case "scheduled":
+      return status === "scheduled";
+    case "sending":
+      return status === "publishing";
+    case "published":
+      return status === "published";
+    case "failed":
+      return status === "failed" || status === "reconnect_needed";
+    case "paused":
+      return status === "canceled";
+    case "all":
+    default:
+      return true;
+  }
+}
+
+function buildPublishingHistoryHref(params: {
+  q?: string;
+  sort?: PublishingHistorySort;
+  status?: PublishingHistoryTab;
+}) {
+  const searchParams = new URLSearchParams();
+  const q = params.q?.trim() ?? "";
+
+  if (params.status && params.status !== "all") {
+    searchParams.set("status", params.status);
+  }
+
+  if (q) {
+    searchParams.set("q", q);
+  }
+
+  if (params.sort && params.sort !== "recent") {
+    searchParams.set("sort", params.sort);
+  }
+
+  const query = searchParams.toString();
+  return query ? `/publishing?${query}` : "/publishing";
 }
 
 function getHistoryRowSecondaryAction(publication: PublicationItem) {
@@ -711,9 +762,11 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const now = new Date();
-  const initialTab = getPublishingHistoryTab(
+  const activeTab = getPublishingHistoryTab(
     getSingleParam(resolvedSearchParams, "status"),
   );
+  const activeSort = getPublishingHistorySort(getSingleParam(resolvedSearchParams, "sort"));
+  const query = getSingleParam(resolvedSearchParams, "q")?.trim() ?? "";
   const workerHealth =
     state.status === "ready" ? await getQueueWorkerHealthSummary(state.workspace.id) : null;
   const workerHeartbeat =
@@ -759,7 +812,55 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     (publication) =>
       publication.status === "failed" || publication.status === "reconnect_needed",
   );
-  const historyRows = publications.map((publication) => {
+  const historyCounts = PUBLISHING_HISTORY_TABS.reduce<Record<PublishingHistoryTab, number>>(
+    (result, tab) => {
+      result[tab.id] = publications.filter((publication) =>
+        matchesPublishingHistoryTab(publication.status, tab.id),
+      ).length;
+      return result;
+    },
+    {
+      all: 0,
+      scheduled: 0,
+      sending: 0,
+      published: 0,
+      failed: 0,
+      paused: 0,
+    },
+  );
+  const normalizedQuery = query.toLowerCase();
+  const filteredPublications = publications
+    .filter((publication) => {
+      if (!matchesPublishingHistoryTab(publication.status, activeTab)) {
+        return false;
+      }
+
+      if (!normalizedQuery) {
+        return true;
+      }
+
+      const title = getPublicationDisplayTitle({
+        variantTitle: publication.variantTitle,
+        contentItemTitle: publication.contentItemTitle,
+        variantBody: publication.variantBody,
+      });
+      const snippet = getBodyPreview(publication.variantBody, 110) ?? "";
+      const owner =
+        state.status === "ready"
+          ? state.workspace.ownerName ?? state.workspace.ownerEmail
+          : "Workspace";
+      const haystack =
+        `${title} ${snippet} ${owner} ${publication.variantPlatform} ${publication.connectionLabel}`.toLowerCase();
+
+      return haystack.includes(normalizedQuery);
+    })
+    .sort((left, right) => {
+      const leftTime = (left.publishedAt ?? left.scheduledFor).getTime();
+      const rightTime = (right.publishedAt ?? right.scheduledFor).getTime();
+
+      return activeSort === "oldest" ? leftTime - rightTime : rightTime - leftTime;
+    });
+  const historyRows = filteredPublications.map((publication) => {
     const secondaryAction = getHistoryRowSecondaryAction(publication);
 
     return {
@@ -1124,9 +1225,24 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 bulkDeleteAction={bulkDeletePublications}
                 bulkPauseAction={bulkPausePublications}
                 bulkRescheduleAction={bulkReschedulePublications}
-                initialTab={initialTab}
+                activeTab={activeTab}
+                activeSort={activeSort}
+                query={query}
                 rows={historyRows}
-                tabs={PUBLISHING_HISTORY_TABS}
+                tabs={PUBLISHING_HISTORY_TABS.map((tab) => ({
+                  ...tab,
+                  count: historyCounts[tab.id],
+                  href: buildPublishingHistoryHref({
+                    q: query,
+                    sort: activeSort,
+                    status: tab.id,
+                  }),
+                }))}
+                sortHref={buildPublishingHistoryHref({
+                  q: query,
+                  status: activeTab,
+                  sort: activeSort === "recent" ? "oldest" : "recent",
+                })}
               />
             </div>
           </>
