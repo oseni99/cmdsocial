@@ -4116,6 +4116,11 @@ main {
   border-color: rgba(0, 0, 0, 0.14);
 }
 
+.media-dropzone--active {
+  background: rgba(24, 226, 153, 0.08);
+  border-color: rgba(24, 226, 153, 0.42);
+}
+
 .media-dropzone__icon {
   display: inline-flex;
   align-items: center;
