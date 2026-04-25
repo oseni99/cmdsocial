@@ -80,7 +80,7 @@ export function ShellVisibility({
     setMobileMenuOpen(false);
   }, [pathname]);
 
-  if (!hasSession && isPublicExperiencePath(pathname)) {
+  if (isPublicExperiencePath(pathname)) {
     return <>{children}</>;
   }
 
