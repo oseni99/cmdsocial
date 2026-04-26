@@ -1,68 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { subscribeFacebookPageToFeedWebhook } from "./service";
+import {
+  buildConnectedAccountLabelCandidate,
+  normalizeConnectedAccountStorageText,
+  normalizeProviderAuthorizationStorageId,
+  normalizeProviderAuthorizationStorageText,
+} from "@/lib/connections/service";
 
-const originalFetch = globalThis.fetch;
-const originalMetaApiVersion = process.env.META_API_VERSION;
-
-test.afterEach(() => {
-  globalThis.fetch = originalFetch;
-
-  if (originalMetaApiVersion === undefined) {
-    delete process.env.META_API_VERSION;
-  } else {
-    process.env.META_API_VERSION = originalMetaApiVersion;
-  }
+test("connected account storage text is trimmed, nullable, and clamped to 255 characters", () => {
+  assert.equal(normalizeConnectedAccountStorageText(""), null);
+  assert.equal(normalizeConnectedAccountStorageText("   "), null);
+  assert.equal(normalizeConnectedAccountStorageText("  @creator  "), "@creator");
+  assert.equal(normalizeConnectedAccountStorageText("a".repeat(255)), "a".repeat(255));
+  assert.equal(normalizeConnectedAccountStorageText("a".repeat(260)), "a".repeat(255));
 });
 
-test("subscribes a Facebook Page to feed webhooks with the Page access token", async () => {
-  process.env.META_API_VERSION = "v25.0";
-  let call: {
-    url: string;
-    method: string;
-    body: string;
-  } | null = null;
-
-  globalThis.fetch = async (input, init) => {
-    call = {
-      url: typeof input === "string" ? input : input.toString(),
-      method: init?.method ?? "GET",
-      body:
-        init?.body instanceof URLSearchParams
-          ? init.body.toString()
-          : String(init?.body ?? ""),
-    };
-
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-  };
-
-  const result = await subscribeFacebookPageToFeedWebhook({
-    pageId: "page-123",
-    pageAccessToken: "page-access-token",
-  });
-
-  assert.equal(result.ok, true);
-  assert.deepEqual(call, {
-    url: "https://graph.facebook.com/v25.0/page-123/subscribed_apps",
-    method: "POST",
-    body: "access_token=page-access-token&subscribed_fields=feed",
-  });
+test("connected account label candidates preserve room for duplicate suffixes", () => {
+  assert.equal(buildConnectedAccountLabelCandidate("  Creator Label  "), "Creator Label");
+  assert.equal(
+    buildConnectedAccountLabelCandidate("a".repeat(255), 2),
+    `${"a".repeat(253)}_2`,
+  );
+  assert.equal(
+    buildConnectedAccountLabelCandidate("a".repeat(255), 999),
+    `${"a".repeat(251)}_999`,
+  );
 });
 
-test("returns a non-throwing failure result when the Page access token is missing", async () => {
-  const result = await subscribeFacebookPageToFeedWebhook({
-    pageId: "page-123",
-    pageAccessToken: null,
-  });
+test("provider authorization storage text is trimmed, nullable, and clamped to 255 characters", () => {
+  assert.equal(normalizeProviderAuthorizationStorageText(""), null);
+  assert.equal(normalizeProviderAuthorizationStorageText("   "), null);
+  assert.equal(normalizeProviderAuthorizationStorageText("  Creator Name  "), "Creator Name");
+  assert.equal(normalizeProviderAuthorizationStorageText("a".repeat(255)), "a".repeat(255));
+  assert.equal(normalizeProviderAuthorizationStorageText("a".repeat(260)), "a".repeat(255));
+});
 
-  assert.deepEqual(result, {
-    ok: false,
-    reason: "missing_page_access_token",
-  });
+test("provider authorization ids are clamped into a safe persisted value", () => {
+  assert.equal(normalizeProviderAuthorizationStorageId("  provider-user-123  "), "provider-user-123");
+  assert.equal(normalizeProviderAuthorizationStorageId("a".repeat(260)), "a".repeat(255));
 });

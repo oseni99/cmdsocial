@@ -7,6 +7,10 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db/client";
 import { requireWorkspaceOwner } from "@/lib/db/workspace";
 import {
+  isValidConnectedAccountLabel,
+  parsePositiveInteger,
+} from "@/lib/forms/server-action-validation";
+import {
   connectedAccounts,
   publications,
   variantPreferredAccounts,
@@ -51,10 +55,10 @@ function buildConnectionsPath(options: ConnectionsRedirectOptions = {}) {
 }
 
 export async function renameConnectedAccount(formData: FormData) {
-  const accountId = Number(readText(formData, "accountId"));
+  const accountId = parsePositiveInteger(readText(formData, "accountId"));
   const userLabel = readText(formData, "userLabel");
 
-  if (!accountId) {
+  if (accountId === null) {
     redirect(
       buildConnectionsPath({
         feedback: "error",
@@ -68,6 +72,17 @@ export async function renameConnectedAccount(formData: FormData) {
       buildConnectionsPath({
         feedback: "error",
         message: "Enter a label like myrand4acct so this account stays easy to identify.",
+        focusAccountId: accountId,
+        form: "rename",
+      }),
+    );
+  }
+
+  if (!isValidConnectedAccountLabel(userLabel)) {
+    redirect(
+      buildConnectionsPath({
+        feedback: "error",
+        message: "Use an account label between 1 and 255 characters.",
         focusAccountId: accountId,
         form: "rename",
       }),
@@ -162,9 +177,9 @@ const BLOCKING_REMOVE_PUBLICATION_STATUSES = [
 ] as const;
 
 export async function removeConnectedAccount(formData: FormData) {
-  const accountId = Number(readText(formData, "accountId"));
+  const accountId = parsePositiveInteger(readText(formData, "accountId"));
 
-  if (!accountId) {
+  if (accountId === null) {
     redirect(
       buildConnectionsPath({
         feedback: "error",

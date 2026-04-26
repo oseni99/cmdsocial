@@ -1076,10 +1076,13 @@ main {
 
 .dashboard-executive__content {
   align-items: end;
+  gap: 1.5rem;
 }
 
 .dashboard-executive__copy {
   gap: 1rem;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .dashboard-executive__topline {
@@ -1100,9 +1103,9 @@ main {
 }
 
 .dashboard-executive__title {
-  max-width: 12ch;
-  font-size: clamp(2.8rem, 5vw, 4.4rem);
-  line-height: 1.02;
+  max-width: none;
+  font-size: 1.875rem;
+  line-height: 1.1;
 }
 
 .publication-detail-page {
@@ -1392,11 +1395,10 @@ main {
 .dashboard-onboarding {
   display: grid;
   gap: 1rem;
-  padding: 1.35rem 1.4rem;
-  border: 1px solid var(--line);
-  background:
-    radial-gradient(circle at top left, rgba(24, 226, 153, 0.08), transparent 28%),
-    #ffffff;
+  padding: 1.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: var(--radius-xl);
+  background: #ffffff;
   color: var(--ink);
   box-shadow: var(--shadow);
 }
@@ -1442,6 +1444,7 @@ main {
 
 .dashboard-onboarding__copy {
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .dashboard-onboarding__title {
@@ -1466,8 +1469,8 @@ main {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-pill);
-  background: #111827;
-  padding: 0.74rem 1.05rem;
+  background: var(--ink);
+  padding: 0.8rem 1.2rem;
   color: #fff;
   font-size: 0.94rem;
   font-weight: 500;
@@ -1536,6 +1539,20 @@ main {
 .dashboard-grid {
   display: grid;
   gap: 1.5rem;
+}
+
+@media (min-width: 48rem) {
+  .dashboard-executive__title {
+    font-size: 2.25rem;
+    line-height: 1.08;
+  }
+}
+
+@media (min-width: 64rem) {
+  .dashboard-executive__title {
+    font-size: 3rem;
+    line-height: 1.05;
+  }
 }
 
 .dashboard-grid__primary,

@@ -14,6 +14,7 @@ test("normalizeEmail trims and lowercases email addresses", () => {
 test("isValidEmail requires basic email shape", () => {
   assert.equal(isValidEmail("missing-at-symbol"), false);
   assert.equal(isValidEmail("creator@example.com"), true);
+  assert.equal(isValidEmail(`${"a".repeat(245)}@example.com`), false);
 });
 
 test("buildDefaultWorkspaceName always uses the standard default workspace name", () => {

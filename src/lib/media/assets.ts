@@ -87,6 +87,9 @@ const SUPPORTED_VIDEO_MIME_TYPES = new Set([
   "video/quicktime",
   "video/webm",
 ]);
+const MEDIA_ORIGINAL_FILENAME_MAX_LENGTH = 255;
+const STORAGE_PATH_SEGMENT_MAX_LENGTH = 255;
+const STORAGE_UUID_PREFIX_LENGTH = 36;
 
 function isAttachablePlatform(platform: string): platform is MediaAttachablePlatform {
   return MEDIA_ATTACHABLE_PLATFORMS.includes(platform as MediaAttachablePlatform);
@@ -95,7 +98,26 @@ function isAttachablePlatform(platform: string): platform is MediaAttachablePlat
 function sanitizeFilename(filename: string) {
   const basename = path.basename(filename).trim();
   const safeName = basename.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-  return safeName || "image";
+  const normalizedName = safeName || "image";
+  const extension = path.extname(normalizedName);
+  const baseName = extension ? normalizedName.slice(0, -extension.length) : normalizedName;
+  const maxBaseLength = Math.max(1, MEDIA_ORIGINAL_FILENAME_MAX_LENGTH - extension.length);
+  const truncatedBaseName = baseName.slice(0, maxBaseLength).replace(/[.-]+$/g, "") || "image";
+
+  return `${truncatedBaseName}${extension}`.slice(0, MEDIA_ORIGINAL_FILENAME_MAX_LENGTH);
+}
+
+function buildStorageObjectName(originalFilename: string) {
+  const safeFilename = sanitizeFilename(originalFilename);
+  const extension = path.extname(safeFilename);
+  const baseName = extension ? safeFilename.slice(0, -extension.length) : safeFilename;
+  const maxBaseLength = Math.max(
+    1,
+    STORAGE_PATH_SEGMENT_MAX_LENGTH - STORAGE_UUID_PREFIX_LENGTH - 1 - extension.length,
+  );
+  const truncatedBaseName = baseName.slice(0, maxBaseLength).replace(/[.-]+$/g, "") || "image";
+
+  return `${randomUUID()}-${truncatedBaseName}${extension}`;
 }
 
 function buildStorageKey(params: {
@@ -111,7 +133,7 @@ function buildStorageKey(params: {
     String(params.contentItemId),
     "platforms",
     params.platform,
-    `${randomUUID()}-${sanitizeFilename(params.originalFilename)}`,
+    buildStorageObjectName(params.originalFilename),
   ].join("/");
 }
 
@@ -126,7 +148,7 @@ function buildContentStorageKey(params: {
     "content",
     String(params.contentItemId),
     "source-media",
-    `${randomUUID()}-${sanitizeFilename(params.originalFilename)}`,
+    buildStorageObjectName(params.originalFilename),
   ].join("/");
 }
 

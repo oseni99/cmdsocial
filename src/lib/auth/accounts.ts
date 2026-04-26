@@ -2,8 +2,9 @@ import { and, eq, ne } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { users, workspaceMemberships, workspaces } from "@/lib/db/schema";
+import { normalizeOptionalDisplayNameForStorage } from "@/lib/forms/server-action-validation";
 
-import { buildDefaultWorkspaceName, normalizeEmail } from "./user-provisioning";
+import { buildDefaultWorkspaceName, isValidEmail, normalizeEmail } from "./user-provisioning";
 
 async function createWorkspaceOwnerUser(params: {
   email: string;
@@ -13,11 +14,18 @@ async function createWorkspaceOwnerUser(params: {
   emailVerifiedAt?: Date | null;
 }) {
   const db = getDb();
+  const normalizedEmail = normalizeEmail(params.email);
+
+  if (!isValidEmail(normalizedEmail)) {
+    throw new Error("invalid_email");
+  }
+
+  const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
   const insertedUsers = await db
     .insert(users)
     .values({
-      email: normalizeEmail(params.email),
-      displayName: params.displayName,
+      email: normalizedEmail,
+      displayName: normalizedDisplayName,
       passwordHash: params.passwordHash ?? null,
       googleSubject: params.googleSubject ?? null,
       emailVerifiedAt: params.emailVerifiedAt ?? null,
@@ -38,7 +46,7 @@ async function createWorkspaceOwnerUser(params: {
     .values({
       userId,
       name: buildDefaultWorkspaceName({
-        displayName: params.displayName,
+        displayName: normalizedDisplayName,
         email: params.email,
       }),
       isDefault: true,
@@ -79,12 +87,13 @@ async function createDefaultWorkspaceForExistingUser(params: {
   displayName: string | null;
 }) {
   const db = getDb();
+  const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
   const insertedWorkspaces = await db
     .insert(workspaces)
     .values({
       userId: params.userId,
       name: buildDefaultWorkspaceName({
-        displayName: params.displayName,
+        displayName: normalizedDisplayName,
         email: params.email,
       }),
       isDefault: true,
@@ -196,6 +205,10 @@ export async function findOrCreateEmailUser(params: {
   const db = getDb();
   const normalizedEmail = normalizeEmail(params.email);
 
+  if (!isValidEmail(normalizedEmail)) {
+    throw new Error("invalid_email");
+  }
+
   const matchedUsers = await db
     .select({
       id: users.id,
@@ -236,6 +249,11 @@ export async function findOrCreateGoogleUser(params: {
 }) {
   const db = getDb();
   const normalizedEmail = normalizeEmail(params.email);
+  const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
+
+  if (!isValidEmail(normalizedEmail)) {
+    throw new Error("invalid_email");
+  }
 
   const matchedByGoogleSubject = await db
     .select({
@@ -272,14 +290,18 @@ export async function findOrCreateGoogleUser(params: {
       .set({
         email: normalizedEmail,
         emailVerifiedAt: params.emailVerifiedAt,
-        displayName: matchedGoogleUser.displayName ?? params.displayName,
+        displayName: normalizeOptionalDisplayNameForStorage(
+          matchedGoogleUser.displayName ?? normalizedDisplayName,
+        ),
       })
       .where(eq(users.id, matchedGoogleUser.id));
 
     const workspaceId = await ensureUserHasWorkspace({
       userId: matchedGoogleUser.id,
       email: normalizedEmail,
-      displayName: matchedGoogleUser.displayName ?? params.displayName,
+      displayName: normalizeOptionalDisplayNameForStorage(
+        matchedGoogleUser.displayName ?? normalizedDisplayName,
+      ),
     });
 
     return {
@@ -314,14 +336,18 @@ export async function findOrCreateGoogleUser(params: {
       .set({
         googleSubject: params.googleSubject,
         emailVerifiedAt: params.emailVerifiedAt,
-        displayName: matchedEmailUser.displayName ?? params.displayName,
+        displayName: normalizeOptionalDisplayNameForStorage(
+          matchedEmailUser.displayName ?? normalizedDisplayName,
+        ),
       })
       .where(eq(users.id, matchedEmailUser.id));
 
     const workspaceId = await ensureUserHasWorkspace({
       userId: matchedEmailUser.id,
       email: normalizedEmail,
-      displayName: matchedEmailUser.displayName ?? params.displayName,
+      displayName: normalizeOptionalDisplayNameForStorage(
+        matchedEmailUser.displayName ?? normalizedDisplayName,
+      ),
     });
 
     return {
@@ -333,7 +359,7 @@ export async function findOrCreateGoogleUser(params: {
 
   return createWorkspaceOwnerUser({
     email: normalizedEmail,
-    displayName: params.displayName,
+    displayName: normalizedDisplayName,
     googleSubject: params.googleSubject,
     emailVerifiedAt: params.emailVerifiedAt,
   });

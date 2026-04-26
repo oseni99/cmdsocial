@@ -6,6 +6,11 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import {
+  parseContentListStatus,
+  parsePositiveInteger,
+  type ValidContentListStatus,
+} from "@/lib/forms/server-action-validation";
+import {
   contentItems,
   publications,
   variantPreferredAccounts,
@@ -113,10 +118,10 @@ export async function createContent(formData: FormData) {
 export async function updateContentListItem(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const contentId = Number(readText(formData, "contentId"));
+  const contentId = parsePositiveInteger(readText(formData, "contentId"));
   const body = readText(formData, "body");
 
-  if (!contentId) {
+  if (contentId === null) {
     redirect(
       buildContentListPath({
         feedback: "error",
@@ -174,10 +179,10 @@ export async function updateContentListItem(formData: FormData) {
 export async function setContentStatus(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const contentId = Number(readText(formData, "contentId"));
-  const nextStatus = readText(formData, "status");
+  const contentId = parsePositiveInteger(readText(formData, "contentId"));
+  const nextStatus = parseContentListStatus(readText(formData, "status"));
 
-  if (!contentId || !["draft", "ready", "archived"].includes(nextStatus)) {
+  if (contentId === null || nextStatus === null) {
     redirect(
       buildContentListPath({
         feedback: "error",
@@ -193,7 +198,7 @@ export async function setContentStatus(formData: FormData) {
           updatedAt: new Date(),
         }
       : {
-          stage: nextStatus as "draft" | "ready",
+          stage: nextStatus as Exclude<ValidContentListStatus, "archived">,
           archivedAt: null,
           updatedAt: new Date(),
         };
@@ -236,9 +241,9 @@ export async function setContentStatus(formData: FormData) {
 export async function deleteContent(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const contentId = Number(readText(formData, "contentId"));
+  const contentId = parsePositiveInteger(readText(formData, "contentId"));
 
-  if (!contentId) {
+  if (contentId === null) {
     redirect(
       buildContentListPath({
         feedback: "error",
@@ -310,9 +315,9 @@ export async function deleteContent(formData: FormData) {
 export async function duplicateContent(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const contentId = Number(readText(formData, "contentId"));
+  const contentId = parsePositiveInteger(readText(formData, "contentId"));
 
-  if (!contentId) {
+  if (contentId === null) {
     redirect(
       buildContentListPath({
         feedback: "error",

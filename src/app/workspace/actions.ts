@@ -14,6 +14,8 @@ import {
   canRemoveWorkspaceMember,
   getWorkspaceMembersState,
 } from "@/lib/workspaces/members";
+import { isValidWorkspaceTeammateEmail } from "@/lib/forms/server-action-validation";
+import { parseWorkspaceMemberRole } from "@/lib/forms/server-action-validation";
 import {
   createWorkspaceInvitationToken,
   getWorkspaceInvitationExpiryDate,
@@ -75,12 +77,19 @@ export async function addWorkspaceMember(formData: FormData) {
   const db = getDb();
   const workspace = await requireWorkspaceOwner();
   const email = normalizeEmail(getTrimmedFormValue(formData, "email"));
-  const role = getTrimmedFormValue(formData, "role") === "owner" ? "owner" : "member";
+  const role = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
   if (!email) {
     redirect(buildWorkspacePath({
       feedback: "error",
       message: "Enter the email address for the teammate you want to add.",
+    }));
+  }
+
+  if (!isValidWorkspaceTeammateEmail(email)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Enter a valid teammate email address before adding them.",
     }));
   }
 
@@ -139,12 +148,19 @@ export async function createWorkspaceInvitation(formData: FormData) {
   const workspace = await requireWorkspaceOwner();
   const currentUser = await requireCurrentUser({ onMissing: "throw" });
   const invitedEmail = normalizeEmail(getTrimmedFormValue(formData, "email"));
-  const role = getTrimmedFormValue(formData, "role") === "owner" ? "owner" : "member";
+  const role = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
   if (!invitedEmail) {
     redirect(buildWorkspacePath({
       feedback: "error",
       message: "Enter the teammate email you want to invite.",
+    }));
+  }
+
+  if (!isValidWorkspaceTeammateEmail(invitedEmail)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Enter a valid teammate email address before sending an invite.",
     }));
   }
 
@@ -298,7 +314,7 @@ export async function updateWorkspaceMemberRole(formData: FormData) {
   const db = getDb();
   const workspace = await requireWorkspaceOwner();
   const membershipId = Number(getTrimmedFormValue(formData, "membershipId"));
-  const nextRole = getTrimmedFormValue(formData, "role") === "owner" ? "owner" : "member";
+  const nextRole = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
   if (!Number.isInteger(membershipId) || membershipId <= 0) {
     redirect(buildWorkspacePath({

@@ -13,6 +13,10 @@ import {
   connectedAccounts,
   providerAuthorizations,
 } from "@/lib/db/schema";
+import {
+  getConnectionPlatformCardCopy,
+  type ConnectablePlatform,
+} from "@/lib/connections/platform-config";
 import type {
   LinkedInAuthenticatedUser,
   LinkedInOAuthTokens,
@@ -42,14 +46,6 @@ import type {
 
 type DefaultWorkspace = Awaited<ReturnType<typeof requireDefaultWorkspace>>;
 type WorkspaceAccess = Awaited<ReturnType<typeof requireCurrentUserWorkspaceAccess>>;
-export type ConnectablePlatform =
-  | "x"
-  | "linkedin"
-  | "instagram"
-  | "facebook"
-  | "threads"
-  | "tiktok"
-  | "youtube";
 
 export type WorkspaceConnection = {
   id: number;
@@ -133,6 +129,45 @@ const PLATFORM_ORDER: ConnectablePlatform[] = [
   "tiktok",
   "youtube",
 ];
+const CONNECTED_ACCOUNT_TEXT_MAX_LENGTH = 255;
+
+export function normalizeConnectedAccountStorageText(value: string | null | undefined) {
+  const trimmedValue = value?.trim() ?? "";
+
+  if (!trimmedValue) {
+    return null;
+  }
+
+  return trimmedValue.slice(0, CONNECTED_ACCOUNT_TEXT_MAX_LENGTH);
+}
+
+export function normalizeProviderAuthorizationStorageText(value: string | null | undefined) {
+  const trimmedValue = value?.trim() ?? "";
+
+  if (!trimmedValue) {
+    return null;
+  }
+
+  return trimmedValue.slice(0, CONNECTED_ACCOUNT_TEXT_MAX_LENGTH);
+}
+
+export function normalizeProviderAuthorizationStorageId(value: string) {
+  return normalizeProviderAuthorizationStorageText(value) ?? "provider_user";
+}
+
+export function buildConnectedAccountLabelCandidate(preferredLabel: string, suffix?: number) {
+  const normalizedBase =
+    normalizeConnectedAccountStorageText(preferredLabel) ?? "connected_account";
+
+  if (!suffix || suffix < 2) {
+    return normalizedBase;
+  }
+
+  const suffixText = `_${suffix}`;
+  const maxBaseLength = CONNECTED_ACCOUNT_TEXT_MAX_LENGTH - suffixText.length;
+
+  return `${normalizedBase.slice(0, maxBaseLength)}${suffixText}`;
+}
 
 function getMetaApiVersion() {
   return process.env.META_API_VERSION?.trim() || "v25.0";
@@ -335,7 +370,7 @@ function buildDefaultInstagramAccountLabel(account: {
 
 async function buildUniqueUserLabel(workspaceId: number, preferredLabel: string) {
   const db = getDb();
-  const normalizedPreferredLabel = preferredLabel.trim() || "connected_account";
+  const normalizedPreferredLabel = buildConnectedAccountLabelCandidate(preferredLabel);
 
   const existingRows = await db
     .select({
@@ -352,11 +387,15 @@ async function buildUniqueUserLabel(workspaceId: number, preferredLabel: string)
 
   let suffix = 2;
 
-  while (existingLabels.has(`${normalizedPreferredLabel.toLowerCase()}_${suffix}`)) {
+  while (
+    existingLabels.has(
+      buildConnectedAccountLabelCandidate(normalizedPreferredLabel, suffix).toLowerCase(),
+    )
+  ) {
     suffix += 1;
   }
 
-  return `${normalizedPreferredLabel}_${suffix}`;
+  return buildConnectedAccountLabelCandidate(normalizedPreferredLabel, suffix);
 }
 
 function getPlatformCardStatus(accounts: WorkspaceConnection[]) {
@@ -392,141 +431,18 @@ function buildPlatformCard(
 ): PlatformConnectionCard {
   const status = getPlatformCardStatus(accounts);
   const connectedCount = accounts.length;
-
-  if (platform === "x") {
-    return {
-      platform,
-      label: "X",
-      availability: "live",
-      status,
-      statusLabel: getStatusLabel(status),
-      headline:
-        connectedCount > 0
-          ? `${connectedCount} X account${connectedCount === 1 ? "" : "s"} linked to this workspace.`
-          : "Connect X accounts here so the queue can publish to a real destination.",
-      description:
-        "OAuth 2.0 with PKCE is live for X, including token refresh support for scheduled publishing.",
-      actionLabel: "Connect another X account",
-      actionHref: "/api/auth/x/start",
-      actionDisabled: false,
-      accounts,
-    };
-  }
-
-  if (platform === "linkedin") {
-    return {
-      platform,
-      label: "LinkedIn",
-      availability: "live",
-      status,
-      statusLabel: getStatusLabel(status),
-      headline:
-        connectedCount > 0
-          ? `${connectedCount} LinkedIn account${connectedCount === 1 ? "" : "s"} linked to this workspace.`
-          : "Connect one or more LinkedIn member accounts here before the publishing adapter lands.",
-      description:
-        "3-legged OAuth is live for LinkedIn member connections, and text-only member publishing now uses the live worker path.",
-      actionLabel: "Connect another LinkedIn account",
-      actionHref: "/api/auth/linkedin/start",
-      actionDisabled: false,
-      accounts,
-    };
-  }
-
-  if (platform === "instagram") {
-    return {
-      platform,
-      label: "Instagram",
-      availability: "live",
-      status,
-      statusLabel: getStatusLabel(status),
-      headline:
-        connectedCount > 0
-          ? `${connectedCount} Instagram account${connectedCount === 1 ? "" : "s"} linked to this workspace.`
-          : "Connect a professional Instagram account directly here for scheduling and publishing.",
-      description:
-        "Direct Instagram Login is now the primary connection path for professional Instagram accounts, separate from Facebook Page discovery.",
-      actionLabel: "Connect another Instagram account",
-      actionHref: "/api/auth/instagram/start",
-      actionDisabled: false,
-      accounts,
-    };
-  }
-
-  if (platform === "threads") {
-    return {
-      platform,
-      label: "Threads",
-      availability: "live",
-      status,
-      statusLabel: getStatusLabel(status),
-      headline:
-        connectedCount > 0
-          ? `${connectedCount} Threads account${connectedCount === 1 ? "" : "s"} linked to this workspace.`
-          : "Connect one or more Threads profiles here before text publishing lands in the next slice.",
-      description:
-        "OAuth is live for Threads profile connections. Text-only publishing is the next Threads slice on top of the shared text workflow.",
-      actionLabel: "Connect another Threads account",
-      actionHref: "/api/auth/threads/start",
-      actionDisabled: false,
-      accounts,
-    };
-  }
-
-  if (platform === "tiktok") {
-    return {
-      platform,
-      label: "TikTok",
-      availability: "live",
-      status,
-      statusLabel: getStatusLabel(status),
-      headline:
-        connectedCount > 0
-          ? `${connectedCount} TikTok account${connectedCount === 1 ? "" : "s"} linked to this workspace.`
-          : "Connect a TikTok creator account here so we can layer direct video publishing on top of the shared queue.",
-      description:
-        "OAuth is live for TikTok creator accounts. The first publish slice will target TikTok's direct single-video post flow.",
-      actionLabel: "Connect another TikTok account",
-      actionHref: "/api/auth/tiktok/start",
-      actionDisabled: false,
-      accounts,
-    };
-  }
-
-  if (platform === "youtube") {
-    return {
-      platform,
-      label: "YouTube",
-      availability: "live",
-      status,
-      statusLabel: getStatusLabel(status),
-      headline:
-        connectedCount > 0
-          ? `${connectedCount} YouTube channel${connectedCount === 1 ? "" : "s"} linked to this workspace.`
-          : "Connect a YouTube channel here so future uploads can target a real destination.",
-      description:
-        "OAuth is live for YouTube channel connections. Single-video upload is the next YouTube publishing slice.",
-      actionLabel: "Connect another YouTube channel",
-      actionHref: "/api/auth/youtube/start",
-      actionDisabled: false,
-      accounts,
-    };
-  }
+  const copy = getConnectionPlatformCardCopy(platform, connectedCount);
 
   return {
     platform,
-    label: "Facebook",
+    label: copy.label,
     availability: "live",
     status,
     statusLabel: getStatusLabel(status),
-    headline:
-      connectedCount > 0
-        ? `${connectedCount} Facebook destination${connectedCount === 1 ? "" : "s"} linked through Meta.`
-        : "Connect Meta once here to discover Facebook Page destinations.",
-    description:
-      "The shared Meta connect flow now discovers Facebook Pages that can become publishing destinations. Publishing lands in the next Meta slice.",
-    actionLabel: "Connect another Facebook account",
-    actionHref: "/api/auth/meta/start",
+    headline: copy.headline,
+    description: copy.description,
+    actionLabel: copy.actionLabel,
+    actionHref: copy.actionHref,
     actionDisabled: false,
     accounts,
   };
@@ -718,6 +634,7 @@ export async function saveXConnectionForDefaultWorkspace(params: {
       .update(providerAuthorizations)
       .set({
         providerUserName: params.user.name,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -733,8 +650,8 @@ export async function saveXConnectionForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.user.id,
-        providerUserName: params.user.name,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.name),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -763,9 +680,11 @@ export async function saveXConnectionForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "x",
         accountType: "x_account",
-        platformAccountId: params.user.id,
-        platformHandle: params.user.username ? `@${params.user.username}` : null,
-        platformDisplayName: params.user.name,
+        platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
+        platformHandle: normalizeConnectedAccountStorageText(
+          params.user.username ? `@${params.user.username}` : null,
+        ),
+        platformDisplayName: normalizeConnectedAccountStorageText(params.user.name),
         userLabel: exactAccount?.userLabel ?? preservedUserLabel,
         status: "active",
         lastValidatedAt: now,
@@ -789,9 +708,11 @@ export async function saveXConnectionForDefaultWorkspace(params: {
       providerAuthorizationId: authorizationId,
       platform: "x",
       accountType: "x_account",
-      platformAccountId: params.user.id,
-      platformHandle: params.user.username ? `@${params.user.username}` : null,
-      platformDisplayName: params.user.name,
+      platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
+      platformHandle: normalizeConnectedAccountStorageText(
+        params.user.username ? `@${params.user.username}` : null,
+      ),
+      platformDisplayName: normalizeConnectedAccountStorageText(params.user.name),
       userLabel: generatedUserLabel,
       status: "active",
       lastValidatedAt: now,
@@ -858,8 +779,8 @@ export async function saveLinkedInConnectionForDefaultWorkspace(params: {
     await db
       .update(providerAuthorizations)
       .set({
-        providerUserName: params.user.name,
-        providerUserEmail: params.user.email,
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.name),
+        providerUserEmail: normalizeProviderAuthorizationStorageText(params.user.email),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -875,9 +796,9 @@ export async function saveLinkedInConnectionForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.user.id,
-        providerUserName: params.user.name,
-        providerUserEmail: params.user.email,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.name),
+        providerUserEmail: normalizeProviderAuthorizationStorageText(params.user.email),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -907,9 +828,11 @@ export async function saveLinkedInConnectionForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "linkedin",
         accountType: "linkedin_member",
-        platformAccountId: params.user.id,
+        platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
         platformHandle: null,
-        platformDisplayName: params.user.name ?? params.user.email,
+        platformDisplayName: normalizeConnectedAccountStorageText(
+          params.user.name ?? params.user.email,
+        ),
         userLabel: exactAccount?.userLabel ?? preservedUserLabel,
         status: "active",
         lastValidatedAt: now,
@@ -933,9 +856,11 @@ export async function saveLinkedInConnectionForDefaultWorkspace(params: {
       providerAuthorizationId: authorizationId,
       platform: "linkedin",
       accountType: "linkedin_member",
-      platformAccountId: params.user.id,
+      platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
       platformHandle: null,
-      platformDisplayName: params.user.name ?? params.user.email,
+      platformDisplayName: normalizeConnectedAccountStorageText(
+        params.user.name ?? params.user.email,
+      ),
       userLabel: generatedUserLabel,
       status: "active",
       lastValidatedAt: now,
@@ -969,8 +894,8 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
     await db
       .update(providerAuthorizations)
       .set({
-        providerUserName: params.user.name,
-        providerUserEmail: params.user.email,
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.name),
+        providerUserEmail: normalizeProviderAuthorizationStorageText(params.user.email),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -986,9 +911,9 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.user.id,
-        providerUserName: params.user.name,
-        providerUserEmail: params.user.email,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.name),
+        providerUserEmail: normalizeProviderAuthorizationStorageText(params.user.email),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1017,9 +942,9 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
           providerAuthorizationId: authorizationId,
           platform: "facebook",
           accountType: "facebook_page",
-          platformAccountId: page.id,
+          platformAccountId: buildConnectedAccountLabelCandidate(page.id),
           platformHandle: null,
-          platformDisplayName: page.name,
+          platformDisplayName: normalizeConnectedAccountStorageText(page.name),
           userLabel: exactAccount.userLabel,
           status: "active",
           lastValidatedAt: now,
@@ -1037,9 +962,9 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "facebook",
         accountType: "facebook_page",
-        platformAccountId: page.id,
+        platformAccountId: buildConnectedAccountLabelCandidate(page.id),
         platformHandle: null,
-        platformDisplayName: page.name,
+        platformDisplayName: normalizeConnectedAccountStorageText(page.name),
         userLabel: generatedUserLabel,
         status: "active",
         lastValidatedAt: now,
@@ -1068,9 +993,13 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
           providerAuthorizationId: authorizationId,
           platform: "instagram",
           accountType: "instagram_business",
-          platformAccountId: instagramAccount.id,
-          platformHandle: instagramAccount.username ? `@${instagramAccount.username}` : null,
-          platformDisplayName: instagramAccount.name ?? instagramAccount.username,
+          platformAccountId: buildConnectedAccountLabelCandidate(instagramAccount.id),
+          platformHandle: normalizeConnectedAccountStorageText(
+            instagramAccount.username ? `@${instagramAccount.username}` : null,
+          ),
+          platformDisplayName: normalizeConnectedAccountStorageText(
+            instagramAccount.name ?? instagramAccount.username,
+          ),
           userLabel: exactAccount.userLabel,
           status: "active",
           lastValidatedAt: now,
@@ -1090,9 +1019,13 @@ export async function saveMetaConnectionsForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "instagram",
         accountType: "instagram_business",
-        platformAccountId: instagramAccount.id,
-        platformHandle: instagramAccount.username ? `@${instagramAccount.username}` : null,
-        platformDisplayName: instagramAccount.name ?? instagramAccount.username,
+        platformAccountId: buildConnectedAccountLabelCandidate(instagramAccount.id),
+        platformHandle: normalizeConnectedAccountStorageText(
+          instagramAccount.username ? `@${instagramAccount.username}` : null,
+        ),
+        platformDisplayName: normalizeConnectedAccountStorageText(
+          instagramAccount.name ?? instagramAccount.username,
+        ),
         userLabel: generatedUserLabel,
         status: "active",
         lastValidatedAt: now,
@@ -1130,7 +1063,9 @@ export async function saveThreadsConnectionForDefaultWorkspace(params: {
     await db
       .update(providerAuthorizations)
       .set({
-        providerUserName: params.user.name ?? params.user.username,
+        providerUserName: normalizeProviderAuthorizationStorageText(
+          params.user.name ?? params.user.username,
+        ),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1146,8 +1081,10 @@ export async function saveThreadsConnectionForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.user.id,
-        providerUserName: params.user.name ?? params.user.username,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(
+          params.user.name ?? params.user.username,
+        ),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1172,9 +1109,13 @@ export async function saveThreadsConnectionForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "threads",
         accountType: "threads_profile",
-        platformAccountId: params.user.id,
-        platformHandle: params.user.username ? `@${params.user.username}` : null,
-        platformDisplayName: params.user.name ?? params.user.username,
+        platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
+        platformHandle: normalizeConnectedAccountStorageText(
+          params.user.username ? `@${params.user.username}` : null,
+        ),
+        platformDisplayName: normalizeConnectedAccountStorageText(
+          params.user.name ?? params.user.username,
+        ),
         userLabel: exactAccount.userLabel,
         status: "active",
         lastValidatedAt: now,
@@ -1198,9 +1139,13 @@ export async function saveThreadsConnectionForDefaultWorkspace(params: {
       providerAuthorizationId: authorizationId,
       platform: "threads",
       accountType: "threads_profile",
-      platformAccountId: params.user.id,
-      platformHandle: params.user.username ? `@${params.user.username}` : null,
-      platformDisplayName: params.user.name ?? params.user.username,
+      platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
+      platformHandle: normalizeConnectedAccountStorageText(
+        params.user.username ? `@${params.user.username}` : null,
+      ),
+      platformDisplayName: normalizeConnectedAccountStorageText(
+        params.user.name ?? params.user.username,
+      ),
       userLabel: generatedUserLabel,
       status: "active",
       lastValidatedAt: now,
@@ -1233,7 +1178,7 @@ export async function saveTikTokConnectionForDefaultWorkspace(params: {
     await db
       .update(providerAuthorizations)
       .set({
-        providerUserName: params.user.displayName,
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.displayName),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1249,8 +1194,8 @@ export async function saveTikTokConnectionForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.user.id,
-        providerUserName: params.user.displayName,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(params.user.displayName),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1276,9 +1221,9 @@ export async function saveTikTokConnectionForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "tiktok",
         accountType: "tiktok_creator",
-        platformAccountId: params.user.id,
+        platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
         platformHandle: null,
-        platformDisplayName: params.user.displayName,
+        platformDisplayName: normalizeConnectedAccountStorageText(params.user.displayName),
         userLabel: exactAccount.userLabel,
         status: "active",
         lastValidatedAt: now,
@@ -1302,9 +1247,9 @@ export async function saveTikTokConnectionForDefaultWorkspace(params: {
       providerAuthorizationId: authorizationId,
       platform: "tiktok",
       accountType: "tiktok_creator",
-      platformAccountId: params.user.id,
+      platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
       platformHandle: null,
-      platformDisplayName: params.user.displayName,
+      platformDisplayName: normalizeConnectedAccountStorageText(params.user.displayName),
       userLabel: generatedUserLabel,
       status: "active",
       lastValidatedAt: now,
@@ -1337,7 +1282,7 @@ export async function saveYouTubeConnectionForDefaultWorkspace(params: {
     await db
       .update(providerAuthorizations)
       .set({
-        providerUserName: params.channel.title,
+        providerUserName: normalizeProviderAuthorizationStorageText(params.channel.title),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1353,8 +1298,8 @@ export async function saveYouTubeConnectionForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.channel.id,
-        providerUserName: params.channel.title,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.channel.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(params.channel.title),
         accessToken: params.tokens.accessToken,
         refreshToken: params.tokens.refreshToken,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -1380,9 +1325,11 @@ export async function saveYouTubeConnectionForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "youtube",
         accountType: "youtube_channel",
-        platformAccountId: params.channel.id,
-        platformHandle: params.channel.customUrl ? `@${params.channel.customUrl}` : null,
-        platformDisplayName: params.channel.title,
+        platformAccountId: buildConnectedAccountLabelCandidate(params.channel.id),
+        platformHandle: normalizeConnectedAccountStorageText(
+          params.channel.customUrl ? `@${params.channel.customUrl}` : null,
+        ),
+        platformDisplayName: normalizeConnectedAccountStorageText(params.channel.title),
         userLabel: exactAccount.userLabel,
         status: "active",
         lastValidatedAt: now,
@@ -1406,9 +1353,11 @@ export async function saveYouTubeConnectionForDefaultWorkspace(params: {
       providerAuthorizationId: authorizationId,
       platform: "youtube",
       accountType: "youtube_channel",
-      platformAccountId: params.channel.id,
-      platformHandle: params.channel.customUrl ? `@${params.channel.customUrl}` : null,
-      platformDisplayName: params.channel.title,
+      platformAccountId: buildConnectedAccountLabelCandidate(params.channel.id),
+      platformHandle: normalizeConnectedAccountStorageText(
+        params.channel.customUrl ? `@${params.channel.customUrl}` : null,
+      ),
+      platformDisplayName: normalizeConnectedAccountStorageText(params.channel.title),
       userLabel: generatedUserLabel,
       status: "active",
       lastValidatedAt: now,

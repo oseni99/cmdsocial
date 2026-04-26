@@ -425,7 +425,9 @@ export function DashboardView({
           </div>
         </section>
 
-        {!onboardingDismissed && onboarding.items.length > 0 ? (
+        {!onboardingDismissed &&
+        onboarding.items.length > 0 &&
+        onboarding.completionPercent < 100 ? (
           <section className="product-surface dashboard-onboarding">
             <div className="dashboard-onboarding__top">
               <div className="dashboard-onboarding__progress">
@@ -441,7 +443,9 @@ export function DashboardView({
                 <div className="section-header__copy dashboard-onboarding__copy">
                   <p className="section-header__eyebrow">Getting started</p>
                   <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
-                  <p className="section-header__subtitle dashboard-onboarding__subtitle">{onboarding.subtitle}</p>
+                  <p className="section-header__subtitle dashboard-onboarding__subtitle">
+                    {onboarding.subtitle}
+                  </p>
                 </div>
               </div>
               <div className="dashboard-onboarding__actions">
