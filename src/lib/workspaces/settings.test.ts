@@ -6,6 +6,7 @@ import {
   isStarterWorkspaceName,
   isValidWorkspaceName,
   normalizeWorkspaceName,
+  WORKSPACE_NAME_MAX_LENGTH,
 } from "./settings";
 
 test("normalizeWorkspaceName trims and collapses whitespace", () => {
@@ -15,6 +16,8 @@ test("normalizeWorkspaceName trims and collapses whitespace", () => {
 test("isValidWorkspaceName enforces a reasonable name length", () => {
   assert.equal(isValidWorkspaceName("Hi"), false);
   assert.equal(isValidWorkspaceName("CMD Social Team"), true);
+  assert.equal(isValidWorkspaceName("A".repeat(WORKSPACE_NAME_MAX_LENGTH)), true);
+  assert.equal(isValidWorkspaceName("A".repeat(WORKSPACE_NAME_MAX_LENGTH + 1)), false);
 });
 
 test("only owners can manage workspace connections", () => {

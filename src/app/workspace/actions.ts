@@ -21,7 +21,12 @@ import {
   getWorkspaceInvitationExpiryDate,
   getWorkspaceInvitationPath,
 } from "@/lib/workspaces/invitations";
-import { isValidWorkspaceName, normalizeWorkspaceName } from "@/lib/workspaces/settings";
+import {
+  isValidWorkspaceName,
+  normalizeWorkspaceName,
+  WORKSPACE_NAME_MAX_LENGTH,
+  WORKSPACE_NAME_MIN_LENGTH,
+} from "@/lib/workspaces/settings";
 
 function buildWorkspacePath(params: {
   feedback: "error" | "success";
@@ -48,7 +53,7 @@ export async function renameWorkspace(formData: FormData) {
   if (!isValidWorkspaceName(nextName)) {
     redirect(buildWorkspacePath({
       feedback: "error",
-      message: "Use a workspace name between 3 and 255 characters.",
+      message: `Use a workspace name between ${WORKSPACE_NAME_MIN_LENGTH} and ${WORKSPACE_NAME_MAX_LENGTH} characters.`,
     }));
   }
 

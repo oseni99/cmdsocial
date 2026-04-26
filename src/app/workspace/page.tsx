@@ -11,7 +11,10 @@ import {
 import { getMailDeliveryMode } from "@/lib/email/mailer";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
-import { isStarterWorkspaceName } from "@/lib/workspaces/settings";
+import {
+  isStarterWorkspaceName,
+  WORKSPACE_NAME_MAX_LENGTH,
+} from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -152,7 +155,7 @@ export default async function WorkspacePage({ searchParams }: WorkspacePageProps
                   <input
                     className="field__input"
                     defaultValue={state.workspace.name}
-                    maxLength={255}
+                    maxLength={WORKSPACE_NAME_MAX_LENGTH}
                     name="name"
                     placeholder="Acme Studio"
                     required
