@@ -149,6 +149,10 @@ function getInitials(name: string) {
   return `${segments[0][0] ?? ""}${segments[1][0] ?? ""}`.toUpperCase();
 }
 
+function getWorkspaceBadgeLetter(name: string) {
+  return name.trim().charAt(0).toUpperCase() || "W";
+}
+
 export function ShellVisibility({
   children,
   hasSession,
@@ -161,7 +165,6 @@ export function ShellVisibility({
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
   const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
   const workspaceInitials = getInitials(activeWorkspaceName);
-  const switchableWorkspaces = workspaces.filter((workspace) => !workspace.isActive);
   const workspaceRedirectPath = getWorkspaceRedirectPath(pathname);
 
   useEffect(() => {
@@ -262,43 +265,102 @@ export function ShellVisibility({
                 </span>
               </summary>
               <div className="app-sidebar__account-popover">
-                <button
-                  className="app-sidebar__account-action app-sidebar__account-action--create"
-                  onClick={() => {
-                    setIsCreatingWorkspace(true);
-                    accountMenuRef.current?.removeAttribute("open");
-                  }}
-                  type="button"
-                >
-                  <span aria-hidden="true" className="app-sidebar__account-action-icon">
-                    <svg fill="none" viewBox="0 0 16 16">
-                      <path
-                        d="M8 3.25V12.75M3.25 8H12.75"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeWidth="1.4"
-                      />
-                    </svg>
-                  </span>
-                  <span>New workspace</span>
-                </button>
-                {switchableWorkspaces.length > 0 ? (
-                  <div className="app-sidebar__workspace-list">
-                    {switchableWorkspaces.map((workspace) => (
+                <div className="app-sidebar__workspace-list">
+                  {workspaces.map((workspace) => {
+                    const workspaceName = getWorkspaceDisplayName(workspace.name);
+                    const badgeLetter = getWorkspaceBadgeLetter(workspaceName);
+
+                    if (workspace.isActive) {
+                      return (
+                        <div className="app-sidebar__workspace-row app-sidebar__workspace-row--active" key={workspace.id}>
+                          <span aria-hidden="true" className="app-sidebar__workspace-badge">
+                            {badgeLetter}
+                          </span>
+                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                          <span aria-hidden="true" className="app-sidebar__workspace-check">
+                            <svg fill="none" viewBox="0 0 16 16">
+                              <path
+                                d="M3.75 8.25L6.5 11L12.25 5.25"
+                                stroke="currentColor"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth="1.5"
+                              />
+                            </svg>
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
                       <form action={switchWorkspace} key={workspace.id}>
                         <input name="workspaceId" type="hidden" value={workspace.id} />
-                        <button className="app-sidebar__account-action" type="submit">
-                          {getWorkspaceDisplayName(workspace.name)}
+                        <button className="app-sidebar__workspace-row" type="submit">
+                          <span aria-hidden="true" className="app-sidebar__workspace-badge">
+                            {badgeLetter}
+                          </span>
+                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
                         </button>
                       </form>
-                    ))}
-                  </div>
-                ) : null}
-                <form action="/logout" method="post">
-                  <button className="app-sidebar__account-action" type="submit">
-                    Log out
+                    );
+                  })}
+                </div>
+                <div aria-hidden="true" className="app-sidebar__account-divider" />
+                <div className="app-sidebar__account-group">
+                  <button
+                    className="app-sidebar__account-action app-sidebar__account-action--create"
+                    onClick={() => {
+                      setIsCreatingWorkspace(true);
+                      accountMenuRef.current?.removeAttribute("open");
+                    }}
+                    type="button"
+                  >
+                    <span aria-hidden="true" className="app-sidebar__account-action-icon">
+                      <svg fill="none" viewBox="0 0 16 16">
+                        <path
+                          d="M8 3.25V12.75M3.25 8H12.75"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeWidth="1.4"
+                        />
+                      </svg>
+                    </span>
+                    <span>Create workspace</span>
                   </button>
-                </form>
+                </div>
+                <div aria-hidden="true" className="app-sidebar__account-divider" />
+                <div className="app-sidebar__account-group">
+                  <form action="/logout" method="post">
+                    <button className="app-sidebar__account-action" type="submit">
+                      <span aria-hidden="true" className="app-sidebar__account-action-icon">
+                        <svg fill="none" viewBox="0 0 16 16">
+                          <path
+                            d="M6.25 3.75H4.75C4.19772 3.75 3.75 4.19772 3.75 4.75V11.25C3.75 11.8023 4.19772 12.25 4.75 12.25H6.25"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.4"
+                          />
+                          <path
+                            d="M9.25 5.25L12 8L9.25 10.75"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.4"
+                          />
+                          <path
+                            d="M12 8H6.5"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.4"
+                          />
+                        </svg>
+                      </span>
+                      <span>Log out</span>
+                    </button>
+                  </form>
+                </div>
               </div>
             </details>
           </div>
