@@ -3,6 +3,10 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 
 import { PlatformConnectionCardView } from "./platform-connection-card";
+import {
+  getConnectionPlatformStartPath,
+  type ConnectablePlatform,
+} from "@/lib/connections/platform-config";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getDb } from "@/lib/db/client";
@@ -56,9 +60,7 @@ function getSingleParam(
   return value;
 }
 
-function getPlatformIcon(
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube",
-): ReactNode {
+function getPlatformIcon(platform: ConnectablePlatform): ReactNode {
   switch (platform) {
     case "x":
       return (
@@ -155,41 +157,11 @@ function getPlatformIcon(
   }
 }
 
-function getReconnectHref(params: {
-  platform: "x" | "linkedin" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
-  xConnectStartUrl: string;
-  linkedInConnectStartUrl: string;
-  instagramConnectStartUrl: string;
-  metaConnectStartUrl: string;
-  threadsConnectStartUrl: string;
-  tikTokConnectStartUrl: string;
-  youtubeConnectStartUrl: string;
-}) {
-  if (params.platform === "x") {
-    return params.xConnectStartUrl;
-  }
-
-  if (params.platform === "linkedin") {
-    return params.linkedInConnectStartUrl;
-  }
-
-  if (params.platform === "instagram") {
-    return params.instagramConnectStartUrl;
-  }
-
-  if (params.platform === "threads") {
-    return params.threadsConnectStartUrl;
-  }
-
-  if (params.platform === "tiktok") {
-    return params.tikTokConnectStartUrl;
-  }
-
-  if (params.platform === "youtube") {
-    return params.youtubeConnectStartUrl;
-  }
-
-  return params.metaConnectStartUrl;
+function getResolvedConnectHref(
+  platform: ConnectablePlatform,
+  connectStartUrls: Record<ConnectablePlatform, string>,
+) {
+  return connectStartUrls[platform] ?? connectStartUrls.facebook;
 }
 
 function getReconnectGuidance(params: {
@@ -246,6 +218,15 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
   const threadsConnectStartUrl = getThreadsConnectStartUrl();
   const tikTokConnectStartUrl = getTikTokConnectStartUrl();
   const youtubeConnectStartUrl = getYouTubeConnectStartUrl();
+  const connectStartUrls: Record<ConnectablePlatform, string> = {
+    x: xConnectStartUrl,
+    linkedin: linkedInConnectStartUrl,
+    instagram: instagramConnectStartUrl,
+    facebook: metaConnectStartUrl,
+    threads: threadsConnectStartUrl,
+    tiktok: tikTokConnectStartUrl,
+    youtube: youtubeConnectStartUrl,
+  };
   const focusedAccount =
     state.status === "ready" && Number.isInteger(focusAccountId) && focusAccountId > 0
       ? state.items.find((account) => account.id === focusAccountId) ?? null
@@ -370,16 +351,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
             <div className="action-row">
               <Link
                 className="button"
-                href={getReconnectHref({
-                  platform: focusedAccount.platform,
-                  xConnectStartUrl,
-                  linkedInConnectStartUrl,
-                  instagramConnectStartUrl,
-                  metaConnectStartUrl,
-                  threadsConnectStartUrl,
-                  tikTokConnectStartUrl,
-                  youtubeConnectStartUrl,
-                })}
+                href={getResolvedConnectHref(focusedAccount.platform, connectStartUrls)}
               >
                 Reconnect {focusedAccount.accountLabel}
               </Link>
@@ -439,21 +411,9 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                     card={card}
                     canManageConnections={canManageConnections}
                     connectHref={
-                      card.platform === "x"
-                        ? xConnectStartUrl
-                        : card.platform === "linkedin"
-                          ? linkedInConnectStartUrl
-                          : card.platform === "instagram"
-                            ? instagramConnectStartUrl
-                            : card.platform === "threads"
-                              ? threadsConnectStartUrl
-                              : card.platform === "tiktok"
-                                ? tikTokConnectStartUrl
-                                : card.platform === "youtube"
-                                  ? youtubeConnectStartUrl
-                                  : card.platform === "facebook"
-                                    ? metaConnectStartUrl
-                                    : (card.actionHref ?? "/connections")
+                      card.actionHref === getConnectionPlatformStartPath(card.platform)
+                        ? getResolvedConnectHref(card.platform, connectStartUrls)
+                        : (card.actionHref ?? "/connections")
                     }
                     icon={getPlatformIcon(card.platform)}
                     activeForm={activeForm}

@@ -14,12 +14,20 @@ import {
   canRemoveWorkspaceMember,
   getWorkspaceMembersState,
 } from "@/lib/workspaces/members";
+import { isValidWorkspaceTeammateEmail } from "@/lib/forms/server-action-validation";
+import { parseWorkspaceMemberRole } from "@/lib/forms/server-action-validation";
 import {
   createWorkspaceInvitationToken,
   getWorkspaceInvitationExpiryDate,
   getWorkspaceInvitationPath,
 } from "@/lib/workspaces/invitations";
-import { isValidWorkspaceName, normalizeWorkspaceName } from "@/lib/workspaces/settings";
+import {
+  isValidWorkspaceName,
+  normalizeWorkspaceName,
+  WORKSPACE_NAME_MAX_LENGTH,
+  WORKSPACE_NAME_MIN_LENGTH,
+} from "@/lib/workspaces/settings";
+import { getActionErrorMessage } from "@/lib/navigation/action-redirects";
 
 function buildWorkspacePath(params: {
   feedback: "error" | "success";
@@ -30,12 +38,86 @@ function buildWorkspacePath(params: {
     message: params.message,
   });
 
-  return `/workspace?${searchParams.toString()}`;
+  return `/settings?${searchParams.toString()}`;
 }
 
 function getTrimmedFormValue(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+function getLocalRedirectTarget(formData: FormData) {
+  const redirectTo = getTrimmedFormValue(formData, "redirectTo");
+
+  if (redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+    return redirectTo;
+  }
+
+  return "/content";
+}
+
+export async function createWorkspace(formData: FormData) {
+  const db = getDb();
+  const currentUser = await requireCurrentUser();
+  const redirectTo = getLocalRedirectTarget(formData);
+  const workspaceName = normalizeWorkspaceName(getTrimmedFormValue(formData, "name"));
+
+  if (!isValidWorkspaceName(workspaceName)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: `Use a workspace name between ${WORKSPACE_NAME_MIN_LENGTH} and ${WORKSPACE_NAME_MAX_LENGTH} characters.`,
+    }));
+  }
+
+  try {
+    const workspaceId = await db.transaction(async (tx) => {
+      const insertedWorkspaces = await tx
+        .insert(workspaces)
+        .values({
+          userId: currentUser.userId,
+          name: workspaceName,
+          isDefault: false,
+        })
+        .returning({
+          id: workspaces.id,
+        });
+
+      const nextWorkspaceId = insertedWorkspaces[0]?.id;
+
+      if (!nextWorkspaceId) {
+        throw new Error("workspace_create_failed");
+      }
+
+      await tx.insert(workspaceMemberships).values({
+        workspaceId: nextWorkspaceId,
+        userId: currentUser.userId,
+        role: "owner",
+      });
+
+      await tx
+        .update(users)
+        .set({
+          activeWorkspaceId: nextWorkspaceId,
+        })
+        .where(eq(users.id, currentUser.userId));
+
+      return nextWorkspaceId;
+    });
+
+    await setCurrentUserActiveWorkspace(workspaceId);
+    redirect(redirectTo);
+  } catch (error) {
+    console.error("[create-workspace-failed]", {
+      userId: currentUser.userId,
+      workspaceName,
+      error,
+    });
+
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: getActionErrorMessage(error, "We could not create a new workspace right now."),
+    }));
+  }
 }
 
 export async function renameWorkspace(formData: FormData) {
@@ -46,7 +128,7 @@ export async function renameWorkspace(formData: FormData) {
   if (!isValidWorkspaceName(nextName)) {
     redirect(buildWorkspacePath({
       feedback: "error",
-      message: "Use a workspace name between 3 and 255 characters.",
+      message: `Use a workspace name between ${WORKSPACE_NAME_MIN_LENGTH} and ${WORKSPACE_NAME_MAX_LENGTH} characters.`,
     }));
   }
 
@@ -75,12 +157,19 @@ export async function addWorkspaceMember(formData: FormData) {
   const db = getDb();
   const workspace = await requireWorkspaceOwner();
   const email = normalizeEmail(getTrimmedFormValue(formData, "email"));
-  const role = getTrimmedFormValue(formData, "role") === "owner" ? "owner" : "member";
+  const role = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
   if (!email) {
     redirect(buildWorkspacePath({
       feedback: "error",
       message: "Enter the email address for the teammate you want to add.",
+    }));
+  }
+
+  if (!isValidWorkspaceTeammateEmail(email)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Enter a valid teammate email address before adding them.",
     }));
   }
 
@@ -139,12 +228,19 @@ export async function createWorkspaceInvitation(formData: FormData) {
   const workspace = await requireWorkspaceOwner();
   const currentUser = await requireCurrentUser({ onMissing: "throw" });
   const invitedEmail = normalizeEmail(getTrimmedFormValue(formData, "email"));
-  const role = getTrimmedFormValue(formData, "role") === "owner" ? "owner" : "member";
+  const role = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
   if (!invitedEmail) {
     redirect(buildWorkspacePath({
       feedback: "error",
       message: "Enter the teammate email you want to invite.",
+    }));
+  }
+
+  if (!isValidWorkspaceTeammateEmail(invitedEmail)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Enter a valid teammate email address before sending an invite.",
     }));
   }
 
@@ -298,7 +394,7 @@ export async function updateWorkspaceMemberRole(formData: FormData) {
   const db = getDb();
   const workspace = await requireWorkspaceOwner();
   const membershipId = Number(getTrimmedFormValue(formData, "membershipId"));
-  const nextRole = getTrimmedFormValue(formData, "role") === "owner" ? "owner" : "member";
+  const nextRole = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
   if (!Number.isInteger(membershipId) || membershipId <= 0) {
     redirect(buildWorkspacePath({

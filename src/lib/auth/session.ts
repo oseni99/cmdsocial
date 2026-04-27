@@ -45,6 +45,11 @@ function hashSessionToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+function getWorkspaceDisplayName(name: string | null | undefined) {
+  const trimmedName = name?.trim();
+  return trimmedName ? trimmedName : "Workspace";
+}
+
 async function readSessionCookie() {
   try {
     const store = await cookies();
@@ -298,7 +303,7 @@ export async function listCurrentUserWorkspaces() {
 
   return rows.map((row) => ({
     id: row.workspaceId,
-    name: row.workspaceName,
+    name: getWorkspaceDisplayName(row.workspaceName),
     role: row.role as "owner" | "member",
     isActive: row.workspaceId === session.activeWorkspaceId,
   }));

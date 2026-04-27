@@ -7,6 +7,7 @@ import {
 } from "./actions";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
+import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
 import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ type TargetPlatform =
   | "youtube";
 
 type ContentListPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+  searchParams?: Promise<RouteSearchParams>;
 };
 
 type ContentListStatus = "all" | "archived" | "draft" | "ready";
@@ -61,19 +62,6 @@ function getContentPreview(body: string) {
   }
 
   return compact.length > 140 ? `${compact.slice(0, 140).trimEnd()}…` : compact;
-}
-
-function getSingleParam(
-  searchParams: Record<string, string | string[] | undefined>,
-  key: string,
-) {
-  const value = searchParams[key];
-
-  if (Array.isArray(value)) {
-    return value[0];
-  }
-
-  return value;
 }
 
 function normalizeContentListStatus(value: string | undefined): ContentListStatus {
@@ -313,10 +301,10 @@ const contentMetricCards = [
 
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
-  const activeStatus = normalizeContentListStatus(getSingleParam(resolvedSearchParams, "status"));
-  const activeSort = normalizeContentListSort(getSingleParam(resolvedSearchParams, "sort"));
-  const activeTargets = normalizeContentListTargets(getSingleParam(resolvedSearchParams, "targets"));
-  const query = getSingleParam(resolvedSearchParams, "q")?.trim() ?? "";
+  const activeStatus = normalizeContentListStatus(getSingleSearchParam(resolvedSearchParams, "status"));
+  const activeSort = normalizeContentListSort(getSingleSearchParam(resolvedSearchParams, "sort"));
+  const activeTargets = normalizeContentListTargets(getSingleSearchParam(resolvedSearchParams, "targets"));
+  const query = getSingleSearchParam(resolvedSearchParams, "q")?.trim() ?? "";
   const state = await getContentWorkspaceState({
     query,
     sort: activeSort,
@@ -324,9 +312,9 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
     targets: activeTargets,
   });
   const connectionsState = state.status === "ready" ? await getConnectionsWorkspaceState() : null;
-  const feedback = getSingleParam(resolvedSearchParams, "feedback");
-  const message = getSingleParam(resolvedSearchParams, "message");
-  const form = getSingleParam(resolvedSearchParams, "form");
+  const feedback = getSingleSearchParam(resolvedSearchParams, "feedback");
+  const message = getSingleSearchParam(resolvedSearchParams, "message");
+  const form = getSingleSearchParam(resolvedSearchParams, "form");
   const draftCount =
     state.status === "ready"
       ? state.summary.drafts

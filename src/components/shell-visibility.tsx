@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { createWorkspace, switchWorkspace } from "@/app/workspace/actions";
 import { isPublicExperiencePath } from "@/lib/routing/public-experience";
+import {
+  WORKSPACE_NAME_MAX_LENGTH,
+  WORKSPACE_NAME_MIN_LENGTH,
+} from "@/lib/workspaces/settings";
 
 type WorkspaceLink = {
   id: number;
@@ -17,33 +22,114 @@ type WorkspaceLink = {
 type ShellVisibilityProps = {
   children: ReactNode;
   hasSession: boolean;
-  userDisplayName: string | null;
-  userEmail: string | null;
   workspaces: WorkspaceLink[];
 };
 
 const APP_NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/content", label: "Content" },
-  { href: "/publishing", label: "Publishing" },
-  { href: "/connections", label: "Connections" },
+  { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/content", label: "Content", icon: "content" },
+  { href: "/publishing", label: "Publishing", icon: "publishing" },
+  { href: "/connections", label: "Connections", icon: "connections" },
 ] as const;
+
+function NavIcon({ icon }: { icon: "dashboard" | "content" | "publishing" | "connections" | "settings" }) {
+  switch (icon) {
+    case "dashboard":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M4.75 4.75H9V9H4.75V4.75ZM11 4.75H15.25V7.5H11V4.75ZM11 9.5H15.25V15.25H11V9.5ZM4.75 11H9V15.25H4.75V11Z"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+        </svg>
+      );
+    case "content":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M6 4.75H11.75L14 7V15.25H6V4.75Z"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M11.5 4.75V7.25H14"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M8 10H12M8 12.75H12"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth="1.5"
+          />
+        </svg>
+      );
+    case "publishing":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M5 6.5H15M6.25 4.75V8.25M13.75 4.75V8.25M5.25 15.25H14.75C15.3023 15.25 15.75 14.8023 15.75 14.25V6.75C15.75 6.19772 15.3023 5.75 14.75 5.75H5.25C4.69772 5.75 4.25 6.19772 4.25 6.75V14.25C4.25 14.8023 4.69772 15.25 5.25 15.25Z"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+        </svg>
+      );
+    case "connections":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M8 12L12 8M6.75 8.5L5.5 9.75C4.5335 10.7165 4.5335 12.2835 5.5 13.25C6.4665 14.2165 8.0335 14.2165 9 13.25L10.25 12M9.75 8L11 6.75C11.9665 5.7835 13.5335 5.7835 14.5 6.75C15.4665 7.7165 15.4665 9.2835 14.5 10.25L13.25 11.5"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M10 3.9L11.02 5.1L12.62 4.92L13.22 6.43L14.72 7.02L14.54 8.62L15.75 9.64L14.54 10.66L14.72 12.26L13.22 12.85L12.62 14.36L11.02 14.18L10 15.4L8.98 14.18L7.38 14.36L6.78 12.85L5.28 12.26L5.46 10.66L4.25 9.64L5.46 8.62L5.28 7.02L6.78 6.43L7.38 4.92L8.98 5.1L10 3.9Z"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+          <circle cx="10" cy="9.64" r="2.15" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+  }
+}
 
 function isNavItemActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function getUserName(displayName: string | null, email: string | null) {
-  if (displayName?.trim()) {
-    return displayName.trim();
+function getWorkspaceRedirectPath(pathname: string) {
+  const topLevelPaths = ["/dashboard", "/content", "/publishing", "/connections", "/settings"] as const;
+
+  for (const path of topLevelPaths) {
+    if (pathname === path || pathname.startsWith(`${path}/`)) {
+      return path;
+    }
   }
 
-  if (email) {
-    const [localPart] = email.split("@");
-    return localPart;
-  }
+  return "/content";
+}
 
-  return "User";
+function getWorkspaceDisplayName(name: string | null | undefined) {
+  const trimmedName = name?.trim();
+  return trimmedName ? trimmedName : "Workspace";
 }
 
 function getInitials(name: string) {
@@ -63,21 +149,27 @@ function getInitials(name: string) {
   return `${segments[0][0] ?? ""}${segments[1][0] ?? ""}`.toUpperCase();
 }
 
+function getWorkspaceBadgeLetter(name: string) {
+  return name.trim().charAt(0).toUpperCase() || "W";
+}
+
 export function ShellVisibility({
   children,
   hasSession,
-  userDisplayName,
-  userEmail,
   workspaces,
 }: ShellVisibilityProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false);
+  const accountMenuRef = useRef<HTMLDetailsElement | null>(null);
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
-  const userName = getUserName(userDisplayName, userEmail);
-  const userInitials = getInitials(userName);
+  const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
+  const workspaceInitials = getInitials(activeWorkspaceName);
+  const workspaceRedirectPath = getWorkspaceRedirectPath(pathname);
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setIsCreatingWorkspace(false);
   }, [pathname]);
 
   if (isPublicExperiencePath(pathname)) {
@@ -129,50 +221,149 @@ export function ShellVisibility({
               key={item.href}
               onClick={() => setMobileMenuOpen(false)}
             >
-              {item.label}
+              <span aria-hidden="true" className="app-sidebar__nav-icon">
+                <NavIcon icon={item.icon} />
+              </span>
+              <span>{item.label}</span>
             </Link>
           ))}
         </nav>
 
         <div className="app-sidebar__bottom">
-          <details className="app-sidebar__account-menu">
-            <summary className="app-sidebar__account-summary">
-              <span aria-hidden="true" className="app-sidebar__account-avatar">
-                {userInitials}
+          <div className="app-sidebar__utility-nav">
+            <Link
+              aria-current={isNavItemActive(pathname, "/settings") ? "page" : undefined}
+              className="app-sidebar__utility-link"
+              href="/settings"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <span aria-hidden="true" className="app-sidebar__utility-icon">
+                <NavIcon icon="settings" />
               </span>
-              <span className="app-sidebar__account-copy">
-                <span className="app-sidebar__account-name">{userName}</span>
-                <span className="app-sidebar__account-workspace">
-                  {activeWorkspace?.name ?? "Open workspace"}
+              <span>Settings</span>
+            </Link>
+          </div>
+          <div className="app-sidebar__account-panel">
+            <details className="app-sidebar__account-menu" ref={accountMenuRef}>
+              <summary className="app-sidebar__account-summary">
+                <span aria-hidden="true" className="app-sidebar__account-avatar">
+                  {workspaceInitials}
                 </span>
-              </span>
-              <span aria-hidden="true" className="app-sidebar__account-chevron">
-                <svg fill="none" viewBox="0 0 16 16">
-                  <path
-                    d="M4.25 6.5L8 10.25L11.75 6.5"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.4"
-                  />
-                </svg>
-              </span>
-            </summary>
-            <div className="app-sidebar__account-popover">
-              <Link
-                className="app-sidebar__account-action"
-                href="/workspace"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                {workspaces.length > 1 ? "Switch workspace" : "Open workspace"}
-              </Link>
-              <form action="/logout" method="post">
-                <button className="app-sidebar__account-action" type="submit">
-                  Log out
-                </button>
-              </form>
-            </div>
-          </details>
+                <span className="app-sidebar__account-copy">
+                  <span className="app-sidebar__account-name">{activeWorkspaceName}</span>
+                </span>
+                <span aria-hidden="true" className="app-sidebar__account-chevron">
+                  <svg fill="none" viewBox="0 0 16 16">
+                    <path
+                      d="M4.25 9.5L8 5.75L11.75 9.5"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.4"
+                    />
+                  </svg>
+                </span>
+              </summary>
+              <div className="app-sidebar__account-popover">
+                <div className="app-sidebar__workspace-list">
+                  {workspaces.map((workspace) => {
+                    const workspaceName = getWorkspaceDisplayName(workspace.name);
+                    const badgeLetter = getWorkspaceBadgeLetter(workspaceName);
+
+                    if (workspace.isActive) {
+                      return (
+                        <div className="app-sidebar__workspace-row app-sidebar__workspace-row--active" key={workspace.id}>
+                          <span aria-hidden="true" className="app-sidebar__workspace-badge">
+                            {badgeLetter}
+                          </span>
+                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                          <span aria-hidden="true" className="app-sidebar__workspace-check">
+                            <svg fill="none" viewBox="0 0 16 16">
+                              <path
+                                d="M3.75 8.25L6.5 11L12.25 5.25"
+                                stroke="currentColor"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth="1.5"
+                              />
+                            </svg>
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <form action={switchWorkspace} key={workspace.id}>
+                        <input name="workspaceId" type="hidden" value={workspace.id} />
+                        <button className="app-sidebar__workspace-row" type="submit">
+                          <span aria-hidden="true" className="app-sidebar__workspace-badge">
+                            {badgeLetter}
+                          </span>
+                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                        </button>
+                      </form>
+                    );
+                  })}
+                </div>
+                <div aria-hidden="true" className="app-sidebar__account-divider" />
+                <div className="app-sidebar__account-group">
+                  <button
+                    className="app-sidebar__account-action app-sidebar__account-action--create"
+                    onClick={() => {
+                      setIsCreatingWorkspace(true);
+                      accountMenuRef.current?.removeAttribute("open");
+                    }}
+                    type="button"
+                  >
+                    <span aria-hidden="true" className="app-sidebar__account-action-icon">
+                      <svg fill="none" viewBox="0 0 16 16">
+                        <path
+                          d="M8 3.25V12.75M3.25 8H12.75"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeWidth="1.4"
+                        />
+                      </svg>
+                    </span>
+                    <span>Create workspace</span>
+                  </button>
+                </div>
+                <div aria-hidden="true" className="app-sidebar__account-divider" />
+                <div className="app-sidebar__account-group">
+                  <form action="/logout" method="post">
+                    <button className="app-sidebar__account-action" type="submit">
+                      <span aria-hidden="true" className="app-sidebar__account-action-icon">
+                        <svg fill="none" viewBox="0 0 16 16">
+                          <path
+                            d="M6.25 3.75H4.75C4.19772 3.75 3.75 4.19772 3.75 4.75V11.25C3.75 11.8023 4.19772 12.25 4.75 12.25H6.25"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.4"
+                          />
+                          <path
+                            d="M9.25 5.25L12 8L9.25 10.75"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.4"
+                          />
+                          <path
+                            d="M12 8H6.5"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.4"
+                          />
+                        </svg>
+                      </span>
+                      <span>Log out</span>
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </details>
+          </div>
         </div>
       </aside>
 
@@ -194,6 +385,55 @@ export function ShellVisibility({
         </header>
         {children}
       </div>
+      {isCreatingWorkspace ? (
+        <div aria-modal="true" className="app-shell-dialog" role="dialog">
+          <button
+            aria-label="Close workspace creation dialog"
+            className="app-shell-dialog__backdrop"
+            onClick={() => setIsCreatingWorkspace(false)}
+            type="button"
+          />
+          <div className="app-shell-dialog__card">
+            <form
+              action={createWorkspace}
+              className="app-sidebar__workspace-create-form app-sidebar__workspace-create-form--dialog"
+            >
+              <input name="redirectTo" type="hidden" value={workspaceRedirectPath} />
+              <div className="app-shell-dialog__header">
+                <h2 className="app-shell-dialog__title">New workspace</h2>
+                <p className="app-shell-dialog__copy">
+                  Choose a workspace name between {WORKSPACE_NAME_MIN_LENGTH} and {WORKSPACE_NAME_MAX_LENGTH} characters.
+                </p>
+              </div>
+              <label className="app-sidebar__workspace-create-field">
+                <span className="app-sidebar__workspace-create-label">Workspace name</span>
+                <input
+                  autoFocus
+                  className="app-sidebar__workspace-create-input"
+                  maxLength={WORKSPACE_NAME_MAX_LENGTH}
+                  minLength={WORKSPACE_NAME_MIN_LENGTH}
+                  name="name"
+                  placeholder="New workspace"
+                  required
+                  type="text"
+                />
+              </label>
+              <div className="app-sidebar__workspace-create-actions app-sidebar__workspace-create-actions--dialog">
+                <button className="button" type="submit">
+                  Create workspace
+                </button>
+                <button
+                  className="button--ghost"
+                  onClick={() => setIsCreatingWorkspace(false)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

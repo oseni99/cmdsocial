@@ -15,6 +15,10 @@ import {
 import { getDb } from "@/lib/db/client";
 import { users } from "@/lib/db/schema";
 import { sendAuthMagicLinkEmail } from "@/lib/email/mailer";
+import {
+  isValidOptionalDisplayName,
+  parseAuthFormSource,
+} from "@/lib/forms/server-action-validation";
 
 function encodeFeedbackPath(path: "/login" | "/signup", params: {
   feedback: "error" | "success";
@@ -55,6 +59,13 @@ export async function signup(formData: FormData) {
     redirect(encodeFeedbackPath("/signup", {
       feedback: "error",
       message: "Enter a valid email address.",
+    }));
+  }
+
+  if (!isValidOptionalDisplayName(displayName ?? "")) {
+    redirect(encodeFeedbackPath("/signup", {
+      feedback: "error",
+      message: "Display names must stay within 255 characters.",
     }));
   }
 
@@ -141,7 +152,7 @@ export async function login(formData: FormData) {
 export async function requestMagicLink(formData: FormData) {
   const redirectTo = getPostAuthRedirectTarget(formData);
   const email = normalizeEmail(getTrimmedFormValue(formData, "email"));
-  const source = getTrimmedFormValue(formData, "source");
+  const source = parseAuthFormSource(getTrimmedFormValue(formData, "source"));
   const feedbackPath = source === "signup" ? "/signup" : "/login";
 
   if (!isValidEmail(email)) {

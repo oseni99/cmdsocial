@@ -7,6 +7,11 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { contentItems } from "@/lib/db/schema";
 import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import {
+  isValidOptionalContentTitle,
+  parseIdeaListStatus,
+  parsePositiveInteger,
+} from "@/lib/forms/server-action-validation";
 
 type FeedbackKind = "success" | "error";
 
@@ -83,6 +88,16 @@ export async function createIdea(formData: FormData) {
     );
   }
 
+  if (!isValidOptionalContentTitle(title)) {
+    redirect(
+      buildIdeasPath({
+        feedback: "error",
+        message: "Idea titles must stay within 255 characters.",
+        form: "create",
+      }),
+    );
+  }
+
   await db.insert(contentItems).values({
     workspaceId: workspace.id,
     title: title || null,
@@ -104,12 +119,12 @@ export async function createIdea(formData: FormData) {
 export async function updateIdea(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const ideaId = Number(readText(formData, "ideaId"));
+  const ideaId = parsePositiveInteger(readText(formData, "ideaId"));
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const tags = parseTags(readText(formData, "tags"));
 
-  if (!ideaId) {
+  if (ideaId === null) {
     redirect(
       buildIdeasPath({
         feedback: "error",
@@ -123,6 +138,17 @@ export async function updateIdea(formData: FormData) {
       buildIdeasPath({
         feedback: "error",
         message: "Idea body is required before changes can be saved.",
+        focusIdeaId: ideaId,
+        form: "edit",
+      }),
+    );
+  }
+
+  if (!isValidOptionalContentTitle(title)) {
+    redirect(
+      buildIdeasPath({
+        feedback: "error",
+        message: "Idea titles must stay within 255 characters.",
         focusIdeaId: ideaId,
         form: "edit",
       }),
@@ -167,10 +193,10 @@ export async function updateIdea(formData: FormData) {
 export async function setIdeaStatus(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const ideaId = Number(readText(formData, "ideaId"));
-  const nextStatus = readText(formData, "status");
+  const ideaId = parsePositiveInteger(readText(formData, "ideaId"));
+  const nextStatus = parseIdeaListStatus(readText(formData, "status"));
 
-  if (!ideaId || !["active", "archived"].includes(nextStatus)) {
+  if (ideaId === null || nextStatus === null) {
     redirect(
       buildIdeasPath({
         feedback: "error",
@@ -218,9 +244,9 @@ export async function setIdeaStatus(formData: FormData) {
 export async function convertIdeaToDraft(formData: FormData) {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();
-  const ideaId = Number(readText(formData, "ideaId"));
+  const ideaId = parsePositiveInteger(readText(formData, "ideaId"));
 
-  if (!ideaId) {
+  if (ideaId === null) {
     redirect(
       buildIdeasPath({
         feedback: "error",

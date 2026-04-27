@@ -50,6 +50,21 @@ export function getPostAuthCompletionPath(redirectTo?: string | null) {
   return `/api/auth/complete?redirectTo=${encodeURIComponent(safeRedirectTo)}`;
 }
 
+export function shouldReplaceSessionWithAuthHandoff(params: {
+  currentUserId?: number | null;
+  handoffUserId?: number | null;
+}) {
+  if (!params.handoffUserId) {
+    return false;
+  }
+
+  if (!params.currentUserId) {
+    return true;
+  }
+
+  return params.currentUserId !== params.handoffUserId;
+}
+
 export function createAuthHandoffToken(params: {
   userId: number;
   redirectTo?: string | null;

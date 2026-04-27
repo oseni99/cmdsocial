@@ -5,6 +5,7 @@ const GOOGLE_AUTHORIZE_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo";
 const GOOGLE_STATE_MAX_AGE_SECONDS = 60 * 10;
+const AUTH_REDIRECT_PATH_MAX_LENGTH = 1024;
 
 export const GOOGLE_AUTH_SCOPES = [
   "openid",
@@ -130,7 +131,7 @@ export function normalizeAuthRedirectPath(redirectTo: string | null | undefined)
   const value = redirectTo?.trim();
 
   if (value && value.startsWith("/") && !value.startsWith("//")) {
-    return value;
+    return value.slice(0, AUTH_REDIRECT_PATH_MAX_LENGTH);
   }
 
   return "/content";

@@ -32,11 +32,12 @@ import {
   getQueueWorkerHealthSummary,
 } from "@/lib/publishing/queue";
 import { getQueueWorkspaceState } from "@/lib/publishing/queries";
+import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
 
 export const dynamic = "force-dynamic";
 
 type PublishingPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+  searchParams?: Promise<RouteSearchParams>;
 };
 
 type ReadyPublishingState = Extract<
@@ -178,19 +179,6 @@ function formatDateTimeLocal(date: Date | null) {
   const minutes = String(date.getMinutes()).padStart(2, "0");
 
   return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
-function getSingleParam(
-  searchParams: Record<string, string | string[] | undefined>,
-  key: string,
-) {
-  const value = searchParams[key];
-
-  if (Array.isArray(value)) {
-    return value[0];
-  }
-
-  return value;
 }
 
 function getPublishingHistoryTab(rawValue: string | undefined): PublishingHistoryTab {
@@ -787,14 +775,14 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const connectionsState =
     state.status === "ready" ? await getConnectionsWorkspaceState() : null;
   const session = await getCurrentSession();
-  const feedback = getSingleParam(resolvedSearchParams, "feedback");
-  const message = getSingleParam(resolvedSearchParams, "message");
+  const feedback = getSingleSearchParam(resolvedSearchParams, "feedback");
+  const message = getSingleSearchParam(resolvedSearchParams, "message");
   const now = new Date();
   const activeTab = getPublishingHistoryTab(
-    getSingleParam(resolvedSearchParams, "status"),
+    getSingleSearchParam(resolvedSearchParams, "status"),
   );
-  const activeSort = getPublishingHistorySort(getSingleParam(resolvedSearchParams, "sort"));
-  const query = getSingleParam(resolvedSearchParams, "q")?.trim() ?? "";
+  const activeSort = getPublishingHistorySort(getSingleSearchParam(resolvedSearchParams, "sort"));
+  const query = getSingleSearchParam(resolvedSearchParams, "q")?.trim() ?? "";
   const workerHealth =
     state.status === "ready" ? await getQueueWorkerHealthSummary(state.workspace.id) : null;
   const workerHeartbeat =

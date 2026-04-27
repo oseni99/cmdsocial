@@ -30,6 +30,7 @@ test("normalizeAuthRedirectPath keeps safe local paths", () => {
   assert.equal(normalizeAuthRedirectPath("/workspace"), "/workspace");
   assert.equal(normalizeAuthRedirectPath("https://evil.test"), "/content");
   assert.equal(normalizeAuthRedirectPath("//evil.test"), "/content");
+  assert.equal(normalizeAuthRedirectPath(`/${"a".repeat(1200)}`).length, 1024);
 });
 
 test("google state tokens keep a redirect target when they validate", () => {

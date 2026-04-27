@@ -37,10 +37,7 @@ import {
   getVariantValidationIssues,
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
-import type {
-  VariantSettings,
-  YouTubePrivacyStatus,
-} from "@/lib/content/variant-settings";
+import type { VariantSettings } from "@/lib/content/variant-settings";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import {
   buildPublicationMediaSnapshotRows,
@@ -48,6 +45,23 @@ import {
   type SnapshotMediaMode,
 } from "@/lib/content/publication-media-snapshots";
 import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
+import {
+  isValidOptionalContentTitle,
+  parseArchiveState,
+  parseContentStage,
+  parsePositiveInteger,
+  parseReorderDirection,
+  parseTikTokPhotoMusicMode,
+  parseYouTubePrivacyStatus,
+  parseVariantStatus,
+  parseVariantMediaMode,
+  type ValidContentStage,
+  type ValidReorderDirection,
+  type ValidTikTokPhotoMusicMode,
+  type ValidVariantStatus,
+  type ValidVariantMediaMode,
+  type ValidYouTubePrivacyStatus,
+} from "@/lib/forms/server-action-validation";
 import { backfillMissingMediaMetadata } from "@/lib/media/media-metadata";
 import {
   getInitialPublicationAttemptAt,
@@ -60,10 +74,11 @@ type FeedbackKind = "success" | "error";
 const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditablePlatform = (typeof EDITABLE_PLATFORMS)[number];
-type ContentStage = "idea" | "draft" | "ready";
-type VariantStatus = "draft" | "ready" | "invalid";
-type VariantMediaMode = "inherit" | "none" | "custom";
-type TikTokPhotoMusicMode = "recommended" | "none";
+type ContentStage = ValidContentStage;
+type VariantStatus = ValidVariantStatus;
+type VariantMediaMode = ValidVariantMediaMode;
+type TikTokPhotoMusicMode = ValidTikTokPhotoMusicMode;
+type YouTubePrivacyStatus = ValidYouTubePrivacyStatus;
 type SelectableConnectedAccount = {
   id: number;
   platform: string;
@@ -124,8 +139,8 @@ function readNumberList(formData: FormData, key: string) {
     new Set(
       formData
         .getAll(key)
-        .map((value) => (typeof value === "string" ? Number(value) : Number.NaN))
-        .filter((value) => Number.isInteger(value) && value > 0),
+        .map((value) => (typeof value === "string" ? parsePositiveInteger(value) : null))
+        .filter((value): value is number => value !== null),
     ),
   );
 }
@@ -146,10 +161,6 @@ function parseTags(raw: string) {
     .split(",")
     .map((tag) => tag.trim())
     .filter(Boolean);
-}
-
-function isVariantMediaMode(value: string): value is VariantMediaMode {
-  return value === "inherit" || value === "none" || value === "custom";
 }
 
 function buildContentPath(contentItemId: number, options: ContentRedirectOptions = {}) {
@@ -206,12 +217,7 @@ function getVariantSettings(params: {
 
   if (params.platform === "youtube") {
     return {
-      youtubePrivacyStatus:
-        params.youtubePrivacyStatus === "public"
-        || params.youtubePrivacyStatus === "unlisted"
-        || params.youtubePrivacyStatus === "private"
-          ? params.youtubePrivacyStatus
-          : "private",
+      youtubePrivacyStatus: parseYouTubePrivacyStatus(params.youtubePrivacyStatus ?? ""),
       ...(params.youtubePlaylistId?.trim()
         && Number.isInteger(params.youtubePlaylistConnectedAccountId)
         && (params.youtubePlaylistConnectedAccountId ?? 0) > 0
@@ -833,6 +839,10 @@ async function savePlatformVariant(params: {
     throw new Error("variant_platform_mismatch");
   }
 
+  if (!isValidOptionalContentTitle(params.title ?? "")) {
+    throw new Error("variant_title_invalid");
+  }
+
   const persistedTitle = params.platform === "youtube" ? params.title?.trim() || null : null;
 
   const preferredConnectedAccounts =
@@ -933,15 +943,15 @@ async function savePlatformVariant(params: {
 }
 
 export async function updateContentItem(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const body = readText(formData, "body");
   const tags = parseTags(readText(formData, "tags"));
   const notes = readText(formData, "notes");
-  const requestedStage = readText(formData, "stage") as ContentStage;
+  const requestedStage = parseContentStage(readText(formData, "stage"));
   const intent = readText(formData, "intent");
   const stage = intent === "draft" ? "draft" : requestedStage;
 
-  if (!contentItemId) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -955,7 +965,7 @@ export async function updateContentItem(formData: FormData) {
     );
   }
 
-  if (!["idea", "draft", "ready"].includes(stage)) {
+  if (!stage) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1001,12 +1011,12 @@ export async function autosaveContentItem(input: {
   contentItemId: number;
   body: string;
   notes: string;
-  stage: ContentStage;
+  stage: string;
 }): Promise<AutosaveContentResult> {
   const contentItemId = input.contentItemId;
   const body = input.body.trim();
   const notes = input.notes.trim();
-  const stage = input.stage;
+  const stage = parseContentStage(input.stage);
 
   if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
     return {
@@ -1022,7 +1032,7 @@ export async function autosaveContentItem(input: {
     };
   }
 
-  if (!["idea", "draft", "ready"].includes(stage)) {
+  if (!stage) {
     return {
       status: "error",
       message: "Choose a valid content stage before saving.",
@@ -1152,6 +1162,13 @@ export async function autosaveVariant(input: {
       };
     }
 
+    if (error instanceof Error && error.message === "variant_title_invalid") {
+      return {
+        status: "error",
+        message: "Variant titles must stay within 255 characters.",
+      };
+    }
+
     return {
       status: "error",
       message: "That variant could not be autosaved.",
@@ -1160,10 +1177,10 @@ export async function autosaveVariant(input: {
 }
 
 export async function uploadContentImage(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const uploadedFile = formData.get("image");
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1219,14 +1236,14 @@ export async function uploadContentImage(formData: FormData) {
 }
 
 export async function removeContentImage(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
-  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
+  const mediaAssetId = parsePositiveInteger(readText(formData, "mediaAssetId"));
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
-  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+  if (mediaAssetId === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1280,17 +1297,15 @@ export async function removeContentImage(formData: FormData) {
 }
 
 export async function moveContentImage(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
-  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
-  const direction = readText(formData, "direction");
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
+  const mediaAssetId = parsePositiveInteger(readText(formData, "mediaAssetId"));
+  const direction = parseReorderDirection(readText(formData, "direction"));
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
-  const moveDirection = direction === "up" ? "up" : "down";
-
-  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+  if (mediaAssetId === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1300,7 +1315,7 @@ export async function moveContentImage(formData: FormData) {
     );
   }
 
-  if (!["up", "down"].includes(direction)) {
+  if (direction === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1309,6 +1324,8 @@ export async function moveContentImage(formData: FormData) {
       }),
     );
   }
+
+  const moveDirection: ValidReorderDirection = direction;
 
   const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
 
@@ -1354,11 +1371,11 @@ export async function moveContentImage(formData: FormData) {
 }
 
 export async function setVariantMediaMode(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const platform = readText(formData, "platform");
-  const mediaMode = readText(formData, "mediaMode");
+  const mediaMode = parseVariantMediaMode(readText(formData, "mediaMode"));
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1372,7 +1389,7 @@ export async function setVariantMediaMode(formData: FormData) {
     );
   }
 
-  if (!isVariantMediaMode(mediaMode)) {
+  if (mediaMode === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1487,11 +1504,11 @@ export async function setVariantMediaMode(formData: FormData) {
 }
 
 export async function addSourceImageToVariantSelection(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const platform = readText(formData, "platform");
-  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+  const mediaAssetId = parsePositiveInteger(readText(formData, "mediaAssetId"));
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1505,7 +1522,7 @@ export async function addSourceImageToVariantSelection(formData: FormData) {
     );
   }
 
-  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+  if (mediaAssetId === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1628,11 +1645,11 @@ export async function addSourceImageToVariantSelection(formData: FormData) {
 }
 
 export async function uploadVariantImage(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const platform = readText(formData, "platform");
   const uploadedFile = formData.get("image");
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1712,11 +1729,11 @@ export async function uploadVariantImage(formData: FormData) {
 }
 
 export async function removeVariantImage(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const platform = readText(formData, "platform");
-  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
+  const mediaAssetId = parsePositiveInteger(readText(formData, "mediaAssetId"));
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1730,7 +1747,7 @@ export async function removeVariantImage(formData: FormData) {
     );
   }
 
-  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+  if (mediaAssetId === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1795,12 +1812,12 @@ export async function removeVariantImage(formData: FormData) {
 }
 
 export async function moveVariantImage(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const platform = readText(formData, "platform");
-  const mediaAssetId = Number(readText(formData, "mediaAssetId"));
-  const direction = readText(formData, "direction");
+  const mediaAssetId = parsePositiveInteger(readText(formData, "mediaAssetId"));
+  const direction = parseReorderDirection(readText(formData, "direction"));
 
-  if (!Number.isInteger(contentItemId) || contentItemId <= 0) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1814,9 +1831,7 @@ export async function moveVariantImage(formData: FormData) {
     );
   }
 
-  const moveDirection = direction === "up" ? "up" : "down";
-
-  if (!Number.isInteger(mediaAssetId) || mediaAssetId <= 0) {
+  if (mediaAssetId === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1827,7 +1842,7 @@ export async function moveVariantImage(formData: FormData) {
     );
   }
 
-  if (!["up", "down"].includes(direction)) {
+  if (direction === null) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -1837,6 +1852,8 @@ export async function moveVariantImage(formData: FormData) {
       }),
     );
   }
+
+  const moveDirection: ValidReorderDirection = direction;
 
   const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
 
@@ -1893,10 +1910,10 @@ export async function moveVariantImage(formData: FormData) {
 }
 
 export async function setContentItemArchiveState(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
-  const nextState = readText(formData, "archiveState");
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
+  const nextState = parseArchiveState(readText(formData, "archiveState"));
 
-  if (!contentItemId || !["archive", "restore"].includes(nextState)) {
+  if (contentItemId === null || nextState === null) {
     redirect("/content?feedback=error&message=That%20archive%20change%20could%20not%20be%20applied.");
   }
 
@@ -1932,9 +1949,9 @@ export async function setContentItemArchiveState(formData: FormData) {
 }
 
 export async function deleteContentItem(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
 
-  if (!contentItemId) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -1990,13 +2007,13 @@ export async function deleteContentItem(formData: FormData) {
 }
 
 export async function cloneVariantIntoPlatform(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const rawVariantId = readText(formData, "variantId");
-  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const variantId = parsePositiveInteger(rawVariantId);
   const platform = readText(formData, "platform") as EditablePlatform;
   const sourcePlatform = readText(formData, "sourcePlatform") as EditablePlatform;
 
-  if (!contentItemId) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -2102,22 +2119,22 @@ export async function cloneVariantIntoPlatform(formData: FormData) {
 }
 
 export async function upsertVariant(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const rawVariantId = readText(formData, "variantId");
-  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const variantId = parsePositiveInteger(rawVariantId);
   const platform = readText(formData, "platform") as EditablePlatform;
   const title = readText(formData, "title");
   const body = readText(formData, "body");
-  const status = readText(formData, "status") as VariantStatus;
-  const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
-  const youtubePrivacyStatus = readText(formData, "youtubePrivacyStatus") as YouTubePrivacyStatus;
+  const status = parseVariantStatus(readText(formData, "status"));
+  const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
+  const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
-  const youtubePlaylistConnectedAccountId = Number(
+  const youtubePlaylistConnectedAccountId = parsePositiveInteger(
     readText(formData, "youtubePlaylistConnectedAccountId"),
   );
   const preferredConnectedAccountIds = readNumberList(formData, "connectedAccountIds");
 
-  if (!contentItemId) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -2142,7 +2159,7 @@ export async function upsertVariant(formData: FormData) {
     );
   }
 
-  if (!["draft", "ready", "invalid"].includes(status)) {
+  if (!status) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -2176,10 +2193,7 @@ export async function upsertVariant(formData: FormData) {
         tiktokPhotoMusicMode,
         youtubePrivacyStatus,
         youtubePlaylistId,
-        youtubePlaylistConnectedAccountId: Number.isInteger(youtubePlaylistConnectedAccountId)
-          && youtubePlaylistConnectedAccountId > 0
-          ? youtubePlaylistConnectedAccountId
-          : null,
+        youtubePlaylistConnectedAccountId,
       }),
     });
   } catch (error) {
@@ -2199,6 +2213,17 @@ export async function upsertVariant(formData: FormData) {
         buildContentPath(contentItemId, {
           feedback: "error",
           message: "Choose valid connected accounts for this platform.",
+          form: "variant",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "variant_title_invalid") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Variant titles must stay within 255 characters.",
           form: "variant",
           platform,
         }),
@@ -2233,24 +2258,24 @@ export async function upsertVariant(formData: FormData) {
 }
 
 export async function scheduleVariantPublication(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const rawVariantId = readText(formData, "variantId");
-  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const variantId = parsePositiveInteger(rawVariantId);
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
   const platform = readText(formData, "platform") as EditablePlatform;
   const scheduledForInput =
     readText(formData, "variantScheduledFor") || readText(formData, "scheduledFor");
   const title = readText(formData, "title");
   const body = readText(formData, "body");
-  const status = readText(formData, "status") as VariantStatus;
-  const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
-  const youtubePrivacyStatus = readText(formData, "youtubePrivacyStatus") as YouTubePrivacyStatus;
+  const status = parseVariantStatus(readText(formData, "status"));
+  const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
+  const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
-  const youtubePlaylistConnectedAccountId = Number(
+  const youtubePlaylistConnectedAccountId = parsePositiveInteger(
     readText(formData, "youtubePlaylistConnectedAccountId"),
   );
 
-  if (!contentItemId) {
+  if (contentItemId === null) {
     redirect("/queue?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -2275,7 +2300,7 @@ export async function scheduleVariantPublication(formData: FormData) {
     );
   }
 
-  if (!["draft", "ready", "invalid"].includes(status)) {
+  if (!status) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -2309,10 +2334,7 @@ export async function scheduleVariantPublication(formData: FormData) {
         tiktokPhotoMusicMode,
         youtubePrivacyStatus,
         youtubePlaylistId,
-        youtubePlaylistConnectedAccountId: Number.isInteger(youtubePlaylistConnectedAccountId)
-          && youtubePlaylistConnectedAccountId > 0
-          ? youtubePlaylistConnectedAccountId
-          : null,
+        youtubePlaylistConnectedAccountId,
       }),
     });
   } catch (error) {
@@ -2332,6 +2354,17 @@ export async function scheduleVariantPublication(formData: FormData) {
         buildContentPath(contentItemId, {
           feedback: "error",
           message: "Choose valid connected accounts for this platform.",
+          form: "schedule",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "variant_title_invalid") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Variant titles must stay within 255 characters.",
           form: "schedule",
           platform,
         }),
@@ -2503,30 +2536,30 @@ export async function scheduleVariantPublication(formData: FormData) {
 }
 
 export async function scheduleAllPublications(formData: FormData) {
-  const contentItemId = Number(readText(formData, "contentItemId"));
+  const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
   const scheduledForInput =
     readText(formData, "scheduleAllScheduledFor") || readText(formData, "scheduledFor");
   const rawActivePlatform = readText(formData, "platform");
   const activePlatform = isEditablePlatform(rawActivePlatform)
     ? (rawActivePlatform as EditablePlatform)
     : undefined;
-  const tiktokPhotoMusicMode = readText(formData, "tiktokPhotoMusic") as TikTokPhotoMusicMode;
-  const youtubePrivacyStatus = readText(formData, "youtubePrivacyStatus") as YouTubePrivacyStatus;
+  const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
+  const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
-  const youtubePlaylistConnectedAccountId = Number(
+  const youtubePlaylistConnectedAccountId = parsePositiveInteger(
     readText(formData, "youtubePlaylistConnectedAccountId"),
   );
   const includedPlatforms = readTextList(formData, "includedPlatforms").filter((platform) =>
     isEditablePlatform(platform),
   ) as EditablePlatform[];
   const rawVariantId = readText(formData, "variantId");
-  const variantId = rawVariantId ? Number(rawVariantId) : null;
+  const variantId = parsePositiveInteger(rawVariantId);
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
 
-  if (!contentItemId) {
+  if (contentItemId === null) {
     redirect("/content?feedback=error&message=We%20could%20not%20find%20that%20content%20item.");
   }
 
@@ -2632,10 +2665,7 @@ export async function scheduleAllPublications(formData: FormData) {
           tiktokPhotoMusicMode,
           youtubePrivacyStatus,
           youtubePlaylistId,
-          youtubePlaylistConnectedAccountId: Number.isInteger(youtubePlaylistConnectedAccountId)
-            && youtubePlaylistConnectedAccountId > 0
-            ? youtubePlaylistConnectedAccountId
-            : null,
+          youtubePlaylistConnectedAccountId,
         }),
       });
     } catch (error) {
@@ -2655,6 +2685,17 @@ export async function scheduleAllPublications(formData: FormData) {
           buildContentPath(contentItemId, {
             feedback: "error",
             message: "Choose valid connected accounts for the active platform before scheduling all.",
+            form: "scheduleAll",
+            platform: activePlatform,
+          }),
+        );
+      }
+
+      if (error instanceof Error && error.message === "variant_title_invalid") {
+        redirect(
+          buildContentPath(contentItemId, {
+            feedback: "error",
+            message: "Variant titles must stay within 255 characters.",
             form: "scheduleAll",
             platform: activePlatform,
           }),

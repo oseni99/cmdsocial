@@ -230,6 +230,64 @@ test("attachUploadedImageToContent accepts supported video uploads and stores th
   }
 });
 
+test("attachUploadedImageToContent truncates overlong filenames before persisting media assets", async () => {
+  const db = getDb();
+  const workspace = await requireDefaultWorkspace();
+  const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
+  const storage = createLocalMediaStorage(root);
+  const uniqueBody = `Long filename upload test ${Date.now()}`;
+  const createdContentRows = await db
+    .insert(contentItems)
+    .values({
+      workspaceId: workspace.id,
+      title: null,
+      body: uniqueBody,
+      stage: "draft",
+    })
+    .returning({ id: contentItems.id });
+
+  const createdContent = createdContentRows[0];
+  let assetId: number | null = null;
+
+  try {
+    const upload = await attachUploadedImageToContent({
+      workspaceId: workspace.id,
+      contentItemId: createdContent.id,
+      file: new File(
+        [Buffer.from("image-bytes")],
+        `${"a".repeat(300)}.png`,
+        {
+          type: "image/png",
+        },
+      ),
+      storage,
+    });
+
+    assetId = upload.assetId;
+
+    assert.equal(upload.originalFilename?.length, 255);
+    assert.match(upload.originalFilename ?? "", /\.png$/);
+
+    const assetRows = await db
+      .select({
+        originalFilename: mediaAssets.originalFilename,
+      })
+      .from(mediaAssets)
+      .where(eq(mediaAssets.id, upload.assetId))
+      .limit(1);
+
+    assert.equal(assetRows[0]?.originalFilename?.length, 255);
+    assert.match(assetRows[0]?.originalFilename ?? "", /\.png$/);
+  } finally {
+    if (assetId) {
+      await db.delete(mediaAssets).where(eq(mediaAssets.id, assetId));
+    }
+
+    await db.delete(contentItems).where(eq(contentItems.id, createdContent.id));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("getWorkspaceMediaAssetFile only returns assets scoped to the requested workspace", async () => {
   const db = getDb();
   const workspace = await requireDefaultWorkspace();

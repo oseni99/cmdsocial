@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { findOrCreateEmailUser } from "@/lib/auth/accounts";
 import { consumeAuthMagicLink } from "@/lib/auth/magic-link";
-import { getPostAuthCompletionPath } from "@/lib/auth/post-auth";
-import { createUserSession } from "@/lib/auth/session";
+import { createAuthHandoffToken } from "@/lib/auth/post-auth";
+import { invalidateCurrentSession } from "@/lib/auth/session";
 import { normalizeAuthRedirectPath } from "@/lib/auth/google-oauth";
 
 function createLoginRedirect(
@@ -25,13 +25,19 @@ function createLoginRedirect(
   return NextResponse.redirect(redirectUrl);
 }
 
-function createPostAuthRedirect(redirectTo?: string | null) {
-  return NextResponse.redirect(
-    new URL(
-      getPostAuthCompletionPath(redirectTo),
-      process.env.APP_URL?.trim() || "http://127.0.0.1:3000",
-    ),
+function createPostAuthRedirect(userId: number, redirectTo?: string | null) {
+  const appUrl = process.env.APP_URL?.trim() || "http://127.0.0.1:3000";
+  const redirectUrl = new URL("/api/auth/complete", appUrl);
+
+  redirectUrl.searchParams.set(
+    "handoff",
+    createAuthHandoffToken({
+      userId,
+      redirectTo,
+    }),
   );
+
+  return NextResponse.redirect(redirectUrl);
 }
 
 export async function GET(request: NextRequest) {
@@ -55,9 +61,9 @@ export async function GET(request: NextRequest) {
     const user = await findOrCreateEmailUser({
       email: link.email,
     });
-    await createUserSession(user.userId);
+    await invalidateCurrentSession();
 
-    return createPostAuthRedirect(link.redirectTo);
+    return createPostAuthRedirect(user.userId, link.redirectTo);
   } catch {
     return createLoginRedirect(
       "error",

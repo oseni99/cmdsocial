@@ -5,6 +5,12 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { requireDefaultWorkspace } from "@/lib/db/workspace";
 import { connectedAccounts, providerAuthorizations } from "@/lib/db/schema";
+import {
+  buildConnectedAccountLabelCandidate,
+  normalizeConnectedAccountStorageText,
+  normalizeProviderAuthorizationStorageId,
+  normalizeProviderAuthorizationStorageText,
+} from "@/lib/connections/service";
 
 const DEFAULT_APP_URL = "http://127.0.0.1:3000";
 const DEFAULT_INSTAGRAM_API_VERSION = "v25.0";
@@ -510,7 +516,7 @@ async function findInstagramConnectedAccount(workspaceId: number, platformAccoun
 
 async function buildUniqueUserLabel(workspaceId: number, preferredLabel: string) {
   const db = getDb();
-  const normalizedPreferredLabel = preferredLabel.trim() || "connected_account";
+  const normalizedPreferredLabel = buildConnectedAccountLabelCandidate(preferredLabel);
 
   const existingRows = await db
     .select({
@@ -527,11 +533,15 @@ async function buildUniqueUserLabel(workspaceId: number, preferredLabel: string)
 
   let suffix = 2;
 
-  while (existingLabels.has(`${normalizedPreferredLabel.toLowerCase()}_${suffix}`)) {
+  while (
+    existingLabels.has(
+      buildConnectedAccountLabelCandidate(normalizedPreferredLabel, suffix).toLowerCase(),
+    )
+  ) {
     suffix += 1;
   }
 
-  return `${normalizedPreferredLabel}_${suffix}`;
+  return buildConnectedAccountLabelCandidate(normalizedPreferredLabel, suffix);
 }
 
 function buildDefaultInstagramAccountLabel(user: InstagramAuthenticatedUser) {
@@ -562,7 +572,9 @@ export async function saveInstagramConnectionForDefaultWorkspace(params: {
     await db
       .update(providerAuthorizations)
       .set({
-        providerUserName: params.user.name ?? params.user.username,
+        providerUserName: normalizeProviderAuthorizationStorageText(
+          params.user.name ?? params.user.username,
+        ),
         accessToken: params.tokens.accessToken,
         refreshToken: null,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -578,8 +590,10 @@ export async function saveInstagramConnectionForDefaultWorkspace(params: {
       .values({
         workspaceId: workspace.id,
         provider,
-        providerUserId: params.user.id,
-        providerUserName: params.user.name ?? params.user.username,
+        providerUserId: normalizeProviderAuthorizationStorageId(params.user.id),
+        providerUserName: normalizeProviderAuthorizationStorageText(
+          params.user.name ?? params.user.username,
+        ),
         accessToken: params.tokens.accessToken,
         refreshToken: null,
         tokenExpiresAt: params.tokens.tokenExpiresAt,
@@ -603,9 +617,13 @@ export async function saveInstagramConnectionForDefaultWorkspace(params: {
         providerAuthorizationId: authorizationId,
         platform: "instagram",
         accountType: "instagram_business",
-        platformAccountId: params.user.id,
-        platformHandle: params.user.username ? `@${params.user.username}` : null,
-        platformDisplayName: params.user.name ?? params.user.username,
+        platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
+        platformHandle: normalizeConnectedAccountStorageText(
+          params.user.username ? `@${params.user.username}` : null,
+        ),
+        platformDisplayName: normalizeConnectedAccountStorageText(
+          params.user.name ?? params.user.username,
+        ),
         userLabel: exactAccount.userLabel,
         status: "active",
         lastValidatedAt: now,
@@ -632,9 +650,13 @@ export async function saveInstagramConnectionForDefaultWorkspace(params: {
     providerAuthorizationId: authorizationId,
     platform: "instagram",
     accountType: "instagram_business",
-    platformAccountId: params.user.id,
-    platformHandle: params.user.username ? `@${params.user.username}` : null,
-    platformDisplayName: params.user.name ?? params.user.username,
+    platformAccountId: buildConnectedAccountLabelCandidate(params.user.id),
+    platformHandle: normalizeConnectedAccountStorageText(
+      params.user.username ? `@${params.user.username}` : null,
+    ),
+    platformDisplayName: normalizeConnectedAccountStorageText(
+      params.user.name ?? params.user.username,
+    ),
     userLabel: generatedUserLabel,
     status: "active",
     lastValidatedAt: now,

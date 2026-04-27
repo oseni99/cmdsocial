@@ -6,6 +6,7 @@ import {
   createPostAuthRedirectUrl,
   getPostAuthCompletionPath,
   readAuthHandoffToken,
+  shouldReplaceSessionWithAuthHandoff,
 } from "./post-auth";
 
 const ORIGINAL_ENV = {
@@ -80,4 +81,34 @@ test("cross-host post-auth redirects include a signed handoff token", () => {
   const handoff = redirectUrl.searchParams.get("handoff");
   assert.equal(typeof handoff, "string");
   assert.equal(Boolean(handoff), true);
+});
+
+test("auth handoff replaces the session when no current user is present", () => {
+  assert.equal(
+    shouldReplaceSessionWithAuthHandoff({
+      currentUserId: null,
+      handoffUserId: 42,
+    }),
+    true,
+  );
+});
+
+test("auth handoff replaces the session when a different user is already signed in", () => {
+  assert.equal(
+    shouldReplaceSessionWithAuthHandoff({
+      currentUserId: 7,
+      handoffUserId: 42,
+    }),
+    true,
+  );
+});
+
+test("auth handoff does not replace the session when it already matches the same user", () => {
+  assert.equal(
+    shouldReplaceSessionWithAuthHandoff({
+      currentUserId: 42,
+      handoffUserId: 42,
+    }),
+    false,
+  );
 });
