@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { createUserSession, getCurrentSession } from "@/lib/auth/session";
-import { readAuthHandoffToken } from "@/lib/auth/post-auth";
+import { createUserSession, getCurrentSession, invalidateCurrentSession } from "@/lib/auth/session";
+import { readAuthHandoffToken, shouldReplaceSessionWithAuthHandoff } from "@/lib/auth/post-auth";
 import { normalizeAuthRedirectPath } from "@/lib/auth/google-oauth";
 
 function createLoginRedirect(
@@ -33,7 +33,17 @@ export async function GET(request: NextRequest) {
   const handoff = handoffToken ? readAuthHandoffToken(handoffToken) : null;
   const session = await getCurrentSession();
 
-  if (!session && handoff) {
+  if (
+    shouldReplaceSessionWithAuthHandoff({
+      currentUserId: session?.userId ?? null,
+      handoffUserId: handoff?.userId ?? null,
+    }) &&
+    handoff
+  ) {
+    if (session) {
+      await invalidateCurrentSession();
+    }
+
     await createUserSession(handoff.userId);
     return NextResponse.redirect(
       new URL(handoff.redirectTo, process.env.APP_URL?.trim() || "http://127.0.0.1:3000"),

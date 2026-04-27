@@ -4,10 +4,6 @@ import { NextResponse } from "next/server";
 import { getCanonicalAppRedirectUrl } from "@/lib/auth/canonical-host";
 
 export function middleware(request: NextRequest) {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return NextResponse.next();
-  }
-
   const canonicalRedirectUrl = getCanonicalAppRedirectUrl(request.url);
 
   if (canonicalRedirectUrl) {

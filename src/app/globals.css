@@ -187,21 +187,42 @@ main {
 .app-sidebar__workspace-link {
   display: flex;
   align-items: center;
+  gap: 0.75rem;
   min-height: auto;
-  border-radius: 9999px;
+  margin-inline: 0.75rem;
+  border-radius: 0.75rem;
   color: #666666;
   font-size: 0.95rem;
   font-weight: 500;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
   transition:
     background 180ms ease,
     color 180ms ease,
     border-color 180ms ease;
 }
 
+.app-sidebar__nav-icon {
+  display: inline-flex;
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  color: #888888;
+  transition: color 180ms ease;
+}
+
+.app-sidebar__nav-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
 .app-sidebar__nav-link:hover,
 .app-sidebar__workspace-link:hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: #fafafa;
+  color: #0d0d0d;
+}
+
+.app-sidebar__nav-link:hover .app-sidebar__nav-icon,
+.app-sidebar__workspace-link:hover .app-sidebar__nav-icon {
   color: #0d0d0d;
 }
 
@@ -211,9 +232,75 @@ main {
   font-weight: 500;
 }
 
+.app-sidebar__nav-link[aria-current="page"] .app-sidebar__nav-icon {
+  color: #0d0d0d;
+}
+
 .app-sidebar__bottom {
   padding-top: 1rem;
-  border-top: 1px solid var(--line);
+  margin-top: auto;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.app-sidebar__utility-nav {
+  margin-inline: 0.75rem;
+}
+
+.app-sidebar__utility-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: auto;
+  border-radius: 0.8rem;
+  color: #666666;
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 0.45rem 0.75rem;
+  transition:
+    background 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease;
+}
+
+.app-sidebar__utility-icon {
+  display: inline-flex;
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  color: #888888;
+  transition: color 180ms ease;
+}
+
+.app-sidebar__utility-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.app-sidebar__utility-link:hover {
+  background: #fafafa;
+  color: #0d0d0d;
+}
+
+.app-sidebar__utility-link:hover .app-sidebar__utility-icon,
+.app-sidebar__utility-link[aria-current="page"] .app-sidebar__utility-icon {
+  color: #0d0d0d;
+}
+
+.app-sidebar__utility-link[aria-current="page"] {
+  background: rgba(0, 0, 0, 0.05);
+  color: #0d0d0d;
+}
+
+.app-sidebar__account-panel {
+  display: grid;
+  gap: 0;
+  margin-inline: 0.75rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: var(--shadow);
 }
 
 .app-sidebar__account-menu {
@@ -224,15 +311,16 @@ main {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem;
+  padding: 0.65rem 0.75rem;
   border-radius: 0.75rem;
+  background: transparent;
   cursor: pointer;
   list-style: none;
-  transition: background-color 180ms ease;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .app-sidebar__account-summary:hover {
-  background: rgba(0, 0, 0, 0.05);
+  background: #fafafa;
 }
 
 .app-sidebar__account-summary::-webkit-details-marker {
@@ -306,6 +394,64 @@ main {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
 }
 
+.app-sidebar__workspace-list {
+  display: grid;
+  gap: 0.35rem;
+  padding-top: 0.15rem;
+  border-top: 1px solid var(--line);
+}
+
+.app-sidebar__workspace-create-form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.app-sidebar__workspace-create-form--dialog {
+  gap: 1rem;
+}
+
+.app-sidebar__workspace-create-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.app-sidebar__workspace-create-label {
+  color: #666666;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.app-sidebar__workspace-create-input {
+  width: 100%;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #0d0d0d;
+  font: inherit;
+  padding: 0.72rem 0.9rem;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.app-sidebar__workspace-create-input:focus {
+  outline: none;
+  border-color: transparent;
+  box-shadow: 0 0 0 1px #18e299;
+}
+
+.app-sidebar__workspace-create-actions {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.app-sidebar__workspace-create-actions--dialog {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-sidebar__workspace-list form {
+  margin: 0;
+}
+
 .app-sidebar__account-action {
   display: inline-flex;
   width: 100%;
@@ -327,6 +473,74 @@ main {
 .app-sidebar__account-action:hover {
   background: rgba(0, 0, 0, 0.05);
   color: #0d0d0d;
+}
+
+.app-sidebar__account-action--create {
+  color: #0d0d0d;
+}
+
+.app-sidebar__account-action-icon {
+  display: inline-flex;
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
+}
+
+.app-sidebar__account-action-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.app-shell-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.app-shell-dialog__backdrop {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.app-shell-dialog__card {
+  position: relative;
+  width: min(100%, 28rem);
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: #ffffff;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.12);
+}
+
+.app-shell-dialog__header {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.app-shell-dialog__title {
+  margin: 0;
+  color: #0d0d0d;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.app-shell-dialog__copy {
+  margin: 0;
+  color: #666666;
+  font-size: 0.875rem;
+  line-height: 1.55;
 }
 
 .app-shell-content {
@@ -1053,6 +1267,216 @@ main {
 
 .workspace-page {
   padding-bottom: 5rem;
+}
+
+.settings-page {
+  gap: 1rem;
+}
+
+.settings-page__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0 0.75rem;
+}
+
+.settings-page__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.24px;
+  line-height: 1.3;
+}
+
+.settings-page__subtitle {
+  margin: 0.35rem 0 0;
+  color: #888888;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.settings-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+  border: 1px solid rgba(13, 13, 13, 0.05);
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: var(--shadow);
+}
+
+.settings-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.settings-card__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.settings-card__description {
+  margin: 0.15rem 0 0;
+  color: #888888;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.settings-card .field {
+  gap: 0.4rem;
+}
+
+.settings-card .field__label {
+  color: #666666;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.settings-card .field__input,
+.settings-card .field select,
+.settings-card .field__textarea {
+  border-radius: 9999px;
+  padding: 0.78rem 0.95rem;
+  box-shadow: none;
+}
+
+.settings-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.settings-inline-form__field {
+  min-width: min(100%, 18rem);
+  flex: 1 1 20rem;
+}
+
+.settings-inline-form__button,
+.settings-team-invite-row__button {
+  min-height: 3rem;
+}
+
+.settings-team-invite-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.settings-team-invite-row__email {
+  min-width: min(100%, 16rem);
+  flex: 1 1 18rem;
+}
+
+.settings-team-invite-row__role {
+  width: min(100%, 10rem);
+  flex: 0 0 10rem;
+}
+
+.settings-note-row {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.settings-note-row__copy {
+  line-height: 1.6;
+}
+
+.settings-inline-code {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: 0.5rem;
+  background: #fafafa;
+  color: #333333;
+  font-family:
+    var(--font-mono),
+    "Geist Mono",
+    "Geist Mono Fallback",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  font-size: 0.75rem;
+  letter-spacing: 0.6px;
+  overflow-wrap: anywhere;
+}
+
+.settings-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--line);
+  background: #ffffff;
+}
+
+.settings-list__header {
+  padding: 1rem 0 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-list__title {
+  margin: 0;
+  color: #0d0d0d;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.settings-list__empty {
+  padding: 0.95rem 0;
+}
+
+.settings-row {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 0;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--line);
+}
+
+.settings-row__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.settings-row__copy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.settings-row__meta {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: end;
+}
+
+.settings-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.settings-row__actions form {
+  margin: 0;
+}
+
+.settings-row__actions .button--ghost {
+  padding: 0.45rem 0.9rem;
 }
 
 .hero__actions {

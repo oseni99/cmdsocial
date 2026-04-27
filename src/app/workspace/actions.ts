@@ -27,6 +27,7 @@ import {
   WORKSPACE_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MIN_LENGTH,
 } from "@/lib/workspaces/settings";
+import { getActionErrorMessage } from "@/lib/navigation/action-redirects";
 
 function buildWorkspacePath(params: {
   feedback: "error" | "success";
@@ -37,12 +38,86 @@ function buildWorkspacePath(params: {
     message: params.message,
   });
 
-  return `/workspace?${searchParams.toString()}`;
+  return `/settings?${searchParams.toString()}`;
 }
 
 function getTrimmedFormValue(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+function getLocalRedirectTarget(formData: FormData) {
+  const redirectTo = getTrimmedFormValue(formData, "redirectTo");
+
+  if (redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+    return redirectTo;
+  }
+
+  return "/content";
+}
+
+export async function createWorkspace(formData: FormData) {
+  const db = getDb();
+  const currentUser = await requireCurrentUser();
+  const redirectTo = getLocalRedirectTarget(formData);
+  const workspaceName = normalizeWorkspaceName(getTrimmedFormValue(formData, "name"));
+
+  if (!isValidWorkspaceName(workspaceName)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: `Use a workspace name between ${WORKSPACE_NAME_MIN_LENGTH} and ${WORKSPACE_NAME_MAX_LENGTH} characters.`,
+    }));
+  }
+
+  try {
+    const workspaceId = await db.transaction(async (tx) => {
+      const insertedWorkspaces = await tx
+        .insert(workspaces)
+        .values({
+          userId: currentUser.userId,
+          name: workspaceName,
+          isDefault: false,
+        })
+        .returning({
+          id: workspaces.id,
+        });
+
+      const nextWorkspaceId = insertedWorkspaces[0]?.id;
+
+      if (!nextWorkspaceId) {
+        throw new Error("workspace_create_failed");
+      }
+
+      await tx.insert(workspaceMemberships).values({
+        workspaceId: nextWorkspaceId,
+        userId: currentUser.userId,
+        role: "owner",
+      });
+
+      await tx
+        .update(users)
+        .set({
+          activeWorkspaceId: nextWorkspaceId,
+        })
+        .where(eq(users.id, currentUser.userId));
+
+      return nextWorkspaceId;
+    });
+
+    await setCurrentUserActiveWorkspace(workspaceId);
+    redirect(redirectTo);
+  } catch (error) {
+    console.error("[create-workspace-failed]", {
+      userId: currentUser.userId,
+      workspaceName,
+      error,
+    });
+
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: getActionErrorMessage(error, "We could not create a new workspace right now."),
+    }));
+  }
 }
 
 export async function renameWorkspace(formData: FormData) {
