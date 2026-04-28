@@ -8,10 +8,8 @@ import {
   type ConnectablePlatform,
 } from "@/lib/connections/platform-config";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
-import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getDb } from "@/lib/db/client";
 import { publications, variantPreferredAccounts } from "@/lib/db/schema";
-import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { canManageWorkspaceConnections } from "@/lib/workspaces/settings";
 import {
   getInstagramConnectStartUrl,
@@ -36,12 +34,6 @@ import {
 } from "@/lib/connections/x-oauth";
 
 export const dynamic = "force-dynamic";
-
-const connectionSignals = [
-  "All accounts in one workspace",
-  "Catch reconnect issues early",
-  "Stay ready before publish day",
-];
 
 type ConnectionsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -206,7 +198,6 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           accounts: card.accounts.filter((account) => account.status !== "disconnected"),
         }))
       : [];
-  const contentState = state.status === "ready" ? await getContentWorkspaceState() : null;
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const focusAccountId = Number(getSingleParam(resolvedSearchParams, "focusAccountId"));
@@ -272,57 +263,21 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
     visiblePlatformCards.length > 0
       ? visiblePlatformCards.filter((card) => card.accounts.length > 0).length
       : 0;
-  const firstRunGuidance =
-    state.status === "ready" && contentState?.status === "ready"
-      ? getFirstRunGuidance({
-          contentCount: contentState.items.length,
-          connectionCount: visibleConnectionItems.length,
-        })
-      : null;
 
   return (
     <main>
       <div className="shell workspace-page connections-page-shell">
-        <section className="product-hero connections-hero">
-          <div className="product-hero__content connections-hero__content">
-            <div className="product-hero__copy connections-hero__copy">
-              <p className="product-eyebrow">Connections</p>
-              <h1 className="product-title connections-hero__title">
-                Keep the right accounts connected before it&apos;s time to post.
-              </h1>
-              <p className="product-subtitle connections-hero__subtitle">
-                Keep every publishing account in one place, catch reconnect issues before they block a post, and give your team one clear view of what is ready right now.
-              </p>
-              <div className="connections-hero__signals" aria-label="Connection highlights">
-                {connectionSignals.map((signal) => (
-                  <span className="soft-pill soft-pill--active connections-hero__tag" key={signal}>
-                    {signal}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="product-hero__metrics connections-hero__metrics">
-              <article className="metric-card connections-hero__metric">
-                <div className="metric-card__top">
-                  <p className="metric-card__label">Channels</p>
-                </div>
-                <p className="metric-card__value connections-hero__metric-value">
-                  {state.status === "ready" ? state.platformCards.length : 7}
-                </p>
-                <p className="metric-card__subtext connections-hero__metric-copy">Available</p>
-              </article>
-              <article className="metric-card connections-hero__metric">
-                <div className="metric-card__top">
-                  <p className="metric-card__label">Connected</p>
-                </div>
-                <p className="metric-card__value connections-hero__metric-value">
-                  {state.status === "ready" ? visibleConnectionItems.length : 0}
-                </p>
-                <p className="metric-card__subtext connections-hero__metric-copy">Linked</p>
-              </article>
-            </div>
+        <header className="connections-page__header">
+          <div className="connections-page__header-copy">
+            <h1 className="connections-page__title">Connections</h1>
+            <p className="connections-page__subtitle">
+              Manage the social profiles linked to your workspace.
+            </p>
           </div>
-        </section>
+          <p className="soft-pill soft-pill--neutral connections-platforms__counter">
+            {connectedPlatformCount} / {state.status === "ready" ? visiblePlatformCards.length : 7} channels connected
+          </p>
+        </header>
 
         {message ? (
           <section
@@ -362,68 +317,38 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           </section>
         ) : null}
 
-        {state.status === "ready" && visibleConnectionItems.length === 0 && firstRunGuidance ? (
-          <section className="panel feedback-banner">
-            <p className="feedback-banner__title">{firstRunGuidance.title}</p>
-            <p className="feedback-banner__copy">{firstRunGuidance.copy}</p>
-            <div className="action-row">
-              <Link className="button" href={firstRunGuidance.primaryAction.href}>
-                {firstRunGuidance.primaryAction.label}
-              </Link>
-              {firstRunGuidance.secondaryAction ? (
-                <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
-                  {firstRunGuidance.secondaryAction.label}
-                </Link>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-
-        <section className="panel section trust-surface connections-shell">
-          <article className="connections-platforms">
-            <div className="section-header connections-platforms__header">
-              <div className="section-header__copy">
-                <p className="section-header__eyebrow">Platforms</p>
-                <h2 className="section-header__title connections-platforms__title">
-                  Review each platform and the accounts connected to it.
-                </h2>
-              </div>
-              <p className="soft-pill soft-pill--neutral connections-platforms__counter">
-                {connectedPlatformCount} / {state.status === "ready" ? visiblePlatformCards.length : 7} channels connected
+        <section className="connections-platforms-section">
+          {!canManageConnections ? (
+            <div className="connections-owner-note">
+              <p className="connections-owner-note__copy">
+                Members can review connected accounts here, but only workspace owners can connect, reconnect, or relabel the shared accounts the team publishes through.
               </p>
             </div>
-            {!canManageConnections ? (
-              <div className="connections-owner-note">
-                <p className="connections-owner-note__copy">
-                  Members can review connected accounts here, but only workspace owners can connect, reconnect, or relabel the shared accounts the team publishes through.
-                </p>
-              </div>
-            ) : null}
-            {state.status !== "ready" ? (
-              <div className="empty-state">
-                <p className="table__copy">{state.message}</p>
-              </div>
-            ) : (
-              <div className="platform-grid platform-grid--connections">
-                {visiblePlatformCards.map((card) => (
-                  <PlatformConnectionCardView
-                    key={card.platform}
-                    card={card}
-                    canManageConnections={canManageConnections}
-                    connectHref={
-                      card.actionHref === getConnectionPlatformStartPath(card.platform)
-                        ? getResolvedConnectHref(card.platform, connectStartUrls)
-                        : (card.actionHref ?? "/connections")
-                    }
-                    icon={getPlatformIcon(card.platform)}
-                    activeForm={activeForm}
-                    focusAccountId={focusAccountId}
-                    removePreview={removePreview}
-                  />
-                ))}
-              </div>
-            )}
-          </article>
+          ) : null}
+          {state.status !== "ready" ? (
+            <div className="empty-state">
+              <p className="table__copy">{state.message}</p>
+            </div>
+          ) : (
+            <div className="platform-grid platform-grid--connections">
+              {visiblePlatformCards.map((card) => (
+                <PlatformConnectionCardView
+                  key={card.platform}
+                  card={card}
+                  canManageConnections={canManageConnections}
+                  connectHref={
+                    card.actionHref === getConnectionPlatformStartPath(card.platform)
+                      ? getResolvedConnectHref(card.platform, connectStartUrls)
+                      : (card.actionHref ?? "/connections")
+                  }
+                  icon={getPlatformIcon(card.platform)}
+                  activeForm={activeForm}
+                  focusAccountId={focusAccountId}
+                  removePreview={removePreview}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </main>

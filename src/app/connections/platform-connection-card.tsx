@@ -82,30 +82,38 @@ export function PlatformConnectionCardView({
           </div>
         </div>
         <div className="platform-card__header-actions">
-          <span
-            className={`platform-card__state ${
-              card.accounts.length > 0 ? "platform-card__state--connected" : "platform-card__state--disconnected"
-            }`}
-          >
-            {card.accounts.length > 0 ? "Connected" : "Not connected"}
-          </span>
+          {card.accounts.length > 0 ? (
+            <span className="platform-card__state platform-card__state--connected">Connected</span>
+          ) : null}
           {card.actionDisabled ? (
-            <span aria-disabled="true" className="button--disabled platform-card__button">
-              + Connect
+            <span
+              aria-disabled="true"
+              className={`button--disabled platform-card__button${
+                card.accounts.length === 0 ? " platform-card__button--secondary" : ""
+              }`}
+            >
+              Connect
             </span>
           ) : canManageConnections ? (
             <Link
-              className="button platform-card__button"
+              className={`platform-card__button${
+                card.accounts.length === 0 ? " platform-card__button--secondary" : " button"
+              }`}
               href={connectHref}
               onClick={(event) => {
                 event.stopPropagation();
               }}
             >
-              + Connect
+              Connect
             </Link>
           ) : (
-            <span aria-disabled="true" className="button--disabled platform-card__button">
-              + Connect
+            <span
+              aria-disabled="true"
+              className={`button--disabled platform-card__button${
+                card.accounts.length === 0 ? " platform-card__button--secondary" : ""
+              }`}
+            >
+              Connect
             </span>
           )}
           {canToggle ? (
