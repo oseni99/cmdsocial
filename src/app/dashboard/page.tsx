@@ -4,9 +4,9 @@ import { DashboardView } from "./dashboard-view";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
+import { getWorkspaceNotificationsState } from "@/lib/notifications";
 import { getFirstRunChecklist, getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { getQueueWorkspaceState } from "@/lib/publishing/queries";
-import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +86,7 @@ export default async function DashboardPage() {
   const contentState = await getContentWorkspaceState();
   const connectionsState = await getConnectionsWorkspaceState();
   const publishingState = await getQueueWorkspaceState();
-  const invitations = await getWorkspaceInvitationsState();
+  const notificationsState = await getWorkspaceNotificationsState();
   const now = new Date();
 
   const firstRunGuidance =
@@ -263,134 +263,7 @@ export default async function DashboardPage() {
         }))
       : [];
 
-  const reconnectAccounts =
-    connectionsState.status === "ready"
-      ? connectionsState.items.filter(
-          (account) =>
-            account.status !== "active" || account.authorizationStatus !== "active",
-        )
-      : [];
-
-  const failedPublications =
-    publishingState.status === "ready"
-      ? publishingState.items.filter((publication) => publication.status === "failed")
-      : [];
-
-  const reconnectBlockedPublications =
-    publishingState.status === "ready"
-      ? publishingState.items.filter(
-          (publication) => publication.status === "reconnect_needed",
-        )
-      : [];
-
-  const actionRequired = [
-    ...(reconnectAccounts.length > 0
-      ? [
-          {
-            id: "accounts-reconnect",
-            href:
-              reconnectAccounts.length === 1
-                ? `/connections?focusAccountId=${reconnectAccounts[0]!.id}`
-                : "/connections",
-            title:
-              reconnectAccounts.length === 1
-                ? `${reconnectAccounts[0]!.accountLabel} needs reconnecting`
-                : `${reconnectAccounts.length} accounts need reconnecting`,
-            copy:
-              reconnectAccounts.length === 1
-                ? "Reconnect this account before it can publish again."
-                : "Refresh these account logins so publishing can continue safely.",
-            ctaLabel: "Open connections",
-          },
-        ]
-      : []),
-    ...(failedPublications.length > 0
-      ? [
-          {
-            id: "publications-failed",
-            href: "/publishing?status=failed",
-            title:
-              failedPublications.length === 1
-                ? "1 post failed to publish"
-                : `${failedPublications.length} posts failed to publish`,
-            copy:
-              failedPublications.length === 1
-                ? "Review the failure and retry or edit the post if it still matters."
-                : "Review these failures and retry or fix the posts that still matter.",
-            ctaLabel: "Review failed posts",
-          },
-        ]
-      : []),
-    ...(reconnectBlockedPublications.length > 0
-      ? [
-          {
-            id: "publications-blocked",
-            href: "/publishing?status=reconnect_needed",
-            title:
-              reconnectBlockedPublications.length === 1
-                ? "1 post is blocked by a reconnect issue"
-                : `${reconnectBlockedPublications.length} posts are blocked by reconnect issues`,
-            copy:
-              reconnectBlockedPublications.length === 1
-                ? "Reconnect the linked account so this post can continue."
-                : "Reconnect the affected accounts so these queued posts can move again.",
-            ctaLabel: "Open blocked posts",
-          },
-        ]
-      : []),
-    ...(connectionsState.status === "ready" && connectionsState.workspace.role === "owner"
-      ? (() => {
-          const expiringSoonInvitations = invitations.filter((invitation) => {
-            if (invitation.status !== "pending") {
-              return false;
-            }
-
-            const diffMs = invitation.expiresAt.getTime() - now.getTime();
-            return diffMs > 0 && diffMs <= 1000 * 60 * 60 * 24 * 2;
-          });
-          const expiredInvitations = invitations.filter(
-            (invitation) => invitation.status === "expired",
-          );
-
-          return [
-            ...(expiredInvitations.length > 0
-              ? [
-                  {
-                    id: "invites-expired",
-                    href: "/settings",
-                    title:
-                      expiredInvitations.length === 1
-                        ? "1 invite expired"
-                        : `${expiredInvitations.length} invites expired`,
-                    copy:
-                      expiredInvitations.length === 1
-                        ? "Recreate the invite if this teammate still needs access."
-                        : "Review and recreate the invites that still matter for your team.",
-                    ctaLabel: "Open settings",
-                  },
-                ]
-              : []),
-            ...(expiringSoonInvitations.length > 0
-              ? [
-                  {
-                    id: "invites-expiring",
-                    href: "/settings",
-                    title:
-                      expiringSoonInvitations.length === 1
-                        ? "1 invite expires soon"
-                        : `${expiringSoonInvitations.length} invites expire soon`,
-                    copy:
-                      expiringSoonInvitations.length === 1
-                        ? "Follow up before this invitation expires."
-                        : "Follow up with these teammates before their invitations expire.",
-                    ctaLabel: "Review invites",
-                  },
-                ]
-              : []),
-          ];
-        })()
-      : []),
-  ];
+  const actionRequired = notificationsState.items;
 
   const recentActivity =
     [

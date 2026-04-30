@@ -1,0 +1,322 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  markNotificationUnread,
+  reopenNotification,
+  resolveAllNotifications,
+  resolveNotification,
+} from "./actions";
+import { getCurrentSession } from "@/lib/auth/session";
+import {
+  formatNotificationRelativeTime,
+  getNotificationCategoryLabel,
+  getNotificationFilter,
+  getWorkspaceNotificationsState,
+} from "@/lib/notifications";
+import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
+
+export const dynamic = "force-dynamic";
+
+type NotificationsPageProps = {
+  searchParams?: Promise<RouteSearchParams>;
+};
+
+const FILTER_ITEMS = [
+  { id: "all", label: "All follow-up" },
+  { id: "publishing", label: "Publishing" },
+  { id: "accounts", label: "Accounts" },
+  { id: "invites", label: "Invites" },
+  { id: "team", label: "Team" },
+] as const;
+
+function buildNotificationsHref(filter: (typeof FILTER_ITEMS)[number]["id"]) {
+  return filter === "all" ? "/notifications" : `/notifications?filter=${filter}`;
+}
+
+function getResolvedLabel(resolvedAt: Date | null, now: Date) {
+  if (!resolvedAt) {
+    return null;
+  }
+
+  return `Resolved ${formatNotificationRelativeTime(now, resolvedAt)}`;
+}
+
+export default async function NotificationsPage({
+  searchParams,
+}: NotificationsPageProps) {
+  const session = await getCurrentSession();
+
+  if (!session) {
+    redirect("/login?redirectTo=%2Fnotifications");
+  }
+
+  const resolvedSearchParams = (await searchParams) ?? {};
+  const activeFilter = getNotificationFilter(
+    getSingleSearchParam(resolvedSearchParams, "filter"),
+  );
+  const notificationsState = await getWorkspaceNotificationsState();
+  const now = new Date();
+  const visibleGroups =
+    activeFilter === "all"
+      ? notificationsState.groups
+      : notificationsState.groups.filter((group) => group.id === activeFilter);
+  const visibleResolvedGroups =
+    activeFilter === "all"
+      ? notificationsState.resolvedGroups
+      : notificationsState.resolvedGroups.filter((group) => group.id === activeFilter);
+
+  return (
+    <main>
+      <div className="shell notifications-page">
+        <header className="notifications-page__header">
+          <div>
+            <h1 className="notifications-page__title">Notifications</h1>
+            <p className="notifications-page__subtitle">
+              One place to clear the account, publishing, and invite follow-up that still needs attention.
+            </p>
+          </div>
+        </header>
+
+        <nav aria-label="Notification filters" className="notifications-page__filters">
+          <div className="notifications-page__filter-row">
+            <div className="notifications-page__filter-list">
+              {FILTER_ITEMS.map((item) => (
+                <Link
+                  aria-current={activeFilter === item.id ? "page" : undefined}
+                  className={`notifications-filter ${activeFilter === item.id ? "notifications-filter--active" : ""}`}
+                  href={buildNotificationsHref(item.id)}
+                  key={item.id}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+            <div className="notifications-page__bulk-actions">
+              {notificationsState.unreadCount > 0 &&
+              visibleGroups.some((group) => group.items.some((item) => !item.isRead)) ? (
+                <form action={markAllNotificationsRead}>
+                  <input name="filter" type="hidden" value={activeFilter} />
+                  {visibleGroups.flatMap((group) =>
+                    group.items
+                      .filter((item) => !item.isRead)
+                      .map((item) => (
+                        <input
+                          key={item.notificationKey}
+                          name="notificationKey"
+                          type="hidden"
+                          value={item.notificationKey}
+                        />
+                      )),
+                  )}
+                  {visibleGroups.flatMap((group) =>
+                    group.items
+                      .filter((item) => !item.isRead)
+                      .map((item) => (
+                        <input
+                          key={`${item.notificationKey}-kind`}
+                          name="notificationKind"
+                          type="hidden"
+                          value={item.notificationKind}
+                        />
+                      )),
+                  )}
+                  <button className="button--ghost notifications-page__bulk-action" type="submit">
+                    Mark all read
+                  </button>
+                </form>
+              ) : null}
+              {visibleGroups.length > 0 ? (
+                <form action={resolveAllNotifications}>
+                  <input name="filter" type="hidden" value={activeFilter} />
+                  {visibleGroups.flatMap((group) =>
+                    group.items.map((item) => (
+                      <input
+                        key={item.notificationKey}
+                        name="notificationKey"
+                        type="hidden"
+                        value={item.notificationKey}
+                      />
+                    )),
+                  )}
+                  {visibleGroups.flatMap((group) =>
+                    group.items.map((item) => (
+                      <input
+                        key={`${item.notificationKey}-kind`}
+                        name="notificationKind"
+                        type="hidden"
+                        value={item.notificationKind}
+                      />
+                    )),
+                  )}
+                  <button className="button--ghost notifications-page__bulk-action" type="submit">
+                    Resolve all
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          </div>
+        </nav>
+
+        {visibleGroups.length === 0 ? (
+          <section className="notifications-empty-state">
+            <p className="section-header__eyebrow">All clear</p>
+            <h2 className="section-header__title">Nothing needs attention right now</h2>
+            <p className="section-header__subtitle notifications-empty-state__subtitle">
+              New failures, reconnect issues, or invite follow-up will show up here automatically.
+            </p>
+          </section>
+        ) : (
+          <div className="notifications-groups">
+            {visibleGroups.map((group) => (
+              <section className="panel notifications-group" key={group.id}>
+                <div className="section-header notifications-group__header">
+                  <div className="section-header__copy">
+                    <p className="section-header__eyebrow">
+                      {getNotificationCategoryLabel(group.id)}
+                    </p>
+                    <h2 className="section-header__title notifications-group__title">
+                      {group.title}
+                    </h2>
+                    <p className="section-header__subtitle">{group.description}</p>
+                  </div>
+                  <span className="notifications-group__count">
+                    {group.totalCount} open
+                  </span>
+                </div>
+
+                <div className="notifications-group__list">
+                  {group.items.map((item) => (
+                    <article
+                      className={`notifications-card ${item.isRead ? "notifications-card--read" : ""}`}
+                      key={item.id}
+                    >
+                      <div className="notifications-card__top">
+                        <span
+                          className={`notifications-card__tone notifications-card__tone--${item.tone}`}
+                        >
+                          {item.tone === "critical" ? "Critical" : "Needs follow-up"}
+                        </span>
+                        <div className="notifications-card__meta">
+                          {!item.isRead ? (
+                            <span className="notifications-card__fresh">Unread</span>
+                          ) : null}
+                          {item.activityLabel ? (
+                            <span className="notifications-card__timestamp">{item.activityLabel}</span>
+                          ) : null}
+                          <span className="notifications-card__count">
+                            {item.count} item{item.count === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="notifications-card__body">
+                        <h3 className="notifications-card__title">{item.title}</h3>
+                        <p className="notifications-card__copy">{item.copy}</p>
+                      </div>
+                      <div className="notifications-card__footer">
+                        <Link className="notifications-card__cta" href={item.href}>
+                          {item.ctaLabel}
+                        </Link>
+                        <div className="notifications-card__actions">
+                          {item.isRead ? (
+                            <form action={markNotificationUnread}>
+                              <input name="notificationKey" type="hidden" value={item.notificationKey} />
+                              <input name="filter" type="hidden" value={activeFilter} />
+                              <button className="button--ghost" type="submit">
+                                Mark unread
+                              </button>
+                            </form>
+                          ) : (
+                            <form action={markNotificationRead}>
+                              <input name="notificationKey" type="hidden" value={item.notificationKey} />
+                              <input name="notificationKind" type="hidden" value={item.notificationKind} />
+                              <input name="filter" type="hidden" value={activeFilter} />
+                              <button className="button--ghost" type="submit">
+                                Mark read
+                              </button>
+                            </form>
+                          )}
+                          <form action={resolveNotification}>
+                            <input name="notificationKey" type="hidden" value={item.notificationKey} />
+                            <input name="notificationKind" type="hidden" value={item.notificationKind} />
+                            <input name="filter" type="hidden" value={activeFilter} />
+                            <button className="button" type="submit">
+                              Resolve
+                            </button>
+                          </form>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+
+        {visibleResolvedGroups.length > 0 ? (
+          <div className="notifications-groups">
+            {visibleResolvedGroups.map((group) => (
+              <section className="panel notifications-group" key={`${group.id}-resolved`}>
+                <div className="section-header notifications-group__header">
+                  <div className="section-header__copy">
+                    <p className="section-header__eyebrow">Resolved</p>
+                    <h2 className="section-header__title notifications-group__title">
+                      {group.title}
+                    </h2>
+                    <p className="section-header__subtitle">
+                      These notifications were resolved for this workspace and will stay out of the active attention feed until the underlying issue changes.
+                    </p>
+                  </div>
+                  <span className="notifications-group__count">{group.items.length} saved</span>
+                </div>
+                <div className="notifications-group__list">
+                  {group.items.map((item) => (
+                    <article className="notifications-card notifications-card--read" key={item.id}>
+                      <div className="notifications-card__top">
+                        <span className="notifications-card__tone notifications-card__tone--warning">
+                          Resolved
+                        </span>
+                        <div className="notifications-card__meta">
+                          {getResolvedLabel(item.resolvedAt, now) ? (
+                            <span className="notifications-card__timestamp">
+                              {getResolvedLabel(item.resolvedAt, now)}
+                            </span>
+                          ) : null}
+                          <span className="notifications-card__count">
+                            {item.count} item{item.count === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="notifications-card__body">
+                        <h3 className="notifications-card__title">{item.title}</h3>
+                        <p className="notifications-card__copy">{item.copy}</p>
+                      </div>
+                      <div className="notifications-card__footer">
+                        <Link className="notifications-card__cta" href={item.href}>
+                          {item.ctaLabel}
+                        </Link>
+                        <div className="notifications-card__actions">
+                          <form action={reopenNotification}>
+                            <input name="notificationKey" type="hidden" value={item.notificationKey} />
+                            <input name="notificationKind" type="hidden" value={item.notificationKind} />
+                            <input name="filter" type="hidden" value={activeFilter} />
+                            <button className="button--ghost" type="submit">
+                              Reopen
+                            </button>
+                          </form>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </main>
+  );
+}

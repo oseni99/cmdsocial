@@ -9,6 +9,7 @@ import { getDb } from "@/lib/db/client";
 import { requireWorkspaceOwner } from "@/lib/db/workspace";
 import { users, workspaceInvitations, workspaceMemberships, workspaces } from "@/lib/db/schema";
 import { sendWorkspaceInvitationEmail } from "@/lib/email/mailer";
+import { appendWorkspaceActivityEvent, appendWorkspaceActivityEvents } from "@/lib/workspaces/activity-events";
 import {
   canChangeWorkspaceMemberRole,
   canRemoveWorkspaceMember,
@@ -95,6 +96,17 @@ export async function createWorkspace(formData: FormData) {
         role: "owner",
       });
 
+      await appendWorkspaceActivityEvent({
+        db: tx,
+        workspaceId: nextWorkspaceId,
+        eventType: "workspace_created",
+        actorUserId: currentUser.userId,
+        subjectUserId: currentUser.userId,
+        metadata: {
+          workspaceName,
+        },
+      });
+
       await tx
         .update(users)
         .set({
@@ -125,6 +137,7 @@ export async function renameWorkspace(formData: FormData) {
   const db = getDb();
   const workspace = await requireWorkspaceOwner();
   const nextName = normalizeWorkspaceName(getTrimmedFormValue(formData, "name"));
+  const previousName = workspace.name;
 
   if (!isValidWorkspaceName(nextName)) {
     redirect(buildWorkspacePath({
@@ -133,7 +146,7 @@ export async function renameWorkspace(formData: FormData) {
     }));
   }
 
-  if (workspace.name === nextName) {
+  if (previousName === nextName) {
     redirect(buildWorkspacePath({
       feedback: "success",
       message: `The workspace is already named ${nextName}.`,
@@ -147,6 +160,16 @@ export async function renameWorkspace(formData: FormData) {
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspace.id));
+
+  await appendWorkspaceActivityEvent({
+    workspaceId: workspace.id,
+    eventType: "workspace_renamed",
+    actorUserId: workspace.currentUserId,
+    metadata: {
+      previousName,
+      nextName,
+    },
+  });
 
   redirect(buildWorkspacePath({
     feedback: "success",
@@ -216,6 +239,17 @@ export async function addWorkspaceMember(formData: FormData) {
     workspaceId: workspace.id,
     userId: matchedUser.id,
     role,
+  });
+
+  await appendWorkspaceActivityEvent({
+    workspaceId: workspace.id,
+    eventType: "member_added",
+    actorUserId: workspace.currentUserId,
+    subjectUserId: matchedUser.id,
+    metadata: {
+      memberEmail: matchedUser.email,
+      role,
+    },
   });
 
   redirect(buildWorkspacePath({
@@ -299,14 +333,31 @@ export async function createWorkspaceInvitation(formData: FormData) {
   const token = createWorkspaceInvitationToken();
   const expiresAt = getWorkspaceInvitationExpiryDate();
 
-  await db.insert(workspaceInvitations).values({
+  const insertedInvitations = await db.insert(workspaceInvitations).values({
     workspaceId: workspace.id,
     invitedByUserId: workspace.currentUserId,
     invitedEmail,
     role,
     tokenHash: token.tokenHash,
     expiresAt,
+  }).returning({
+    id: workspaceInvitations.id,
   });
+
+  const invitationId = insertedInvitations[0]?.id ?? null;
+
+  if (invitationId) {
+    await appendWorkspaceActivityEvent({
+      workspaceId: workspace.id,
+      eventType: "invitation_created",
+      actorUserId: workspace.currentUserId,
+      invitationId,
+      metadata: {
+        invitedEmail,
+        role,
+      },
+    });
+  }
 
   const invitePath = getWorkspaceInvitationPath(token.rawToken);
   let message = `Invitation created for ${invitedEmail}.`;
@@ -385,6 +436,16 @@ export async function revokeWorkspaceInvitation(formData: FormData) {
     })
     .where(eq(workspaceInvitations.id, invitationId));
 
+  await appendWorkspaceActivityEvent({
+    workspaceId: workspace.id,
+    eventType: "invitation_revoked",
+    actorUserId: workspace.currentUserId,
+    invitationId,
+    metadata: {
+      invitedEmail: matchedInvitation.invitedEmail,
+    },
+  });
+
   redirect(buildWorkspacePath({
     feedback: "success",
     message: `Invitation for ${matchedInvitation.invitedEmail} was revoked.`,
@@ -445,6 +506,18 @@ export async function updateWorkspaceMemberRole(formData: FormData) {
     })
     .where(eq(workspaceMemberships.id, membershipId));
 
+  await appendWorkspaceActivityEvent({
+    workspaceId: workspace.id,
+    eventType: "member_role_changed",
+    actorUserId: workspace.currentUserId,
+    subjectUserId: member.userId,
+    metadata: {
+      memberEmail: member.email,
+      fromRole: member.role,
+      toRole: nextRole,
+    },
+  });
+
   redirect(buildWorkspacePath({
     feedback: "success",
     message: `${member.email} is now ${getWorkspaceRoleLabel(nextRole)}.`,
@@ -489,6 +562,17 @@ export async function removeWorkspaceMember(formData: FormData) {
   }
 
   await db.delete(workspaceMemberships).where(eq(workspaceMemberships.id, membershipId));
+
+  await appendWorkspaceActivityEvent({
+    workspaceId: workspace.id,
+    eventType: "member_removed",
+    actorUserId: workspace.currentUserId,
+    subjectUserId: member.userId,
+    metadata: {
+      memberEmail: member.email,
+      removedRole: member.role,
+    },
+  });
 
   redirect(buildWorkspacePath({
     feedback: "success",
@@ -564,6 +648,18 @@ export async function leaveWorkspace() {
       : null;
 
   await db.transaction(async (tx) => {
+    await appendWorkspaceActivityEvent({
+      db: tx,
+      workspaceId: state.workspace.id,
+      eventType: "workspace_left",
+      actorUserId: state.workspace.currentUserId,
+      subjectUserId: state.workspace.currentUserId,
+      metadata: {
+        memberEmail: currentMembership.email,
+        role: currentMembership.role,
+      },
+    });
+
     if (replacementOwnerId) {
       await tx
         .update(workspaces)
@@ -659,6 +755,41 @@ export async function transferWorkspaceOwnership(formData: FormData) {
         updatedAt: new Date(),
       })
       .where(eq(workspaces.id, workspace.id));
+
+    await appendWorkspaceActivityEvents(tx, [
+      {
+        workspaceId: workspace.id,
+        eventType: "member_role_changed",
+        actorUserId: workspace.currentUserId,
+        subjectUserId: nextOwnerMembership.userId,
+        metadata: {
+          memberEmail: nextOwnerMembership.email,
+          fromRole: nextOwnerMembership.role,
+          toRole: "owner",
+        },
+      },
+      {
+        workspaceId: workspace.id,
+        eventType: "member_role_changed",
+        actorUserId: workspace.currentUserId,
+        subjectUserId: currentOwnerMembership.userId,
+        metadata: {
+          memberEmail: currentOwnerMembership.email,
+          fromRole: currentOwnerMembership.role,
+          toRole: "member",
+        },
+      },
+      {
+        workspaceId: workspace.id,
+        eventType: "ownership_transferred",
+        actorUserId: workspace.currentUserId,
+        subjectUserId: nextOwnerMembership.userId,
+        metadata: {
+          previousOwnerEmail: currentOwnerMembership.email,
+          nextOwnerEmail: nextOwnerMembership.email,
+        },
+      },
+    ]);
   });
 
   redirect(buildWorkspacePath({
@@ -707,6 +838,18 @@ export async function deleteWorkspace(formData: FormData) {
         activeWorkspaceId: null,
       })
       .where(eq(users.activeWorkspaceId, workspace.id));
+
+    await appendWorkspaceActivityEvent({
+      db: tx,
+      workspaceId: workspace.id,
+      eventType: "workspace_deleted",
+      actorUserId: workspace.currentUserId,
+      metadata: {
+        workspaceName: workspace.name,
+        fallbackWorkspaceId: nextWorkspace.workspaceId,
+        fallbackWorkspaceName: nextWorkspace.workspaceName,
+      },
+    });
 
     await tx.delete(workspaces).where(eq(workspaces.id, workspace.id));
 

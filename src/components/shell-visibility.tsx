@@ -24,17 +24,29 @@ type WorkspaceLink = {
 type ShellVisibilityProps = {
   children: ReactNode;
   hasSession: boolean;
+  unreadNotificationsCount: number;
   workspaces: WorkspaceLink[];
 };
 
 const APP_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/notifications", label: "Notifications", icon: "notifications" },
   { href: "/content", label: "Content", icon: "content" },
   { href: "/publishing", label: "Publishing", icon: "publishing" },
   { href: "/connections", label: "Connections", icon: "connections" },
 ] as const;
 
-function NavIcon({ icon }: { icon: "dashboard" | "content" | "publishing" | "connections" | "settings" }) {
+function NavIcon({
+  icon,
+}: {
+  icon:
+    | "dashboard"
+    | "notifications"
+    | "content"
+    | "publishing"
+    | "connections"
+    | "settings";
+}) {
   switch (icon) {
     case "dashboard":
       return (
@@ -44,6 +56,24 @@ function NavIcon({ icon }: { icon: "dashboard" | "content" | "publishing" | "con
             stroke="currentColor"
             strokeLinecap="round"
             strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+        </svg>
+      );
+    case "notifications":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M10 4.25C7.93 4.25 6.25 5.93 6.25 8V9.95C6.25 10.46 6.11 10.96 5.84 11.39L5 12.75H15L14.16 11.39C13.89 10.96 13.75 10.46 13.75 9.95V8C13.75 5.93 12.07 4.25 10 4.25Z"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M8.5 14.25C8.76 15.06 9.31 15.5 10 15.5C10.69 15.5 11.24 15.06 11.5 14.25"
+            stroke="currentColor"
+            strokeLinecap="round"
             strokeWidth="1.5"
           />
         </svg>
@@ -118,7 +148,14 @@ function isNavItemActive(pathname: string, href: string) {
 }
 
 function getWorkspaceRedirectPath(pathname: string) {
-  const topLevelPaths = ["/dashboard", "/content", "/publishing", "/connections", "/settings"] as const;
+  const topLevelPaths = [
+    "/dashboard",
+    "/notifications",
+    "/content",
+    "/publishing",
+    "/connections",
+    "/settings",
+  ] as const;
 
   for (const path of topLevelPaths) {
     if (pathname === path || pathname.startsWith(`${path}/`)) {
@@ -134,23 +171,6 @@ function getWorkspaceDisplayName(name: string | null | undefined) {
   return trimmedName ? trimmedName : "Workspace";
 }
 
-function getInitials(name: string) {
-  const segments = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-
-  if (segments.length === 0) {
-    return "U";
-  }
-
-  if (segments.length === 1) {
-    return segments[0].slice(0, 2).toUpperCase();
-  }
-
-  return `${segments[0][0] ?? ""}${segments[1][0] ?? ""}`.toUpperCase();
-}
-
 function getWorkspaceBadgeLetter(name: string) {
   return name.trim().charAt(0).toUpperCase() || "W";
 }
@@ -158,6 +178,7 @@ function getWorkspaceBadgeLetter(name: string) {
 export function ShellVisibility({
   children,
   hasSession,
+  unreadNotificationsCount,
   workspaces,
 }: ShellVisibilityProps) {
   const pathname = usePathname();
@@ -167,7 +188,6 @@ export function ShellVisibility({
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
   const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
   const activeWorkspaceRoleLabel = getWorkspaceRoleLabel(activeWorkspace?.role ?? "member");
-  const workspaceInitials = getInitials(activeWorkspaceName);
   const workspaceRedirectPath = getWorkspaceRedirectPath(pathname);
 
   useEffect(() => {
@@ -227,7 +247,12 @@ export function ShellVisibility({
               <span aria-hidden="true" className="app-sidebar__nav-icon">
                 <NavIcon icon={item.icon} />
               </span>
-              <span>{item.label}</span>
+              <span className="app-sidebar__nav-label">{item.label}</span>
+              {item.href === "/notifications" && unreadNotificationsCount > 0 ? (
+                <span className="app-sidebar__nav-badge">
+                  {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+                </span>
+              ) : null}
             </Link>
           ))}
         </nav>
@@ -249,9 +274,6 @@ export function ShellVisibility({
           <div className="app-sidebar__account-panel">
             <details className="app-sidebar__account-menu" ref={accountMenuRef}>
               <summary className="app-sidebar__account-summary">
-                <span aria-hidden="true" className="app-sidebar__account-avatar">
-                  {workspaceInitials}
-                </span>
                 <span className="app-sidebar__account-copy">
                   <span className="app-sidebar__account-name">{activeWorkspaceName}</span>
                   <span className="app-sidebar__workspace-role-chip">

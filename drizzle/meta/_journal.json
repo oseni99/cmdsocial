@@ -225,6 +225,48 @@
       "when": 1777132800000,
       "tag": "0031_workspace_viewers",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1777520400000,
+      "tag": "0032_workspace_notification_states",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1777524000000,
+      "tag": "0033_workspace_activity_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1777597200000,
+      "tag": "0034_workspace_activity_member_added",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1777676400000,
+      "tag": "0035_workspace_activity_workspace_renamed",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1777762800000,
+      "tag": "0036_workspace_activity_workspace_created",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1777849200000,
+      "tag": "0037_workspace_activity_workspace_deleted",
+      "breakpoints": true
     }
   ]
 }
