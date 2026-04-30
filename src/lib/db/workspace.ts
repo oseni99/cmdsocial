@@ -8,6 +8,7 @@ import {
   getCurrentSession,
   getSessionCookieState,
 } from "@/lib/auth/session";
+import { canWriteWorkspace, type WorkspaceRole } from "@/lib/workspaces/settings";
 
 import { getDb } from "./client";
 import { getDatabaseSetupHint } from "./config";
@@ -30,7 +31,7 @@ type WorkspaceSummary = {
 
 export type WorkspaceAccess = WorkspaceSummary & {
   membershipId: number;
-  role: "owner" | "member";
+  role: WorkspaceRole;
   currentUserId: number;
 };
 
@@ -144,14 +145,14 @@ export async function getCurrentUserWorkspaceAccess() {
 
     return {
       ...fallbackRow,
-      role: fallbackRow.role as "owner" | "member",
+      role: fallbackRow.role as WorkspaceRole,
       currentUserId: session.userId,
     } satisfies WorkspaceAccess;
   }
 
   return {
     ...row,
-    role: row.role as "owner" | "member",
+    role: row.role as WorkspaceRole,
     currentUserId: session.userId,
   } satisfies WorkspaceAccess;
 }
@@ -217,22 +218,44 @@ export async function requireWorkspaceOwner(options?: {
   throw new Error("Workspace owner access required.");
 }
 
+export async function requireWorkspaceWriteAccess(options?: {
+  onMissing?: "redirect" | "throw";
+}) {
+  const access = await requireCurrentUserWorkspaceAccess(options);
+
+  if (canWriteWorkspace(access.role)) {
+    return access;
+  }
+
+  throw new Error("Workspace write access required.");
+}
+
 export async function getIdeasWorkspaceState(): Promise<
-  WorkspaceState<
-    Array<{
-      id: number;
-      title: string | null;
-      body: string;
-      tags: string[];
-      status: "active" | "archived";
-      createdAt: Date;
-      updatedAt: Date;
-      archivedAt: Date | null;
-    }>
-  >
+  | {
+      status: "ready";
+      workspace: WorkspaceAccess;
+      items: Array<{
+        id: number;
+        title: string | null;
+        body: string;
+        tags: string[];
+        status: "active" | "archived";
+        createdAt: Date;
+        updatedAt: Date;
+        archivedAt: Date | null;
+      }>;
+    }
+  | {
+      status: "empty";
+      message: string;
+    }
+  | {
+      status: "error";
+      message: string;
+    }
 > {
   try {
-    const workspace = await requireDefaultWorkspace();
+    const workspace = await requireCurrentUserWorkspaceAccess();
     const db = getDb();
 
     const rows = await db
@@ -305,7 +328,7 @@ export async function getContentWorkspaceState(
 ): Promise<
   | {
       status: "ready";
-      workspace: WorkspaceSummary;
+      workspace: WorkspaceAccess;
       items: ContentWorkspaceItem[];
       summary: {
         archived: number;
@@ -324,7 +347,7 @@ export async function getContentWorkspaceState(
     }
 > {
   try {
-    const workspace = await requireDefaultWorkspace();
+    const workspace = await requireCurrentUserWorkspaceAccess();
     const db = getDb();
     const normalizedStatus = filters.status ?? "all";
     const normalizedSort = filters.sort ?? "recent";

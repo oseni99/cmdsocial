@@ -311,6 +311,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
     status: activeStatus,
     targets: activeTargets,
   });
+  const isReadOnly = state.status === "ready" && state.workspace.role === "viewer";
   const connectionsState = state.status === "ready" ? await getConnectionsWorkspaceState() : null;
   const feedback = getSingleSearchParam(resolvedSearchParams, "feedback");
   const message = getSingleSearchParam(resolvedSearchParams, "message");
@@ -349,14 +350,26 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
         <section className="product-hero content-library-hero">
           <div className="product-hero__content content-library-hero__content">
             <div className="product-hero__copy content-library-hero__copy">
-              <p className="soft-pill soft-pill--active content-library-hero__pill">• Content library</p>
+              <p className="soft-pill soft-pill--active content-library-hero__pill">
+                • {isReadOnly ? "Content review" : "Content library"}
+              </p>
               <h1 className="product-title content-library-hero__title">
-                <span className="content-library-hero__title-strong">Write once.</span>{" "}
-                <span className="content-library-hero__title-soft">Tailor everywhere.</span>
+                {isReadOnly ? (
+                  <>
+                    <span className="content-library-hero__title-strong">Review once.</span>{" "}
+                    <span className="content-library-hero__title-soft">Track everywhere.</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="content-library-hero__title-strong">Write once.</span>{" "}
+                    <span className="content-library-hero__title-soft">Tailor everywhere.</span>
+                  </>
+                )}
               </h1>
               <p className="product-subtitle content-library-hero__subtitle">
-                Build the core message once, then open any post when you want to adapt the wording,
-                media, and publishing setup for each channel.
+                {isReadOnly
+                  ? "Review the core message, media, and publishing setup for each channel without changing the saved posts."
+                  : "Build the core message once, then open any post when you want to adapt the wording, media, and publishing setup for each channel."}
               </p>
             </div>
             <div className="product-hero__metrics content-library-metrics">
@@ -397,45 +410,55 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </section>
         ) : null}
 
-        <section className="product-surface content-inline-composer">
-          <form action={createContent} className="content-inline-composer__form">
-            <div className="content-inline-composer__header">
-              <div className="content-inline-composer__identity">
-                <span aria-hidden="true" className="content-inline-composer__avatar">
-                  OO
-                </span>
-                <div className="content-inline-composer__intro">
-                  <p className="content-inline-composer__title">Create a new post</p>
-                  <p className="content-inline-composer__subtitle">
-                    Write the core message once, then shape it for each channel when you are ready.
-                  </p>
+        {isReadOnly ? (
+          <section className="panel feedback-banner">
+            <p className="feedback-banner__title">Viewer access</p>
+            <p className="feedback-banner__copy">
+              You can review posts in this workspace, but only admins and members can create,
+              edit, retarget, archive, or delete them.
+            </p>
+          </section>
+        ) : (
+          <section className="product-surface content-inline-composer">
+            <form action={createContent} className="content-inline-composer__form">
+              <div className="content-inline-composer__header">
+                <div className="content-inline-composer__identity">
+                  <span aria-hidden="true" className="content-inline-composer__avatar">
+                    OO
+                  </span>
+                  <div className="content-inline-composer__intro">
+                    <p className="content-inline-composer__title">Create a new post</p>
+                    <p className="content-inline-composer__subtitle">
+                      Write the core message once, then shape it for each channel when you are ready.
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {feedback === "error" && form === "create" && message ? (
-              <p className="form-feedback form-feedback--error">{message}</p>
-            ) : null}
+              {feedback === "error" && form === "create" && message ? (
+                <p className="form-feedback form-feedback--error">{message}</p>
+              ) : null}
 
-            <label className="content-inline-composer__body">
-              <textarea
-                className="content-inline-composer__textarea"
-                name="body"
-                placeholder="What are you posting about?"
-                required
-                rows={4}
-              />
-            </label>
+              <label className="content-inline-composer__body">
+                <textarea
+                  className="content-inline-composer__textarea"
+                  name="body"
+                  placeholder="What are you posting about?"
+                  required
+                  rows={4}
+                />
+              </label>
 
-            <div className="content-inline-composer__toolbar">
-              <div className="content-inline-composer__actions">
-                <button className="button" type="submit">
-                  Create draft
-                </button>
+              <div className="content-inline-composer__toolbar">
+                <div className="content-inline-composer__actions">
+                  <button className="button" type="submit">
+                    Create draft
+                  </button>
+                </div>
               </div>
-            </div>
-          </form>
-        </section>
+            </form>
+          </section>
+        )}
 
         <section className="content-library-controls">
           <div className="toolbar-row content-library-controls__status-row" aria-label="Status filters">
@@ -590,9 +613,11 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                   <div className="content-library-card__targets">
                     <div className="content-library-card__targets-row">
                       <span className="content-library-card__targets-label">Publishing to</span>
-                      <Link className="content-library-card__targets-manage" href={`/content/${contentItem.id}`}>
-                        Manage targets
-                      </Link>
+                      {!isReadOnly ? (
+                        <Link className="content-library-card__targets-manage" href={`/content/${contentItem.id}`}>
+                          Manage targets
+                        </Link>
+                      ) : null}
                     </div>
                     <div className="content-library-card__target-list">
                       {visibleTargets.length > 0 ? (
@@ -626,46 +651,52 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                       <Link className="button content-library-card__open" href={`/content/${contentItem.id}`}>
                         Open
                       </Link>
-                      <Link className="content-library-card__edit-button" href={`/content/${contentItem.id}`}>
-                        Edit
-                      </Link>
-                      {contentItem.status !== "ready" ? (
-                        <form action={setContentStatus}>
-                          <input name="contentId" type="hidden" value={contentItem.id} />
-                          <input name="status" type="hidden" value="ready" />
-                          <button className="content-library-card__ready-button" type="submit">
-                            Mark ready
-                          </button>
-                        </form>
-                      ) : (
-                        <form action={setContentStatus}>
-                          <input name="contentId" type="hidden" value={contentItem.id} />
-                          <input name="status" type="hidden" value="draft" />
-                          <button className="content-library-card__ready-button" type="submit">
-                            Move to draft
-                          </button>
-                        </form>
-                      )}
+                      {!isReadOnly ? (
+                        <>
+                          <Link className="content-library-card__edit-button" href={`/content/${contentItem.id}`}>
+                            Edit
+                          </Link>
+                          {contentItem.status !== "ready" ? (
+                            <form action={setContentStatus}>
+                              <input name="contentId" type="hidden" value={contentItem.id} />
+                              <input name="status" type="hidden" value="ready" />
+                              <button className="content-library-card__ready-button" type="submit">
+                                Mark ready
+                              </button>
+                            </form>
+                          ) : (
+                            <form action={setContentStatus}>
+                              <input name="contentId" type="hidden" value={contentItem.id} />
+                              <input name="status" type="hidden" value="draft" />
+                              <button className="content-library-card__ready-button" type="submit">
+                                Move to draft
+                              </button>
+                            </form>
+                          )}
+                        </>
+                      ) : null}
                     </div>
-                    <details className="content-library-card__delete">
-                      <summary className="content-library-card__delete-link">
-                        Delete
-                      </summary>
-                      <div className="content-library-card__delete-panel">
-                        <p className="content-library-card__delete-copy">
-                          Delete permanently. If this post already has publishing history, the app will block deletion and ask you to archive it instead.
-                        </p>
-                        <form action={deleteContent}>
-                          <input name="contentId" type="hidden" value={contentItem.id} />
-                          <button
-                            className="content-library-card__menu-action content-library-card__menu-action--danger"
-                            type="submit"
-                          >
-                            Confirm delete
-                          </button>
-                        </form>
-                      </div>
-                    </details>
+                    {!isReadOnly ? (
+                      <details className="content-library-card__delete">
+                        <summary className="content-library-card__delete-link">
+                          Delete
+                        </summary>
+                        <div className="content-library-card__delete-panel">
+                          <p className="content-library-card__delete-copy">
+                            Delete permanently. If this post already has publishing history, the app will block deletion and ask you to archive it instead.
+                          </p>
+                          <form action={deleteContent}>
+                            <input name="contentId" type="hidden" value={contentItem.id} />
+                            <button
+                              className="content-library-card__menu-action content-library-card__menu-action--danger"
+                              type="submit"
+                            >
+                              Confirm delete
+                            </button>
+                          </form>
+                        </div>
+                      </details>
+                    ) : null}
                   </div>
                 </article>
               )})}
@@ -681,7 +712,9 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                       : "Start another post"}
                   </h3>
                   <p className="content-library-add-card__copy">
-                    {state.items.length === 0
+                    {isReadOnly
+                      ? "This workspace is read-only for you. Admins and members can create the next post from their own session."
+                      : state.items.length === 0
                       ? firstRunGuidance?.copy ??
                         "Use the inline composer above to capture the next message you want to shape across channels."
                       : "Use the inline composer above to capture the next message you want to shape across channels."}

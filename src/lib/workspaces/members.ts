@@ -3,13 +3,14 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import { users, workspaceMemberships } from "@/lib/db/schema";
+import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
 export type WorkspaceMember = {
   membershipId: number;
   userId: number;
   email: string;
   displayName: string | null;
-  role: "owner" | "member";
+  role: WorkspaceRole;
   createdAt: Date;
 };
 
@@ -21,30 +22,30 @@ export type WorkspaceMembersState = {
 
 export function canChangeWorkspaceMemberRole(params: {
   currentUserId: number;
-  currentUserRole: "owner" | "member";
+  currentUserRole: WorkspaceRole;
   targetUserId: number;
-  targetRole: "owner" | "member";
-  nextRole: "owner" | "member";
+  targetRole: WorkspaceRole;
+  nextRole: WorkspaceRole;
   ownerCount: number;
 }) {
   if (params.currentUserRole !== "owner") {
     return {
       ok: false,
-      message: "Only workspace owners can change member roles.",
+      message: "Only workspace admins can change member roles.",
     } as const;
   }
 
   if (params.targetRole === "owner" && params.nextRole === "member" && params.ownerCount <= 1) {
     return {
       ok: false,
-      message: "Keep at least one owner on the workspace before demoting that owner.",
+      message: "Keep at least one admin on the workspace before demoting that admin.",
     } as const;
   }
 
   if (params.currentUserId === params.targetUserId && params.targetRole === "owner" && params.nextRole === "member" && params.ownerCount <= 1) {
     return {
       ok: false,
-      message: "You cannot remove the last owner role from yourself.",
+      message: "You cannot remove the last admin role from yourself.",
     } as const;
   }
 
@@ -55,29 +56,29 @@ export function canChangeWorkspaceMemberRole(params: {
 
 export function canRemoveWorkspaceMember(params: {
   currentUserId: number;
-  currentUserRole: "owner" | "member";
+  currentUserRole: WorkspaceRole;
   targetUserId: number;
-  targetRole: "owner" | "member";
+  targetRole: WorkspaceRole;
   ownerCount: number;
 }) {
   if (params.currentUserRole !== "owner") {
     return {
       ok: false,
-      message: "Only workspace owners can remove members.",
+      message: "Only workspace admins can remove members.",
     } as const;
   }
 
   if (params.targetRole === "owner" && params.ownerCount <= 1) {
     return {
       ok: false,
-      message: "Add another owner before removing the last owner from this workspace.",
+      message: "Add another admin before removing the last admin from this workspace.",
     } as const;
   }
 
   if (params.currentUserId === params.targetUserId && params.targetRole === "owner" && params.ownerCount <= 1) {
     return {
       ok: false,
-      message: "You cannot remove yourself while you are still the last owner.",
+      message: "You cannot remove yourself while you are still the last admin.",
     } as const;
   }
 
@@ -105,7 +106,7 @@ export async function getWorkspaceMembersState(): Promise<WorkspaceMembersState>
 
   const members = rows.map((row) => ({
     ...row,
-    role: row.role as "owner" | "member",
+    role: row.role as WorkspaceRole,
   }));
 
   return {

@@ -1,13 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { getCurrentSession, setCurrentUserActiveWorkspace } from "@/lib/auth/session";
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import { users, workspaceInvitations, workspaceMemberships, workspaces } from "@/lib/db/schema";
+import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
 const INVITATION_DURATION_MS = 1000 * 60 * 60 * 24 * 7;
+const INVITATION_STATUS_VALUES = ["pending", "accepted", "revoked", "expired"] as const;
 
 function hashInvitationToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -33,7 +35,7 @@ export function getWorkspaceInvitationPath(rawToken: string) {
 export type WorkspaceInvitationRecord = {
   id: number;
   invitedEmail: string;
-  role: "owner" | "member";
+  role: WorkspaceRole;
   status: "pending" | "accepted" | "revoked" | "expired";
   expiresAt: Date;
   acceptedAt: Date | null;
@@ -41,9 +43,20 @@ export type WorkspaceInvitationRecord = {
   createdAt: Date;
 };
 
+function getEffectiveInvitationStatus(params: {
+  status: (typeof INVITATION_STATUS_VALUES)[number];
+  expiresAt: Date;
+  now: Date;
+}) {
+  return params.status === "pending" && params.expiresAt <= params.now
+    ? "expired"
+    : params.status;
+}
+
 export async function getWorkspaceInvitationsState() {
   const db = getDb();
   const workspace = await requireCurrentUserWorkspaceAccess();
+  const now = new Date();
   const rows = await db
     .select({
       id: workspaceInvitations.id,
@@ -59,10 +72,30 @@ export async function getWorkspaceInvitationsState() {
     .where(eq(workspaceInvitations.workspaceId, workspace.id))
     .orderBy(asc(workspaceInvitations.createdAt));
 
+  const expiredInvitationIds = rows
+    .filter(
+      (row) => getEffectiveInvitationStatus({ status: row.status, expiresAt: row.expiresAt, now }) === "expired" && row.status !== "expired",
+    )
+    .map((row) => row.id);
+
+  if (expiredInvitationIds.length > 0) {
+    await db
+      .update(workspaceInvitations)
+      .set({
+        status: "expired",
+        updatedAt: now,
+      })
+      .where(inArray(workspaceInvitations.id, expiredInvitationIds));
+  }
+
   return rows.map((row) => ({
     ...row,
-    role: row.role as "owner" | "member",
-    status: row.status as "pending" | "accepted" | "revoked" | "expired",
+    role: row.role as WorkspaceRole,
+    status: getEffectiveInvitationStatus({
+      status: row.status as (typeof INVITATION_STATUS_VALUES)[number],
+      expiresAt: row.expiresAt,
+      now,
+    }) as "pending" | "accepted" | "revoked" | "expired",
   })) satisfies WorkspaceInvitationRecord[];
 }
 
@@ -97,10 +130,11 @@ export async function getWorkspaceInvitationByToken(rawToken: string) {
     return null;
   }
 
-  const effectiveStatus =
-    invitation.status === "pending" && invitation.expiresAt <= now
-      ? "expired"
-      : invitation.status;
+  const effectiveStatus = getEffectiveInvitationStatus({
+    status: invitation.status as (typeof INVITATION_STATUS_VALUES)[number],
+    expiresAt: invitation.expiresAt,
+    now,
+  });
 
   if (effectiveStatus === "expired" && invitation.status !== "expired") {
     await db
@@ -114,7 +148,7 @@ export async function getWorkspaceInvitationByToken(rawToken: string) {
 
   return {
     ...invitation,
-    role: invitation.role as "owner" | "member",
+    role: invitation.role as WorkspaceRole,
     status: effectiveStatus as "pending" | "accepted" | "revoked" | "expired",
   };
 }

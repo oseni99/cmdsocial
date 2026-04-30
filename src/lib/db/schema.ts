@@ -96,6 +96,7 @@ export const publicationEventActorTypeEnum = pgEnum("publication_event_actor_typ
 export const workspaceMembershipRoleEnum = pgEnum("workspace_membership_role", [
   "owner",
   "member",
+  "viewer",
 ]);
 export const workspaceInvitationStatusEnum = pgEnum("workspace_invitation_status", [
   "pending",

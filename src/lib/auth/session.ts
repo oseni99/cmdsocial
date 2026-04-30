@@ -11,6 +11,7 @@ import {
   workspaceMemberships,
   workspaces,
 } from "@/lib/db/schema";
+import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
 const SESSION_COOKIE_NAME = "cmdsocial_session";
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30;
@@ -304,7 +305,7 @@ export async function listCurrentUserWorkspaces() {
   return rows.map((row) => ({
     id: row.workspaceId,
     name: getWorkspaceDisplayName(row.workspaceName),
-    role: row.role as "owner" | "member",
+    role: row.role as WorkspaceRole,
     isActive: row.workspaceId === session.activeWorkspaceId,
   }));
 }

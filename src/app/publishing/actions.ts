@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getDb } from "@/lib/db/client";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 import { connectedAccounts, contentItems, publicationMedia, publications, variants } from "@/lib/db/schema";
 import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
@@ -40,7 +40,7 @@ export async function retryPublicationNow(formData: FormData) {
     );
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db
@@ -134,7 +134,7 @@ export async function cancelPublication(formData: FormData) {
     );
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db
@@ -255,7 +255,7 @@ export async function reschedulePublication(formData: FormData) {
     );
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db

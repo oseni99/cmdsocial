@@ -35,7 +35,7 @@ import {
 import { getPlatformMediaSelectionLimit } from "@/lib/content/variant-validation";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import { getDb } from "@/lib/db/client";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import { backfillMissingMediaMetadata } from "@/lib/media/media-metadata";
 import {
   connectedAccounts,
@@ -380,7 +380,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     notFound();
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireCurrentUserWorkspaceAccess();
+  const isReadOnly = workspace.role === "viewer";
   const db = getDb();
 
   const contentRows = await db
@@ -851,6 +852,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   const canSelectMoreCustomMedia =
     activeMediaSelectionLimit === null || activeVariantMedia.length < activeMediaSelectionLimit;
   const selectedCustomMediaIds = new Set(activeVariantMedia.map((item) => item.mediaAssetId));
+  const activeSelectedAccounts = availableAccounts.filter((account) =>
+    effectiveSelectedConnectedAccountIds.includes(account.id),
+  );
   const activeMediaSourceLabel =
     activeMediaMode === "none"
       ? activeVariantMedia.length > 0
@@ -869,7 +873,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       <div className="shell workspace-page">
         <section className="section-header content-detail-header">
           <div className="section-header__copy">
-            <h1 className="section-header__title content-detail-header__title">Edit Post</h1>
+            <h1 className="section-header__title content-detail-header__title">
+              {isReadOnly ? "Post details" : "Edit Post"}
+            </h1>
           </div>
           <div className="content-detail-summary">
             <span className="content-summary-pill content-summary-pill--subtle">Stage {baseStatus}</span>
@@ -892,6 +898,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           </section>
         ) : null}
 
+        {isReadOnly ? (
+          <section className="panel feedback-banner">
+            <p className="feedback-banner__title">Viewer access</p>
+            <p className="feedback-banner__copy">
+              You can review this post, its channel versions, media, and publishing history, but
+              only admins and members can edit content, manage media, archive it, or schedule posts.
+            </p>
+          </section>
+        ) : null}
+
         <section className="content-detail-shell">
           <div className="content-detail-column content-detail-column--global">
             <article className="product-surface content-sidebar content-sidebar--global">
@@ -903,21 +919,32 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 This is the base version every channel can start from. Keep the main message clean
                 here, then make channel-specific changes only when they actually help.
               </p>
-              <BaseContentAutosaveForm
-                contentItemId={contentItem.id}
-                initialBody={contentItem.body}
-                initialNotes={contentItem.notes ?? ""}
-                initialStage={contentItem.stage}
-                manualErrorMessage={message}
-                showManualError={feedback === "error" && activeForm === "content"}
-              />
+              {isReadOnly ? (
+                <div className="attempt-panel">
+                  <p className="attempt-panel__title">Core content</p>
+                  <p className="table__copy" style={{ whiteSpace: "pre-wrap" }}>
+                    {contentItem.body}
+                  </p>
+                </div>
+              ) : (
+                <BaseContentAutosaveForm
+                  contentItemId={contentItem.id}
+                  initialBody={contentItem.body}
+                  initialNotes={contentItem.notes ?? ""}
+                  initialStage={contentItem.stage}
+                  manualErrorMessage={message}
+                  showManualError={feedback === "error" && activeForm === "content"}
+                />
+              )}
 
               <div className="attempt-panel attempt-panel--media-hub">
                 <p className="attempt-panel__title">Global source media</p>
                 <p className="table__subcopy">
-                  Upload media here once. Every channel can use it by default, override it, or skip it later.
+                  {isReadOnly
+                    ? "This post’s shared media lives here for review."
+                    : "Upload media here once. Every channel can use it by default, override it, or skip it later."}
                 </p>
-                <ContentMediaDropzone contentItemId={contentItem.id} />
+                {!isReadOnly ? <ContentMediaDropzone contentItemId={contentItem.id} /> : null}
                 {showMediaMessage && message && feedback === "error" ? (
                   <p
                     className="form-feedback form-feedback--error"
@@ -948,27 +975,29 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                             {item.mimeType} · Source #{item.sortOrder + 1}
                           </p>
                         </div>
-                        <div className="content-media-item__actions">
-                          <form action={removeContentImage}>
-                            <input name="contentItemId" type="hidden" value={contentItem.id} />
-                            <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                            <button
-                              aria-label="Remove media"
-                              className="content-media-item__icon-button content-media-item__icon-button--danger"
-                              type="submit"
-                            >
-                              <svg fill="none" viewBox="0 0 16 16">
-                                <path
-                                  d="M6.5 2.75H9.5M3.75 4.5H12.25M5 4.5L5.5 12.25C5.54 12.84 6.03 13.3 6.63 13.3H9.37C9.97 13.3 10.46 12.84 10.5 12.25L11 4.5M6.5 7V10.5M9.5 7V10.5"
-                                  stroke="currentColor"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth="1.4"
-                                />
-                              </svg>
-                            </button>
-                          </form>
-                        </div>
+                        {!isReadOnly ? (
+                          <div className="content-media-item__actions">
+                            <form action={removeContentImage}>
+                              <input name="contentItemId" type="hidden" value={contentItem.id} />
+                              <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                              <button
+                                aria-label="Remove media"
+                                className="content-media-item__icon-button content-media-item__icon-button--danger"
+                                type="submit"
+                              >
+                                <svg fill="none" viewBox="0 0 16 16">
+                                  <path
+                                    d="M6.5 2.75H9.5M3.75 4.5H12.25M5 4.5L5.5 12.25C5.54 12.84 6.03 13.3 6.63 13.3H9.37C9.97 13.3 10.46 12.84 10.5 12.25L11 4.5M6.5 7V10.5M9.5 7V10.5"
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="1.4"
+                                  />
+                                </svg>
+                              </button>
+                            </form>
+                          </div>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -998,10 +1027,13 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               <div className="section-header content-workbench__header">
                 <div className="section-header__copy">
                   <p className="section-header__eyebrow">Current channel</p>
-                  <h2 className="section-header__title content-workbench__title">Edit the {activePlatformLabel} version.</h2>
+                  <h2 className="section-header__title content-workbench__title">
+                    {isReadOnly ? `Review the ${activePlatformLabel} version.` : `Edit the ${activePlatformLabel} version.`}
+                  </h2>
                   <p className="section-header__subtitle content-workbench__copy">
-                    Keep the active channel in focus here. Change the wording, account choice, and
-                    scheduling for {activePlatformLabel} without losing the main post underneath it.
+                    {isReadOnly
+                      ? `Review the wording, media, account choices, and publishing history for ${activePlatformLabel} without changing the saved post.`
+                      : `Keep the active channel in focus here. Change the wording, account choice, and scheduling for ${activePlatformLabel} without losing the main post underneath it.`}
                   </p>
                 </div>
                 <div className="content-workbench__stats content-workbench__stats--compact">
@@ -1017,41 +1049,65 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   </span>
                 </div>
               </div>
-              <PlatformEditorAutosaveForm
-                key={`${contentItem.id}-${activePlatform}`}
-                activePlatform={activePlatform}
-                activePlatformLabel={activePlatformLabel}
-                activeVariantId={activeVariant?.id ?? null}
-                availableAccounts={availableAccounts}
-                contentItemId={contentItem.id}
-                initialTitle={activeVariant?.title ?? ""}
-                initialBody={activeVariant?.body ?? contentItem.body}
-                initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
-                initialTikTokPhotoMusicMode={
-                  isTikTokPhotoAutoAddMusicEnabled(activeVariant?.settings)
-                    ? "recommended"
-                    : "none"
-                }
-                initialYouTubePrivacyStatus={getYouTubePrivacyStatus(activeVariant?.settings)}
-                initialYouTubePlaylistId={activeYouTubePlaylistSelection?.playlistId ?? ""}
-                initialYouTubePlaylistConnectedAccountId={
-                  activeYouTubePlaylistSelection?.connectedAccountId ?? null
-                }
-                platformOptions={EDITOR_PLATFORMS.map((platform) => ({
-                  platform,
-                  label: getPlatformLabel(platform),
-                }))}
-                youtubePlaylistLoadStates={Object.fromEntries(youtubePlaylistOptionsByAccountId)}
-                scheduleAllEligiblePlatformCount={scheduleAllEligiblePlatformCount}
-                scheduleAllEligiblePublicationCount={scheduleAllEligiblePublicationCount}
-                scheduleAllErrorMessage={message}
-                scheduleAllRows={scheduleAllRows}
-                scheduleErrorMessage={message}
-                showScheduleAllError={showScheduleAllError}
-                showScheduleError={showScheduleError}
-                showVariantError={showVariantError}
-                variantErrorMessage={message}
-              />
+              {isReadOnly ? (
+                <div className="attempt-panel">
+                  <p className="attempt-panel__title">
+                    {activeVariant ? "Saved channel version" : "Using the main post"}
+                  </p>
+                  {activeVariant?.title ? (
+                    <p className="table__subcopy">{activeVariant.title}</p>
+                  ) : null}
+                  <p className="table__copy" style={{ whiteSpace: "pre-wrap" }}>
+                    {activeVariant?.body ?? contentItem.body}
+                  </p>
+                  <p className="table__subcopy">
+                    Accounts:{" "}
+                    {activeSelectedAccounts.length > 0
+                      ? activeSelectedAccounts
+                          .map((account) => account.accountLabel)
+                          .join(", ")
+                      : availableAccounts.length === 0
+                        ? "No connected accounts available"
+                        : "No preferred accounts selected"}
+                  </p>
+                </div>
+              ) : (
+                <PlatformEditorAutosaveForm
+                  key={`${contentItem.id}-${activePlatform}`}
+                  activePlatform={activePlatform}
+                  activePlatformLabel={activePlatformLabel}
+                  activeVariantId={activeVariant?.id ?? null}
+                  availableAccounts={availableAccounts}
+                  contentItemId={contentItem.id}
+                  initialTitle={activeVariant?.title ?? ""}
+                  initialBody={activeVariant?.body ?? contentItem.body}
+                  initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
+                  initialTikTokPhotoMusicMode={
+                    isTikTokPhotoAutoAddMusicEnabled(activeVariant?.settings)
+                      ? "recommended"
+                      : "none"
+                  }
+                  initialYouTubePrivacyStatus={getYouTubePrivacyStatus(activeVariant?.settings)}
+                  initialYouTubePlaylistId={activeYouTubePlaylistSelection?.playlistId ?? ""}
+                  initialYouTubePlaylistConnectedAccountId={
+                    activeYouTubePlaylistSelection?.connectedAccountId ?? null
+                  }
+                  platformOptions={EDITOR_PLATFORMS.map((platform) => ({
+                    platform,
+                    label: getPlatformLabel(platform),
+                  }))}
+                  youtubePlaylistLoadStates={Object.fromEntries(youtubePlaylistOptionsByAccountId)}
+                  scheduleAllEligiblePlatformCount={scheduleAllEligiblePlatformCount}
+                  scheduleAllEligiblePublicationCount={scheduleAllEligiblePublicationCount}
+                  scheduleAllErrorMessage={message}
+                  scheduleAllRows={scheduleAllRows}
+                  scheduleErrorMessage={message}
+                  showScheduleAllError={showScheduleAllError}
+                  showScheduleError={showScheduleError}
+                  showVariantError={showVariantError}
+                  variantErrorMessage={message}
+                />
+              )}
 
               <div className="content-workbench__support content-support-stack">
               <div className="metadata-grid content-detail-meta">
@@ -1069,50 +1125,54 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               <section className="content-workbench__section">
                 <p className="editor-section-title">Media for this channel</p>
                 <p className="content-workbench__section-copy">{activeMediaSourceLabel}</p>
-                <div className="media-mode-switch">
-                  <form action={setVariantMediaMode}>
-                    <input name="contentItemId" type="hidden" value={contentItem.id} />
-                    <input name="platform" type="hidden" value={activePlatform} />
-                    <input name="mediaMode" type="hidden" value="inherit" />
-                    <button
-                      className="button--ghost media-mode-switch__button"
-                      disabled={activeMediaMode === "inherit"}
-                      type="submit"
-                    >
-                      Use global media
-                    </button>
-                  </form>
-                  <form action={setVariantMediaMode}>
-                    <input name="contentItemId" type="hidden" value={contentItem.id} />
-                    <input name="platform" type="hidden" value={activePlatform} />
-                    <input name="mediaMode" type="hidden" value="custom" />
-                    <button
-                      className="button--ghost media-mode-switch__button"
-                      disabled={activeMediaMode === "custom"}
-                      type="submit"
-                    >
-                      Use custom media
-                    </button>
-                  </form>
-                  <form action={setVariantMediaMode}>
-                    <input name="contentItemId" type="hidden" value={contentItem.id} />
-                    <input name="platform" type="hidden" value={activePlatform} />
-                    <input name="mediaMode" type="hidden" value="none" />
-                    <button
-                      className="button--ghost media-mode-switch__button"
-                      disabled={activeMediaMode === "none"}
-                      type="submit"
-                    >
-                      Skip source media
-                    </button>
-                  </form>
-                </div>
+                {!isReadOnly ? (
+                  <div className="media-mode-switch">
+                    <form action={setVariantMediaMode}>
+                      <input name="contentItemId" type="hidden" value={contentItem.id} />
+                      <input name="platform" type="hidden" value={activePlatform} />
+                      <input name="mediaMode" type="hidden" value="inherit" />
+                      <button
+                        className="button--ghost media-mode-switch__button"
+                        disabled={activeMediaMode === "inherit"}
+                        type="submit"
+                      >
+                        Use global media
+                      </button>
+                    </form>
+                    <form action={setVariantMediaMode}>
+                      <input name="contentItemId" type="hidden" value={contentItem.id} />
+                      <input name="platform" type="hidden" value={activePlatform} />
+                      <input name="mediaMode" type="hidden" value="custom" />
+                      <button
+                        className="button--ghost media-mode-switch__button"
+                        disabled={activeMediaMode === "custom"}
+                        type="submit"
+                      >
+                        Use custom media
+                      </button>
+                    </form>
+                    <form action={setVariantMediaMode}>
+                      <input name="contentItemId" type="hidden" value={contentItem.id} />
+                      <input name="platform" type="hidden" value={activePlatform} />
+                      <input name="mediaMode" type="hidden" value="none" />
+                      <button
+                        className="button--ghost media-mode-switch__button"
+                        disabled={activeMediaMode === "none"}
+                        type="submit"
+                      >
+                        Skip source media
+                      </button>
+                    </form>
+                  </div>
+                ) : null}
                 {activeMediaMode === "custom" ? (
                   <div className="list-stack">
                     <div className="attempt-panel">
                       <p className="attempt-panel__title">Available source media</p>
                       <p className="table__subcopy">
-                        Select media from the main post to use on {activePlatformLabel}.
+                        {isReadOnly
+                          ? `These are the shared media options available to ${activePlatformLabel}.`
+                          : `Select media from the main post to use on ${activePlatformLabel}.`}
                       </p>
                       {activeMediaSelectionLimit !== null ? (
                         <p className="table__subcopy">
@@ -1146,47 +1206,65 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                                 </p>
                               </div>
                               <div className="content-media-item__actions">
-                                <form action={addSourceImageToVariantSelection}>
-                                  <input name="contentItemId" type="hidden" value={contentItem.id} />
-                                  <input name="platform" type="hidden" value={activePlatform} />
-                                  <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                                  {selectedCustomMediaIds.has(item.mediaAssetId) ? (
-                                    <div
-                                      aria-label="Already selected"
-                                      className="content-media-item__status-icon"
-                                      role="img"
-                                    >
-                                      <svg fill="none" viewBox="0 0 16 16">
-                                        <path
-                                          d="M3.75 8.5L6.75 11.5L12.25 5.5"
-                                          stroke="currentColor"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth="1.6"
-                                        />
-                                      </svg>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      aria-label={
-                                        canSelectMoreCustomMedia ? "Add to selection" : "Selection full"
-                                      }
-                                      className="content-media-item__icon-button"
-                                      disabled={!canSelectMoreCustomMedia}
-                                      type="submit"
-                                    >
-                                      <svg fill="none" viewBox="0 0 16 16">
-                                        <path
-                                          d="M8 3.25V12.75M3.25 8H12.75"
-                                          stroke="currentColor"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth="1.5"
-                                        />
-                                      </svg>
-                                    </button>
-                                  )}
-                                </form>
+                                {!isReadOnly ? (
+                                  <form action={addSourceImageToVariantSelection}>
+                                    <input name="contentItemId" type="hidden" value={contentItem.id} />
+                                    <input name="platform" type="hidden" value={activePlatform} />
+                                    <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                                    {selectedCustomMediaIds.has(item.mediaAssetId) ? (
+                                      <div
+                                        aria-label="Already selected"
+                                        className="content-media-item__status-icon"
+                                        role="img"
+                                      >
+                                        <svg fill="none" viewBox="0 0 16 16">
+                                          <path
+                                            d="M3.75 8.5L6.75 11.5L12.25 5.5"
+                                            stroke="currentColor"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.6"
+                                          />
+                                        </svg>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        aria-label={
+                                          canSelectMoreCustomMedia ? "Add to selection" : "Selection full"
+                                        }
+                                        className="content-media-item__icon-button"
+                                        disabled={!canSelectMoreCustomMedia}
+                                        type="submit"
+                                      >
+                                        <svg fill="none" viewBox="0 0 16 16">
+                                          <path
+                                            d="M8 3.25V12.75M3.25 8H12.75"
+                                            stroke="currentColor"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.5"
+                                          />
+                                        </svg>
+                                      </button>
+                                    )}
+                                  </form>
+                                ) : selectedCustomMediaIds.has(item.mediaAssetId) ? (
+                                  <div
+                                    aria-label="Included in custom selection"
+                                    className="content-media-item__status-icon"
+                                    role="img"
+                                  >
+                                    <svg fill="none" viewBox="0 0 16 16">
+                                      <path
+                                        d="M3.75 8.5L6.75 11.5L12.25 5.5"
+                                        stroke="currentColor"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth="1.6"
+                                      />
+                                    </svg>
+                                  </div>
+                                ) : null}
                               </div>
                             </div>
                           ))}
@@ -1228,70 +1306,74 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                                 </p>
                               </div>
                               <div className="content-media-item__actions">
-                                <form action={moveVariantImage}>
-                                  <input name="contentItemId" type="hidden" value={contentItem.id} />
-                                  <input name="platform" type="hidden" value={activePlatform} />
-                                  <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                                  <input name="direction" type="hidden" value="up" />
-                                  <button
-                                    aria-label="Move media up"
-                                    className="content-media-item__icon-button"
-                                    disabled={index === 0}
-                                    type="submit"
-                                  >
-                                    <svg fill="none" viewBox="0 0 16 16">
-                                      <path
-                                        d="M8 3.5L11.5 7M8 3.5L4.5 7M8 3.5V12.5"
-                                        stroke="currentColor"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="1.5"
-                                      />
-                                    </svg>
-                                  </button>
-                                </form>
-                                <form action={moveVariantImage}>
-                                  <input name="contentItemId" type="hidden" value={contentItem.id} />
-                                  <input name="platform" type="hidden" value={activePlatform} />
-                                  <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                                  <input name="direction" type="hidden" value="down" />
-                                  <button
-                                    aria-label="Move media down"
-                                    className="content-media-item__icon-button"
-                                    disabled={index === activeVariantMedia.length - 1}
-                                    type="submit"
-                                  >
-                                    <svg fill="none" viewBox="0 0 16 16">
-                                      <path
-                                        d="M8 12.5L11.5 9M8 12.5L4.5 9M8 12.5V3.5"
-                                        stroke="currentColor"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="1.5"
-                                      />
-                                    </svg>
-                                  </button>
-                                </form>
-                                <form action={removeVariantImage}>
-                                  <input name="contentItemId" type="hidden" value={contentItem.id} />
-                                  <input name="platform" type="hidden" value={activePlatform} />
-                                  <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
-                                  <button
-                                    aria-label="Remove media"
-                                    className="content-media-item__icon-button content-media-item__icon-button--danger"
-                                    type="submit"
-                                  >
-                                    <svg fill="none" viewBox="0 0 16 16">
-                                      <path
-                                        d="M6.5 2.75H9.5M3.75 4.5H12.25M5 4.5L5.5 12.25C5.54 12.84 6.03 13.3 6.63 13.3H9.37C9.97 13.3 10.46 12.84 10.5 12.25L11 4.5M6.5 7V10.5M9.5 7V10.5"
-                                        stroke="currentColor"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="1.4"
-                                      />
-                                    </svg>
-                                  </button>
-                                </form>
+                                {!isReadOnly ? (
+                                  <>
+                                    <form action={moveVariantImage}>
+                                      <input name="contentItemId" type="hidden" value={contentItem.id} />
+                                      <input name="platform" type="hidden" value={activePlatform} />
+                                      <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                                      <input name="direction" type="hidden" value="up" />
+                                      <button
+                                        aria-label="Move media up"
+                                        className="content-media-item__icon-button"
+                                        disabled={index === 0}
+                                        type="submit"
+                                      >
+                                        <svg fill="none" viewBox="0 0 16 16">
+                                          <path
+                                            d="M8 3.5L11.5 7M8 3.5L4.5 7M8 3.5V12.5"
+                                            stroke="currentColor"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.5"
+                                          />
+                                        </svg>
+                                      </button>
+                                    </form>
+                                    <form action={moveVariantImage}>
+                                      <input name="contentItemId" type="hidden" value={contentItem.id} />
+                                      <input name="platform" type="hidden" value={activePlatform} />
+                                      <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                                      <input name="direction" type="hidden" value="down" />
+                                      <button
+                                        aria-label="Move media down"
+                                        className="content-media-item__icon-button"
+                                        disabled={index === activeVariantMedia.length - 1}
+                                        type="submit"
+                                      >
+                                        <svg fill="none" viewBox="0 0 16 16">
+                                          <path
+                                            d="M8 12.5L11.5 9M8 12.5L4.5 9M8 12.5V3.5"
+                                            stroke="currentColor"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.5"
+                                          />
+                                        </svg>
+                                      </button>
+                                    </form>
+                                    <form action={removeVariantImage}>
+                                      <input name="contentItemId" type="hidden" value={contentItem.id} />
+                                      <input name="platform" type="hidden" value={activePlatform} />
+                                      <input name="mediaAssetId" type="hidden" value={item.mediaAssetId} />
+                                      <button
+                                        aria-label="Remove media"
+                                        className="content-media-item__icon-button content-media-item__icon-button--danger"
+                                        type="submit"
+                                      >
+                                        <svg fill="none" viewBox="0 0 16 16">
+                                          <path
+                                            d="M6.5 2.75H9.5M3.75 4.5H12.25M5 4.5L5.5 12.25C5.54 12.84 6.03 13.3 6.63 13.3H9.37C9.97 13.3 10.46 12.84 10.5 12.25L11 4.5M6.5 7V10.5M9.5 7V10.5"
+                                            stroke="currentColor"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.4"
+                                          />
+                                        </svg>
+                                      </button>
+                                    </form>
+                                  </>
+                                ) : null}
                               </div>
                             </div>
                           ))}
@@ -1376,7 +1458,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               ) : activeVariant ? (
                 <div className="empty-state empty-state--subtle">
                   <p className="table__copy">
-                    Nothing scheduled for {activePlatformLabel} yet. Save the version when it looks right, then schedule it from this channel panel.
+                    {isReadOnly
+                      ? `Nothing scheduled for ${activePlatformLabel} yet.`
+                      : `Nothing scheduled for ${activePlatformLabel} yet. Save the version when it looks right, then schedule it from this channel panel.`}
                   </p>
                 </div>
               ) : null}
@@ -1388,41 +1472,45 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         <section className="content-sticky-actions" aria-label="Post actions">
           <div className="content-sticky-actions__frame">
             <div className="content-sticky-actions__side">
-              <form action={setContentItemArchiveState}>
-                <input name="contentItemId" type="hidden" value={contentItem.id} />
-                <input
-                  name="archiveState"
-                  type="hidden"
-                  value={contentItem.archivedAt ? "restore" : "archive"}
-                />
-                <button className="button--ghost" type="submit">
-                  {contentItem.archivedAt ? "Restore" : "Archive"}
-                </button>
-              </form>
+              {!isReadOnly ? (
+                <form action={setContentItemArchiveState}>
+                  <input name="contentItemId" type="hidden" value={contentItem.id} />
+                  <input
+                    name="archiveState"
+                    type="hidden"
+                    value={contentItem.archivedAt ? "restore" : "archive"}
+                  />
+                  <button className="button--ghost" type="submit">
+                    {contentItem.archivedAt ? "Restore" : "Archive"}
+                  </button>
+                </form>
+              ) : null}
               <Link className="content-sticky-actions__link" href={contentItem.stage === "idea" ? "/ideas" : "/content"}>
                 Back to {contentItem.stage === "idea" ? "Ideas" : "Content"}
               </Link>
             </div>
-            <div className="content-sticky-actions__side content-sticky-actions__side--primary">
-              <button
-                className="button--ghost content-sticky-actions__ghost"
-                form="base-content-form"
-                name="intent"
-                type="submit"
-                value="draft"
-              >
-                Save Draft
-              </button>
-              <button
-                className="button content-sticky-actions__primary"
-                disabled={scheduleAllEligiblePlatformCount === 0}
-                form="platform-editor-form"
-                formAction={scheduleAllPublications}
-                type="submit"
-              >
-                Bulk Schedule Ready Channels
-              </button>
-            </div>
+            {!isReadOnly ? (
+              <div className="content-sticky-actions__side content-sticky-actions__side--primary">
+                <button
+                  className="button--ghost content-sticky-actions__ghost"
+                  form="base-content-form"
+                  name="intent"
+                  type="submit"
+                  value="draft"
+                >
+                  Save Draft
+                </button>
+                <button
+                  className="button content-sticky-actions__primary"
+                  disabled={scheduleAllEligiblePlatformCount === 0}
+                  form="platform-editor-form"
+                  formAction={scheduleAllPublications}
+                  type="submit"
+                >
+                  Bulk Schedule Ready Channels
+                </button>
+              </div>
+            ) : null}
           </div>
         </section>
       </div>

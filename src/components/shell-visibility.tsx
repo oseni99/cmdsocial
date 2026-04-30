@@ -8,14 +8,16 @@ import { usePathname } from "next/navigation";
 import { createWorkspace, switchWorkspace } from "@/app/workspace/actions";
 import { isPublicExperiencePath } from "@/lib/routing/public-experience";
 import {
+  getWorkspaceRoleLabel,
   WORKSPACE_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MIN_LENGTH,
+  type WorkspaceRole,
 } from "@/lib/workspaces/settings";
 
 type WorkspaceLink = {
   id: number;
   name: string;
-  role: "owner" | "member";
+  role: WorkspaceRole;
   isActive: boolean;
 };
 
@@ -164,6 +166,7 @@ export function ShellVisibility({
   const accountMenuRef = useRef<HTMLDetailsElement | null>(null);
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
   const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
+  const activeWorkspaceRoleLabel = getWorkspaceRoleLabel(activeWorkspace?.role ?? "member");
   const workspaceInitials = getInitials(activeWorkspaceName);
   const workspaceRedirectPath = getWorkspaceRedirectPath(pathname);
 
@@ -251,6 +254,9 @@ export function ShellVisibility({
                 </span>
                 <span className="app-sidebar__account-copy">
                   <span className="app-sidebar__account-name">{activeWorkspaceName}</span>
+                  <span className="app-sidebar__workspace-role-chip">
+                    {activeWorkspaceRoleLabel}
+                  </span>
                 </span>
                 <span aria-hidden="true" className="app-sidebar__account-chevron">
                   <svg fill="none" viewBox="0 0 16 16">
@@ -269,6 +275,7 @@ export function ShellVisibility({
                   {workspaces.map((workspace) => {
                     const workspaceName = getWorkspaceDisplayName(workspace.name);
                     const badgeLetter = getWorkspaceBadgeLetter(workspaceName);
+                    const roleLabel = getWorkspaceRoleLabel(workspace.role);
 
                     if (workspace.isActive) {
                       return (
@@ -276,7 +283,12 @@ export function ShellVisibility({
                           <span aria-hidden="true" className="app-sidebar__workspace-badge">
                             {badgeLetter}
                           </span>
-                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                          <span className="app-sidebar__workspace-copy">
+                            <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                            <span className="app-sidebar__workspace-role">
+                              {roleLabel}
+                            </span>
+                          </span>
                           <span aria-hidden="true" className="app-sidebar__workspace-check">
                             <svg fill="none" viewBox="0 0 16 16">
                               <path
@@ -299,7 +311,12 @@ export function ShellVisibility({
                           <span aria-hidden="true" className="app-sidebar__workspace-badge">
                             {badgeLetter}
                           </span>
-                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                          <span className="app-sidebar__workspace-copy">
+                            <span className="app-sidebar__workspace-label">{workspaceName}</span>
+                            <span className="app-sidebar__workspace-role">
+                              {roleLabel}
+                            </span>
+                          </span>
                         </button>
                       </form>
                     );

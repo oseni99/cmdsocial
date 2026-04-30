@@ -1,13 +1,18 @@
 import {
   createWorkspaceInvitation,
+  deleteWorkspace,
+  leaveWorkspace,
   removeWorkspaceMember,
   renameWorkspace,
   revokeWorkspaceInvitation,
+  transferWorkspaceOwnership,
   updateWorkspaceMemberRole,
 } from "../workspace/actions";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
 import {
+  getWorkspaceRoleDescription,
+  getWorkspaceRoleLabel,
   isStarterWorkspaceName,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@/lib/workspaces/settings";
@@ -51,6 +56,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const inviteLink = getSingleParam(resolvedSearchParams, "inviteLink");
   const isOwner = state.workspace.role === "owner";
   const isStarterName = isStarterWorkspaceName(state.workspace.name);
+  const ownershipCandidates = state.members.filter(
+    (member) => member.userId !== state.workspace.currentUserId,
+  );
 
   return (
     <main>
@@ -104,8 +112,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <div className="settings-note-row">
               <p className="table__copy">
                 {isStarterName
-                  ? "Only workspace owners can replace the starter workspace name."
-                  : "Only workspace owners can rename this workspace."}
+                  ? "Only workspace admins can replace the starter workspace name."
+                  : "Only workspace admins can rename this workspace."}
               </p>
             </div>
           )}
@@ -120,25 +128,33 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </div>
 
           {isOwner ? (
-            <form action={createWorkspaceInvitation} className="settings-team-invite-row">
-              <label className="field settings-team-invite-row__email">
-                <span className="field__label">Email</span>
-                <input className="field__input" name="email" required type="email" />
-              </label>
-              <label className="field settings-team-invite-row__role">
-                <span className="field__label">Role</span>
-                <select className="field__input" defaultValue="member" name="role">
-                  <option value="member">Member</option>
-                  <option value="owner">Owner</option>
-                </select>
-              </label>
-              <button className="button settings-team-invite-row__button" type="submit">
-                Invite
-              </button>
-            </form>
+            <>
+              <form action={createWorkspaceInvitation} className="settings-team-invite-row">
+                <label className="field settings-team-invite-row__email">
+                  <span className="field__label">Email</span>
+                  <input className="field__input" name="email" required type="email" />
+                </label>
+                <label className="field settings-team-invite-row__role">
+                  <span className="field__label">Role</span>
+                  <select className="field__input" defaultValue="member" name="role">
+                    <option value="owner">Admin</option>
+                    <option value="member">Member</option>
+                    <option value="viewer">Viewer</option>
+                  </select>
+                </label>
+                <button className="button settings-team-invite-row__button" type="submit">
+                  Invite
+                </button>
+              </form>
+              <div className="settings-note-row">
+                <p className="table__copy">
+                  Admins manage the workspace. Members can create, edit, schedule, and publish. Viewers can review only.
+                </p>
+              </div>
+            </>
           ) : (
             <div className="settings-note-row">
-              <p className="table__copy">Only workspace owners can invite teammates.</p>
+              <p className="table__copy">Only workspace admins can invite teammates.</p>
             </div>
           )}
 
@@ -173,23 +189,23 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                           member.role === "owner" ? "ready" : "draft"
                         }`}
                       >
-                        {member.role}
+                        {getWorkspaceRoleLabel(member.role)}
                       </span>
-                      <p className="table__copy">Added {formatDate(member.createdAt)}</p>
+                      <p className="table__copy">
+                        {getWorkspaceRoleDescription(member.role)}
+                      </p>
                     </div>
                   </div>
                   {isOwner ? (
                     <div className="settings-row__actions">
                       <form action={updateWorkspaceMemberRole}>
                         <input name="membershipId" type="hidden" value={member.membershipId} />
-                        <input
-                          name="role"
-                          type="hidden"
-                          value={member.role === "owner" ? "member" : "owner"}
-                        />
-                        <button className="button--ghost" type="submit">
-                          Make {member.role === "owner" ? "member" : "owner"}
-                        </button>
+                        <select className="field__input" defaultValue={member.role} name="role">
+                          <option value="owner">Admin</option>
+                          <option value="member">Member</option>
+                          <option value="viewer">Viewer</option>
+                        </select>
+                        <button className="button--ghost" type="submit">Save role</button>
                       </form>
                       {!isSelf ? (
                         <form action={removeWorkspaceMember}>
@@ -228,7 +244,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                           invitation.status === "pending" ? "draft" : "ready"
                         }`}
                       >
-                        {invitation.role}
+                        {getWorkspaceRoleLabel(invitation.role)}
                       </span>
                       <p className="table__copy">{invitation.status}</p>
                     </div>
@@ -247,6 +263,111 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               ))
             )}
           </div>
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <div>
+              <h2 className="settings-card__title">Workspace Ownership</h2>
+              <p className="settings-card__description">
+                Transfer ownership to another teammate before stepping away.
+              </p>
+            </div>
+          </div>
+          {isOwner ? (
+            ownershipCandidates.length > 0 ? (
+              <form action={transferWorkspaceOwnership} className="settings-inline-form">
+                <label className="field settings-inline-form__field">
+                  <span className="field__label">New owner</span>
+                  <select className="field__input" defaultValue="" name="membershipId" required>
+                    <option disabled value="">
+                      Select teammate
+                    </option>
+                    {ownershipCandidates.map((member) => (
+                      <option key={member.membershipId} value={member.membershipId}>
+                        {`${member.displayName ?? member.email} (${getWorkspaceRoleLabel(member.role)})`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="button settings-inline-form__button" type="submit">
+                  Transfer ownership
+                </button>
+              </form>
+            ) : (
+              <div className="settings-note-row">
+                <p className="table__copy">
+                  Add another teammate before you can transfer workspace ownership.
+                </p>
+              </div>
+            )
+          ) : (
+            <div className="settings-note-row">
+              <p className="table__copy">Only workspace admins can transfer ownership.</p>
+            </div>
+          )}
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <div>
+              <h2 className="settings-card__title">Workspace Access</h2>
+              <p className="settings-card__description">
+                Leave this workspace and switch to another one you already belong to.
+              </p>
+            </div>
+          </div>
+          <div className="settings-note-row">
+            <p className="table__copy">
+              {isOwner
+                ? "Owners can leave after another owner remains on the workspace."
+                : "You can leave this workspace at any time as long as you still have another workspace to switch into."}
+            </p>
+          </div>
+          <form action={leaveWorkspace} className="settings-inline-form">
+            <button className="button--ghost settings-inline-form__button" type="submit">
+              Leave workspace
+            </button>
+          </form>
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <div>
+              <h2 className="settings-card__title">Delete Workspace</h2>
+              <p className="settings-card__description">
+                Permanently remove this workspace and all of its content, connections, and history.
+              </p>
+            </div>
+          </div>
+          {isOwner ? (
+            <>
+              <div className="settings-note-row">
+                <p className="table__copy">
+                  Enter <strong>{state.workspace.name}</strong> exactly to confirm deletion. You also need another workspace to switch into after this one is removed.
+                </p>
+              </div>
+              <form action={deleteWorkspace} className="settings-inline-form">
+                <label className="field settings-inline-form__field">
+                  <span className="field__label">Confirm workspace name</span>
+                  <input
+                    className="field__input"
+                    name="confirmationName"
+                    placeholder={state.workspace.name}
+                    required
+                    type="text"
+                  />
+                </label>
+                <button className="button--ghost settings-inline-form__button" type="submit">
+                  Delete workspace
+                </button>
+              </form>
+            </>
+          ) : (
+            <div className="settings-note-row">
+              <p className="table__copy">Only workspace admins can delete this workspace.</p>
+            </div>
+          )}
         </section>
       </div>
     </main>

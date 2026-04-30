@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getDb } from "@/lib/db/client";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 import {
   addContentMediaAssetToVariantSelection,
   attachUploadedImageToContent,
@@ -235,7 +235,7 @@ function getVariantSettings(params: {
 }
 
 async function ensureContentItemInWorkspace(contentItemId: number) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db

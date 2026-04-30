@@ -1,0 +1,336 @@
+# CMD Social Epic: Workspace And Operations
+
+## Objective
+
+Turn CMD Social from a solid single-user publishing tool into a reliable multi-workspace, multi-person operating system for social teams.
+
+This phase is about operational confidence, not feature sprawl.
+
+We already have the core foundation:
+
+- workspaces
+- team invites
+- connected accounts
+- content creation
+- scheduling
+- publishing history
+
+What is missing now is the layer that makes teams trust the product day to day:
+
+- clearer workspace lifecycle management
+- better operational visibility
+- stronger access control
+- clearer ownership and accountability
+
+## Product Principle
+
+The next stage of CMD Social should optimize for this outcome:
+
+One workspace should feel like a safe, understandable place for a real team to create, schedule, publish, and recover from problems.
+
+That means we should prefer:
+
+- reliability over novelty
+- operational clarity over more surfaces
+- team safety over extra polish
+- explicit workflows over hidden state
+
+## Current State
+
+Today CMD Social already supports:
+
+- multiple workspaces
+- switching active workspaces
+- workspace naming
+- teammate invites and role management
+- connected social accounts
+- per-platform content editing
+- scheduled publishing
+- publication history
+
+Current weaknesses:
+
+- notifications are still emerging instead of fully established
+- permissions are still shallow
+- workspace identity is weak once multiple workspaces exist
+- team actions do not yet have a strong audit trail
+
+## Confirmed Gaps
+
+### 1. Notifications And Attention Center
+
+Important issues exist across the product, and the product now has the beginning of a shared attention model.
+
+What exists now:
+
+- dashboard action-required widget
+- reconnect-needed account signals
+- failed publication signals
+- reconnect-blocked publication signals
+- invite expiry and invite-expiring-soon signals
+
+What is still missing:
+
+- a fuller notifications surface beyond the dashboard summary
+- invite accepted feedback in the same attention model
+- stronger notification persistence and read/resolve behavior
+
+Why it matters:
+
+Teams need one place to understand what needs attention right now without turning the dashboard into a dense operations page.
+
+### 2. Workspace Lifecycle
+
+Users can now manage the core workspace lifecycle safely.
+
+Completed:
+
+- leave workspace
+- delete workspace
+- transfer ownership
+
+Why it matters:
+
+Without lifecycle controls, workspaces accumulate and ownership becomes fragile.
+
+### 3. Permissions Depth
+
+The current role model is still evolving into the clearer V1 structure the product needs.
+
+V1 direction:
+
+- `Admin`
+- `Member`
+- `Viewer`
+
+Meaning:
+
+- `Admin`: manage workspace, teammates, connections, content, and publishing
+- `Member`: create and edit content, plus schedule and publish, but cannot manage teammates or connections
+- `Viewer`: read-only access
+
+Why it matters:
+
+Publishing products become risky fast when every collaborator is effectively an admin.
+
+### 4. Workspace Identity
+
+Once a user belongs to multiple workspaces, names alone are not enough.
+
+Missing:
+
+- workspace avatar or logo
+- workspace color or visual identity
+- stronger workspace context in shell and publishing flows
+
+Why it matters:
+
+Users need to feel immediately confident about which brand, client, or team they are operating inside.
+
+### 5. Accountability
+
+There is not yet a strong user-facing record of who did what.
+
+Missing:
+
+- activity log
+- role change history
+- invite history
+- publish / retry / reschedule actor tracking
+
+Why it matters:
+
+The moment multiple people share a workspace, accountability becomes a core trust feature.
+
+## Priorities
+
+## Now
+
+These are the next highest-leverage product improvements.
+
+### A. Stronger Permission Model
+
+Build:
+
+- `Admin / Member / Viewer`
+- clear permission gates for admin-only areas
+- real read-only behavior for viewers on write surfaces
+
+Success looks like:
+
+- social teams can collaborate without giving every teammate full administrative control
+
+### B. Notifications And Attention Center
+
+Build:
+
+- one clearer notifications surface for failures and required follow-up
+- keep the dashboard as the summary surface, not a full operations page
+- continue from the current action-required widget
+
+Success looks like:
+
+- users always know what needs attention now
+- the product has a consistent notification model for account, publishing, and invite issues
+
+### C. Workspace Lifecycle Controls
+
+Status:
+
+- core lifecycle controls are now in place
+
+Delivered:
+
+- leave workspace
+- transfer ownership
+- delete workspace with safety rules
+
+Success looks like:
+
+- users can exit stale workspaces cleanly
+- admins cannot accidentally strand a workspace
+- the product has a complete core workspace lifecycle model
+
+## Next
+
+These become more valuable once the `Now` items are in place.
+
+### D. Workspace Identity System
+
+Build:
+
+- workspace avatar
+- workspace accent or logo
+- stronger shell context
+
+Success looks like:
+
+- switching workspaces feels immediate and safe
+- agency and multi-brand use becomes clearer
+
+### E. Audit / Activity Log
+
+Build:
+
+- visible timeline of meaningful workspace actions
+
+Start with:
+
+- invites
+- membership role changes
+- connected account changes
+- scheduling / retry / publish actions
+
+Success looks like:
+
+- teams can understand who changed what without guessing
+
+### F. Invite Management Expansion
+
+Build:
+
+- resend invite
+- copy invite link again
+- invite accepted feedback
+- clearer invite state history
+
+Success looks like:
+
+- invite workflows feel complete instead of minimal
+
+## Later
+
+These are valuable, but should not distract from operational maturity.
+
+### G. Review / Approval Flow
+
+Potential:
+
+- draft
+- approved
+- scheduled
+
+This matters once collaboration gets denser.
+
+### H. Personal Account 
+
+Potential:
+
+- display name
+- notification preferences
+- session management
+- security/account controls
+
+This is useful, but not more important than workspace operations right now.
+
+### I. Deeper Publishing Safeguards
+
+Potential:
+
+- duplicate schedule warnings
+- stronger preflight checks
+- approval gates for risky posts
+
+Some of this may emerge naturally from the action-required and permissions work.
+
+## Non-Goals For This Phase
+
+Do not get distracted by:
+
+- generic profile  pages
+- placeholder billing surfaces
+- analytics dashboards that are not backed by real value
+- decorative workspace customization beyond basic identity cues
+- broad enterprise permission matrices too early
+
+This phase is not about expanding the product sideways.
+It is about making the existing workflow safer and more trustworthy.
+
+## Suggested Implementation Order
+
+1. Stronger permissions
+2. Notifications and attention center
+3. Workspace lifecycle controls
+4. Workspace identity system
+5. Audit log
+6. Invite-management expansion
+
+## Open Questions
+
+- Should a workspace be deletable immediately, or only archivable first?
+- Can a workspace exist without an owner temporarily, or must ownership always be continuous?
+- When should notifications move beyond the dashboard summary into a fuller notifications surface?
+- How much read-only context should viewers see before the UI starts feeling teasing instead of useful?
+- Should workspace identity start with initials + color only, before supporting logo upload?
+
+## Decision Rule
+
+Before starting a new product task, ask:
+
+Does this improve workspace safety, operational clarity, or team trust?
+
+If not, it is probably not the next most important thing in this phase.
+
+## Progress Tracker
+
+### In Progress
+
+- stronger permissions
+
+### Completed In This Phase
+
+- workspace lifecycle controls
+- dashboard action-required widget
+- invite expiry notifications on the dashboard
+- workspace switcher cleanup
+- settings IA refactor toward workspace and team management
+- named workspace creation flow
+- workspace-creation reliability fixes
+
+### Not Started
+
+- stronger permissions
+- fuller notifications surface
+- workspace identity system
+- audit log
+- invite-management expansion

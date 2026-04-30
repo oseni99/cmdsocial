@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { requireCurrentUser, setCurrentUserActiveWorkspace } from "@/lib/auth/session";
@@ -22,6 +22,7 @@ import {
   getWorkspaceInvitationPath,
 } from "@/lib/workspaces/invitations";
 import {
+  getWorkspaceRoleLabel,
   isValidWorkspaceName,
   normalizeWorkspaceName,
   WORKSPACE_NAME_MAX_LENGTH,
@@ -446,7 +447,7 @@ export async function updateWorkspaceMemberRole(formData: FormData) {
 
   redirect(buildWorkspacePath({
     feedback: "success",
-    message: `${member.email} is now an ${nextRole}.`,
+    message: `${member.email} is now ${getWorkspaceRoleLabel(nextRole)}.`,
   }));
 }
 
@@ -492,6 +493,236 @@ export async function removeWorkspaceMember(formData: FormData) {
   redirect(buildWorkspacePath({
     feedback: "success",
     message: `${member.email} was removed from the workspace.`,
+  }));
+}
+
+export async function leaveWorkspace() {
+  const db = getDb();
+  const state = await getWorkspaceMembersState();
+  const currentMembership = state.members.find(
+    (member) => member.userId === state.workspace.currentUserId,
+  );
+
+  if (!currentMembership) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "We could not find your membership for this workspace.",
+    }));
+  }
+
+  if (currentMembership.role === "owner" && state.ownerCount <= 1) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Add or promote another owner before leaving this workspace.",
+    }));
+  }
+
+  const fallbackMemberships = await db
+    .select({
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
+    })
+    .from(workspaceMemberships)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMemberships.workspaceId))
+    .where(eq(workspaceMemberships.userId, state.workspace.currentUserId))
+    .orderBy(asc(workspaces.id));
+
+  const nextWorkspace = fallbackMemberships.find(
+    (workspace) => workspace.workspaceId !== state.workspace.id,
+  );
+
+  if (!nextWorkspace) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Create or join another workspace before leaving this one.",
+    }));
+  }
+
+  const currentWorkspaceRows = await db
+    .select({
+      ownerUserId: workspaces.userId,
+    })
+    .from(workspaces)
+    .where(eq(workspaces.id, state.workspace.id))
+    .limit(1);
+
+  const currentWorkspace = currentWorkspaceRows[0];
+
+  if (!currentWorkspace) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "This workspace is no longer available.",
+    }));
+  }
+
+  const replacementOwnerId =
+    currentMembership.role === "owner" && currentWorkspace.ownerUserId === state.workspace.currentUserId
+      ? state.members.find(
+          (member) =>
+            member.userId !== state.workspace.currentUserId && member.role === "owner",
+        )?.userId ?? null
+      : null;
+
+  await db.transaction(async (tx) => {
+    if (replacementOwnerId) {
+      await tx
+        .update(workspaces)
+        .set({
+          userId: replacementOwnerId,
+          updatedAt: new Date(),
+        })
+        .where(eq(workspaces.id, state.workspace.id));
+    }
+
+    await tx
+      .delete(workspaceMemberships)
+      .where(eq(workspaceMemberships.id, currentMembership.membershipId));
+
+    await tx
+      .update(users)
+      .set({
+        activeWorkspaceId: nextWorkspace.workspaceId,
+      })
+      .where(eq(users.id, state.workspace.currentUserId));
+  });
+
+  await setCurrentUserActiveWorkspace(nextWorkspace.workspaceId);
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: `You left ${state.workspace.name} and switched to ${nextWorkspace.workspaceName}.`,
+  }));
+}
+
+export async function transferWorkspaceOwnership(formData: FormData) {
+  const db = getDb();
+  const workspace = await requireWorkspaceOwner();
+  const membershipId = Number(getTrimmedFormValue(formData, "membershipId"));
+
+  if (!Number.isInteger(membershipId) || membershipId <= 0) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Choose a teammate to transfer ownership to.",
+    }));
+  }
+
+  const state = await getWorkspaceMembersState();
+  const currentOwnerMembership = state.members.find(
+    (member) => member.userId === workspace.currentUserId,
+  );
+  const nextOwnerMembership = state.members.find(
+    (member) => member.membershipId === membershipId,
+  );
+
+  if (!currentOwnerMembership || currentOwnerMembership.role !== "owner") {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Only workspace admins can transfer ownership.",
+    }));
+  }
+
+  if (!nextOwnerMembership) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "That teammate is no longer available in this workspace.",
+    }));
+  }
+
+  if (nextOwnerMembership.userId === workspace.currentUserId) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Choose another teammate to transfer ownership to.",
+    }));
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(workspaceMemberships)
+      .set({
+        role: "owner",
+        updatedAt: new Date(),
+      })
+      .where(eq(workspaceMemberships.id, nextOwnerMembership.membershipId));
+
+    await tx
+      .update(workspaceMemberships)
+      .set({
+        role: "member",
+        updatedAt: new Date(),
+      })
+      .where(eq(workspaceMemberships.id, currentOwnerMembership.membershipId));
+
+    await tx
+      .update(workspaces)
+      .set({
+        userId: nextOwnerMembership.userId,
+        updatedAt: new Date(),
+      })
+      .where(eq(workspaces.id, workspace.id));
+  });
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: `Workspace ownership transferred to ${nextOwnerMembership.email}.`,
+  }));
+}
+
+export async function deleteWorkspace(formData: FormData) {
+  const db = getDb();
+  const workspace = await requireWorkspaceOwner();
+  const confirmationName = normalizeWorkspaceName(getTrimmedFormValue(formData, "confirmationName"));
+
+  if (confirmationName !== workspace.name) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: `Enter ${workspace.name} exactly to confirm workspace deletion.`,
+    }));
+  }
+
+  const fallbackMemberships = await db
+    .select({
+      workspaceId: workspaces.id,
+      workspaceName: workspaces.name,
+    })
+    .from(workspaceMemberships)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMemberships.workspaceId))
+    .where(eq(workspaceMemberships.userId, workspace.currentUserId))
+    .orderBy(asc(workspaces.id));
+
+  const nextWorkspace = fallbackMemberships.find(
+    (entry) => entry.workspaceId !== workspace.id,
+  );
+
+  if (!nextWorkspace) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Create or join another workspace before deleting this one.",
+    }));
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({
+        activeWorkspaceId: null,
+      })
+      .where(eq(users.activeWorkspaceId, workspace.id));
+
+    await tx.delete(workspaces).where(eq(workspaces.id, workspace.id));
+
+    await tx
+      .update(users)
+      .set({
+        activeWorkspaceId: nextWorkspace.workspaceId,
+      })
+      .where(eq(users.id, workspace.currentUserId));
+  });
+
+  await setCurrentUserActiveWorkspace(nextWorkspace.workspaceId);
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: `${workspace.name} was deleted. You are now in ${nextWorkspace.workspaceName}.`,
   }));
 }
 
