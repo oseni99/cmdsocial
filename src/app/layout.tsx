@@ -4,6 +4,7 @@ import { Geist_Mono, Inter } from "next/font/google";
 
 import { listCurrentUserWorkspaces, getCurrentSession } from "@/lib/auth/session";
 import { ShellVisibility } from "@/components/shell-visibility";
+import { getWorkspaceNotificationsState } from "@/lib/notifications";
 import "./globals.css";
 
 const inter = Inter({
@@ -30,12 +31,16 @@ export default async function RootLayout({
 }>) {
   const session = await getCurrentSession();
   const workspaces = session ? await listCurrentUserWorkspaces() : [];
+  const unreadNotificationsCount = session
+    ? (await getWorkspaceNotificationsState()).unreadCount
+    : 0;
 
   return (
     <html lang="en">
       <body className={`${inter.variable} ${geistMono.variable}`}>
         <ShellVisibility
           hasSession={Boolean(session)}
+          unreadNotificationsCount={unreadNotificationsCount}
           workspaces={workspaces}
         >
           {children}

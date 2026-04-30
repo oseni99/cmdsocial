@@ -201,6 +201,27 @@ main {
     border-color 180ms ease;
 }
 
+.app-sidebar__nav-label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.app-sidebar__nav-badge {
+  display: inline-flex;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.35rem;
+  border-radius: 999px;
+  background: #0d0d0d;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .app-sidebar__nav-icon {
   display: inline-flex;
   width: 1.05rem;
@@ -325,20 +346,6 @@ main {
 
 .app-sidebar__account-summary::-webkit-details-marker {
   display: none;
-}
-
-.app-sidebar__account-avatar {
-  display: inline-flex;
-  width: 2rem;
-  height: 2rem;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9999px;
-  background: #0d0d0d;
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 500;
 }
 
 .app-sidebar__account-copy {
@@ -1374,6 +1381,258 @@ main {
   gap: 1rem;
 }
 
+.notifications-page {
+  gap: 1.25rem;
+  padding-bottom: 5rem;
+}
+
+.notifications-page__header {
+  display: block;
+}
+
+.notifications-page__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.notifications-page__subtitle {
+  margin: 0.45rem 0 0;
+  color: #667085;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  max-width: 44rem;
+}
+
+.notifications-page__filters,
+.notifications-groups,
+.notifications-group,
+.notifications-group__list,
+.notifications-empty-state {
+  display: grid;
+  gap: 1rem;
+}
+
+.notifications-page__filters {
+  margin-top: 1.5rem;
+}
+
+.notifications-page__filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.notifications-page__bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.notifications-page__filter-list {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, max-content));
+}
+
+.notifications-page__bulk-action {
+  white-space: nowrap;
+}
+
+.notifications-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 999px;
+  background: transparent;
+  color: #475467;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.notifications-filter:hover,
+.notifications-filter[aria-current="page"],
+.notifications-filter--active {
+  border-color: rgba(13, 118, 110, 0.18);
+  background: #e6f4ea;
+  color: #0fa76e;
+}
+
+.notifications-group {
+  padding: 1.35rem;
+}
+
+.notifications-group__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.notifications-group__title {
+  font-size: 1.25rem;
+}
+
+.notifications-group__count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  color: #344054;
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.notifications-card {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.1rem;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.72);
+  text-decoration: none;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.notifications-card:hover {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.92);
+  transform: translateY(-1px);
+}
+
+.notifications-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.notifications-card__meta,
+.notifications-card__footer,
+.notifications-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.notifications-card__tone,
+.notifications-card__count,
+.notifications-card__cta,
+.dashboard-widget__header-link {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.notifications-card__tone {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.85rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+}
+
+.notifications-card__tone--critical {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b42318;
+}
+
+.notifications-card__tone--warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.notifications-card__count {
+  color: #667085;
+}
+
+.notifications-card__fresh {
+  color: #0d766e;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.notifications-card__timestamp {
+  color: #888888;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.notifications-card__body {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.notifications-card__title,
+.notifications-card__copy,
+.notifications-card__cta {
+  margin: 0;
+}
+
+.notifications-card__title {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.notifications-card__copy {
+  color: #667085;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.notifications-card__footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.notifications-card__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.notifications-card--read {
+  opacity: 0.88;
+}
+
+.notifications-card__cta,
+.dashboard-widget__header-link {
+  color: #0d766e;
+  text-decoration: none;
+}
+
+.notifications-empty-state {
+  justify-items: center;
+  margin-top: 5rem;
+  text-align: center;
+}
+
+.notifications-empty-state .section-header__eyebrow,
+.notifications-empty-state .section-header__title,
+.notifications-empty-state .section-header__subtitle {
+  margin-inline: auto;
+}
+
+.notifications-empty-state__subtitle {
+  color: #888888;
+}
+
 .settings-page__header {
   display: flex;
   align-items: flex-start;
@@ -2102,6 +2361,9 @@ main {
 .dashboard-chart__header,
 .dashboard-feed__header,
 .dashboard-widget__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 1rem;
 }
 

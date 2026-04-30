@@ -104,6 +104,19 @@ export const workspaceInvitationStatusEnum = pgEnum("workspace_invitation_status
   "revoked",
   "expired",
 ]);
+export const workspaceActivityEventTypeEnum = pgEnum("workspace_activity_event_type", [
+  "workspace_created",
+  "invitation_created",
+  "invitation_accepted",
+  "invitation_revoked",
+  "member_added",
+  "member_role_changed",
+  "member_removed",
+  "workspace_left",
+  "ownership_transferred",
+  "workspace_renamed",
+  "workspace_deleted",
+]);
 export const providerWebhookStatusEnum = pgEnum("provider_webhook_status", [
   "received",
   "handled",
@@ -262,6 +275,67 @@ export const workspaceInvitations = pgTable(
     invitedEmailIdx: index("workspace_invitations_invited_email_idx").on(table.invitedEmail),
     statusIdx: index("workspace_invitations_status_idx").on(table.status),
     tokenHashUnique: uniqueIndex("workspace_invitations_token_hash_unique").on(table.tokenHash),
+  }),
+);
+
+export const workspaceNotificationStates = pgTable(
+  "workspace_notification_states",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    notificationKey: varchar("notification_key", { length: 255 }).notNull(),
+    notificationKind: varchar("notification_kind", { length: 100 }).notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    workspaceIdx: index("workspace_notification_states_workspace_idx").on(table.workspaceId),
+    notificationKindIdx: index("workspace_notification_states_kind_idx").on(
+      table.notificationKind,
+    ),
+    workspaceNotificationKeyUnique: uniqueIndex(
+      "workspace_notification_states_workspace_key_unique",
+    ).on(table.workspaceId, table.notificationKey),
+  }),
+);
+
+export const workspaceActivityEvents = pgTable(
+  "workspace_activity_events",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id").references(() => workspaces.id, {
+      onDelete: "set null",
+    }),
+    eventType: workspaceActivityEventTypeEnum("event_type").notNull(),
+    actorUserId: integer("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    subjectUserId: integer("subject_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    invitationId: integer("invitation_id").references(() => workspaceInvitations.id, {
+      onDelete: "set null",
+    }),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    workspaceIdx: index("workspace_activity_events_workspace_idx").on(table.workspaceId),
+    eventTypeIdx: index("workspace_activity_events_event_type_idx").on(table.eventType),
+    createdAtIdx: index("workspace_activity_events_created_at_idx").on(table.createdAt),
   }),
 );
 

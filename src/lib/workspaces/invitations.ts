@@ -6,6 +6,7 @@ import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import { users, workspaceInvitations, workspaceMemberships, workspaces } from "@/lib/db/schema";
+import { appendWorkspaceActivityEvent } from "@/lib/workspaces/activity-events";
 import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
 const INVITATION_DURATION_MS = 1000 * 60 * 60 * 24 * 7;
@@ -235,14 +236,28 @@ export async function acceptWorkspaceInvitation(rawToken: string) {
     });
   }
 
+  const acceptedAt = new Date();
+
   await db
     .update(workspaceInvitations)
     .set({
       status: "accepted",
-      acceptedAt: new Date(),
-      updatedAt: new Date(),
+      acceptedAt,
+      updatedAt: acceptedAt,
     })
     .where(eq(workspaceInvitations.id, invitation.id));
+
+  await appendWorkspaceActivityEvent({
+    workspaceId: invitation.workspaceId,
+    eventType: "invitation_accepted",
+    actorUserId: session.userId,
+    subjectUserId: session.userId,
+    invitationId: invitation.id,
+    metadata: {
+      invitedEmail: invitation.invitedEmail,
+      role: invitation.role,
+    },
+  });
 
   await setCurrentUserActiveWorkspace(invitation.workspaceId);
 

@@ -12,6 +12,7 @@ export type WorkspaceMember = {
   displayName: string | null;
   role: WorkspaceRole;
   createdAt: Date;
+  updatedAt: Date;
 };
 
 export type WorkspaceMembersState = {
@@ -98,6 +99,7 @@ export async function getWorkspaceMembersState(): Promise<WorkspaceMembersState>
       displayName: users.displayName,
       role: workspaceMemberships.role,
       createdAt: workspaceMemberships.createdAt,
+      updatedAt: workspaceMemberships.updatedAt,
     })
     .from(workspaceMemberships)
     .innerJoin(users, eq(users.id, workspaceMemberships.userId))

@@ -531,6 +531,11 @@ export function DashboardView({
                     What needs attention now
                   </h2>
                 </div>
+                <Link className="dashboard-widget__header-link" href="/notifications">
+                  {actionRequired.length > 0
+                    ? `Open ${actionRequired.length} open item${actionRequired.length === 1 ? "" : "s"}`
+                    : "Open notifications"}
+                </Link>
               </div>
               <div className="dashboard-widget__list">
                 {actionRequired.length > 0 ? (
