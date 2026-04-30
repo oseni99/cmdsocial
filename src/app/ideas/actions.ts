@@ -6,7 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { contentItems } from "@/lib/db/schema";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 import {
   isValidOptionalContentTitle,
   parseIdeaListStatus,
@@ -73,7 +73,7 @@ function buildContentEditorPath(contentItemId: number, options?: { message?: str
 
 export async function createIdea(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const tags = parseTags(readText(formData, "tags"));
@@ -118,7 +118,7 @@ export async function createIdea(formData: FormData) {
 
 export async function updateIdea(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const ideaId = parsePositiveInteger(readText(formData, "ideaId"));
   const title = readText(formData, "title");
   const body = readText(formData, "body");
@@ -192,7 +192,7 @@ export async function updateIdea(formData: FormData) {
 
 export async function setIdeaStatus(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const ideaId = parsePositiveInteger(readText(formData, "ideaId"));
   const nextStatus = parseIdeaListStatus(readText(formData, "status"));
 
@@ -243,7 +243,7 @@ export async function setIdeaStatus(formData: FormData) {
 
 export async function convertIdeaToDraft(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const ideaId = parsePositiveInteger(readText(formData, "ideaId"));
 
   if (ideaId === null) {

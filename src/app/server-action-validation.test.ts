@@ -85,6 +85,7 @@ test("auth form sources are parsed through one shared server-side helper", () =>
 test("workspace member roles are parsed through one shared server-side helper", () => {
   assert.equal(parseWorkspaceMemberRole("member"), "member");
   assert.equal(parseWorkspaceMemberRole("owner"), "owner");
+  assert.equal(parseWorkspaceMemberRole("viewer"), "viewer");
   assert.equal(parseWorkspaceMemberRole("admin"), "member");
   assert.equal(parseWorkspaceMemberRole(""), "member");
 });

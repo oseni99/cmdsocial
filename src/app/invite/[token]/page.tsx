@@ -3,6 +3,7 @@ import Link from "next/link";
 import { acceptInvitationAction } from "./actions";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getWorkspaceInvitationByToken } from "@/lib/workspaces/invitations";
+import { getWorkspaceRoleLabel } from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
                   Invited email: <strong>{invitation.invitedEmail}</strong>
                 </p>
                 <p className="card__copy">
-                  Role on join: <strong>{invitation.role}</strong>
+                  Role on join: <strong>{getWorkspaceRoleLabel(invitation.role)}</strong>
                 </p>
                 <p className="card__copy">
                   Sent by: {invitation.ownerName ?? invitation.ownerEmail}

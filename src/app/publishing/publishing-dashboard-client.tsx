@@ -227,16 +227,18 @@ export function PublishingHistoryTable({
   activeTab,
   activeSort,
   query,
+  readOnly = false,
   rows,
   sortHref,
   tabs,
 }: {
-  bulkDeleteAction: (formData: FormData) => Promise<void>;
-  bulkPauseAction: (formData: FormData) => Promise<void>;
-  bulkRescheduleAction: (formData: FormData) => Promise<void>;
+  bulkDeleteAction?: (formData: FormData) => Promise<void>;
+  bulkPauseAction?: (formData: FormData) => Promise<void>;
+  bulkRescheduleAction?: (formData: FormData) => Promise<void>;
   activeTab: PublishingHistoryTab;
   activeSort: PublishingHistorySort;
   query: string;
+  readOnly?: boolean;
   rows: PublishingHistoryRow[];
   sortHref: string;
   tabs: PublishingTabDefinition[];
@@ -323,14 +325,16 @@ export function PublishingHistoryTable({
         <table className="publishing-history__table">
           <thead>
             <tr>
-              <th className="publishing-history__checkbox-cell" scope="col">
-                <input
-                  aria-label="Select all visible posts"
-                  checked={allVisibleSelected}
-                  onChange={toggleAllVisible}
-                  type="checkbox"
-                />
-              </th>
+              {!readOnly ? (
+                <th className="publishing-history__checkbox-cell" scope="col">
+                  <input
+                    aria-label="Select all visible posts"
+                    checked={allVisibleSelected}
+                    onChange={toggleAllVisible}
+                    type="checkbox"
+                  />
+                </th>
+              ) : null}
               <th scope="col">Post</th>
               <th scope="col">Status</th>
               <th scope="col">Time</th>
@@ -342,21 +346,23 @@ export function PublishingHistoryTable({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td className="publishing-history__empty" colSpan={7}>
+                <td className="publishing-history__empty" colSpan={readOnly ? 6 : 7}>
                   No posts match this view yet.
                 </td>
               </tr>
             ) : (
               rows.map((row) => (
                 <tr key={row.id}>
-                  <td className="publishing-history__checkbox-cell">
-                    <input
-                      aria-label={`Select ${row.title}`}
-                      checked={selectedIds.includes(row.id)}
-                      onChange={() => toggleSelection(row.id)}
-                      type="checkbox"
-                    />
-                  </td>
+                  {!readOnly ? (
+                    <td className="publishing-history__checkbox-cell">
+                      <input
+                        aria-label={`Select ${row.title}`}
+                        checked={selectedIds.includes(row.id)}
+                        onChange={() => toggleSelection(row.id)}
+                        type="checkbox"
+                      />
+                    </td>
+                  ) : null}
                   <td>
                     <div className="publishing-history__post">
                       <p className="publishing-history__post-title">{row.title}</p>
@@ -411,39 +417,43 @@ export function PublishingHistoryTable({
           selectedIds.length > 0 ? "publishing-bulk-bar--visible" : ""
         }`}
       >
-        <div className="publishing-bulk-bar__summary">
-          <span>{selectedIds.length} selected</span>
-        </div>
-        <form action={bulkPauseAction} className="publishing-bulk-bar__form">
-          {selectedIds.map((id) => (
-            <input key={`pause-${id}`} name="publicationIds" type="hidden" value={id} />
-          ))}
-          <button className="button--ghost" type="submit">
-            Pause selected
-          </button>
-        </form>
-        <form action={bulkRescheduleAction} className="publishing-bulk-bar__form">
-          {selectedIds.map((id) => (
-            <input key={`reschedule-${id}`} name="publicationIds" type="hidden" value={id} />
-          ))}
-          <input
-            className="publishing-bulk-bar__datetime"
-            name="scheduledFor"
-            required
-            type="datetime-local"
-          />
-          <button className="button" type="submit">
-            Reschedule
-          </button>
-        </form>
-        <form action={bulkDeleteAction} className="publishing-bulk-bar__form">
-          {selectedIds.map((id) => (
-            <input key={`delete-${id}`} name="publicationIds" type="hidden" value={id} />
-          ))}
-          <button className="button--ghost publishing-bulk-bar__danger" type="submit">
-            Delete
-          </button>
-        </form>
+        {!readOnly && bulkPauseAction && bulkRescheduleAction && bulkDeleteAction ? (
+          <>
+            <div className="publishing-bulk-bar__summary">
+              <span>{selectedIds.length} selected</span>
+            </div>
+            <form action={bulkPauseAction} className="publishing-bulk-bar__form">
+              {selectedIds.map((id) => (
+                <input key={`pause-${id}`} name="publicationIds" type="hidden" value={id} />
+              ))}
+              <button className="button--ghost" type="submit">
+                Pause selected
+              </button>
+            </form>
+            <form action={bulkRescheduleAction} className="publishing-bulk-bar__form">
+              {selectedIds.map((id) => (
+                <input key={`reschedule-${id}`} name="publicationIds" type="hidden" value={id} />
+              ))}
+              <input
+                className="publishing-bulk-bar__datetime"
+                name="scheduledFor"
+                required
+                type="datetime-local"
+              />
+              <button className="button" type="submit">
+                Reschedule
+              </button>
+            </form>
+            <form action={bulkDeleteAction} className="publishing-bulk-bar__form">
+              {selectedIds.map((id) => (
+                <input key={`delete-${id}`} name="publicationIds" type="hidden" value={id} />
+              ))}
+              <button className="button--ghost publishing-bulk-bar__danger" type="submit">
+                Delete
+              </button>
+            </form>
+          </>
+        ) : null}
       </div>
     </section>
   );

@@ -11,19 +11,15 @@ import {
   variants,
 } from "@/lib/db/schema";
 import { getQueuePublications } from "@/lib/publishing/queue";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
-
-type WorkspaceSummary = {
-  id: number;
-  name: string;
-  ownerName: string | null;
-  ownerEmail: string;
-};
+import {
+  requireCurrentUserWorkspaceAccess,
+  type WorkspaceAccess,
+} from "@/lib/db/workspace";
 
 export type QueueWorkspaceState =
   | {
       status: "ready";
-      workspace: WorkspaceSummary;
+      workspace: WorkspaceAccess;
       summary: {
         dueNow: number;
         scheduled: number;
@@ -56,7 +52,7 @@ export type QueueWorkspaceState =
 
 export async function getQueueWorkspaceState(): Promise<QueueWorkspaceState> {
   try {
-    const workspace = await requireDefaultWorkspace();
+    const workspace = await requireCurrentUserWorkspaceAccess();
     const db = getDb();
 
     const summaryRows = await db

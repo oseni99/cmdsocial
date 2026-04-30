@@ -33,6 +33,7 @@ import {
 } from "@/lib/publishing/queue";
 import { getQueueWorkspaceState } from "@/lib/publishing/queries";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
+import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -349,7 +350,7 @@ async function bulkPausePublications(formData: FormData) {
     redirect(buildPublishingPath("error", "Choose at least one post before pausing it."));
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db
@@ -451,7 +452,7 @@ async function bulkReschedulePublications(formData: FormData) {
     redirect(buildPublishingPath("error", "Enter a valid publish time before rescheduling."));
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db
@@ -574,7 +575,7 @@ async function bulkDeletePublications(formData: FormData) {
     redirect(buildPublishingPath("error", "Choose at least one post before deleting it."));
   }
 
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
 
   const rows = await db
@@ -771,6 +772,7 @@ function PublishingPlatformIcon({
 export default async function PublishingPage({ searchParams }: PublishingPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const state = await getQueueWorkspaceState();
+  const isReadOnly = state.status === "ready" && state.workspace.role === "viewer";
   const contentState = state.status === "ready" ? await getContentWorkspaceState() : null;
   const connectionsState =
     state.status === "ready" ? await getConnectionsWorkspaceState() : null;
@@ -894,8 +896,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
         : "Workspace",
       platforms: [publication.variantPlatform],
       openHref: getPublicationHistoryOpenHref(publication),
-      secondaryHref: secondaryAction?.href ?? null,
-      secondaryLabel: secondaryAction?.label ?? null,
+      secondaryHref: isReadOnly ? null : (secondaryAction?.href ?? null),
+      secondaryLabel: isReadOnly ? null : (secondaryAction?.label ?? null),
     };
   });
   const headerSubtitle =
@@ -922,7 +924,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 <p className="product-subtitle publishing-mission-control__copy-text">{headerSubtitle}</p>
               </div>
               <div className="product-actions publishing-mission-control__actions">
-                {nextUp ? (
+                {isReadOnly ? null : nextUp ? (
                   <form action={reschedulePublication}>
                     <input name="publicationId" type="hidden" value={nextUp.id} />
                     <input name="returnStatus" type="hidden" value="all" />
@@ -1008,6 +1010,16 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           </section>
         ) : null}
 
+        {isReadOnly ? (
+          <section className="panel feedback-banner">
+            <p className="feedback-banner__title">Viewer access</p>
+            <p className="feedback-banner__copy">
+              You can review publishing status and history in this workspace, but only admins and
+              members can send, retry, reschedule, pause, or delete queued posts.
+            </p>
+          </section>
+        ) : null}
+
         {state.status !== "ready" ? (
           <section className="panel section trust-surface">
             <div className="empty-state">
@@ -1025,22 +1037,26 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 {firstRunGuidance?.title ?? "Nothing is in the queue yet"}
               </h2>
               <p className="table__copy">
-                {firstRunGuidance?.copy ??
+                {isReadOnly
+                  ? "Nothing is in the publishing queue for this workspace yet."
+                  : firstRunGuidance?.copy ??
                   "Schedule a post from Content to start building your publishing queue."}
               </p>
-              <div className="content-card__actions" style={{ marginTop: "1rem" }}>
-                <Link
-                  className="button"
-                  href={firstRunGuidance?.primaryAction.href ?? "/content"}
-                >
-                  {firstRunGuidance?.primaryAction.label ?? "Create or schedule a post"}
-                </Link>
-                {firstRunGuidance?.secondaryAction ? (
-                  <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
-                    {firstRunGuidance.secondaryAction.label}
+              {!isReadOnly ? (
+                <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                  <Link
+                    className="button"
+                    href={firstRunGuidance?.primaryAction.href ?? "/content"}
+                  >
+                    {firstRunGuidance?.primaryAction.label ?? "Create or schedule a post"}
                   </Link>
-                ) : null}
-              </div>
+                  {firstRunGuidance?.secondaryAction ? (
+                    <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
+                      {firstRunGuidance.secondaryAction.label}
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </section>
         ) : (
@@ -1081,24 +1097,28 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                         </span>
                       </div>
                       <div className="publishing-up-next__actions">
-                        <form action={reschedulePublication}>
-                          <input name="publicationId" type="hidden" value={nextUp.id} />
-                          <input name="returnStatus" type="hidden" value="all" />
-                          <input
-                            name="scheduledFor"
-                            type="hidden"
-                            value={new Date().toISOString()}
-                          />
-                          <button className="button" type="submit">
-                            Send now
-                          </button>
-                        </form>
                         <Link className="button--ghost" href={`/content/${nextUp.contentItemId}`}>
-                          Edit post
+                          {isReadOnly ? "Open post" : "Edit post"}
                         </Link>
-                        <a className="publishing-inline-link" href="#publishing-history">
-                          Reschedule
-                        </a>
+                        {!isReadOnly ? (
+                          <>
+                            <form action={reschedulePublication}>
+                              <input name="publicationId" type="hidden" value={nextUp.id} />
+                              <input name="returnStatus" type="hidden" value="all" />
+                              <input
+                                name="scheduledFor"
+                                type="hidden"
+                                value={new Date().toISOString()}
+                              />
+                              <button className="button" type="submit">
+                                Send now
+                              </button>
+                            </form>
+                            <a className="publishing-inline-link" href="#publishing-history">
+                              Reschedule
+                            </a>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                     <div className="publishing-up-next__schedule">
@@ -1146,9 +1166,11 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     <p className="section-header__subtitle publishing-up-next__copy">
                       Your next queued post will appear here as soon as one is scheduled.
                     </p>
-                    <Link className="button publishing-up-next__empty-action" href="/content">
-                      Create a post
-                    </Link>
+                    {!isReadOnly ? (
+                      <Link className="button publishing-up-next__empty-action" href="/content">
+                        Create a post
+                      </Link>
+                    ) : null}
                   </div>
                 )}
               </article>
@@ -1217,29 +1239,37 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                           </span>
                         </div>
                         <div className="publishing-alert-card__actions">
-                          {publication.status === "failed" ? (
-                            <form action={retryPublicationNow}>
-                              <input name="publicationId" type="hidden" value={publication.id} />
-                              <input name="returnStatus" type="hidden" value="all" />
-                              <button className="button" type="submit">
-                                Retry
-                              </button>
-                            </form>
-                          ) : (
-                            <Link
-                              className="button"
-                              href={`/connections?focusAccountId=${publication.connectedAccountId}`}
-                            >
-                              Reconnect
+                          {isReadOnly ? (
+                            <Link className="button--ghost" href={getPublicationHistoryOpenHref(publication)}>
+                              Open details
                             </Link>
+                          ) : (
+                            <>
+                              {publication.status === "failed" ? (
+                                <form action={retryPublicationNow}>
+                                  <input name="publicationId" type="hidden" value={publication.id} />
+                                  <input name="returnStatus" type="hidden" value="all" />
+                                  <button className="button" type="submit">
+                                    Retry
+                                  </button>
+                                </form>
+                              ) : (
+                                <Link
+                                  className="button"
+                                  href={`/connections?focusAccountId=${publication.connectedAccountId}`}
+                                >
+                                  Reconnect
+                                </Link>
+                              )}
+                              <form action={cancelPublication}>
+                                <input name="publicationId" type="hidden" value={publication.id} />
+                                <input name="returnStatus" type="hidden" value="all" />
+                                <button className="button--ghost" type="submit">
+                                  Skip
+                                </button>
+                              </form>
+                            </>
                           )}
-                          <form action={cancelPublication}>
-                            <input name="publicationId" type="hidden" value={publication.id} />
-                            <input name="returnStatus" type="hidden" value="all" />
-                            <button className="button--ghost" type="submit">
-                              Skip
-                            </button>
-                          </form>
                         </div>
                       </article>
                     ))
@@ -1250,12 +1280,13 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
 
             <div id="publishing-history">
               <PublishingHistoryTable
-                bulkDeleteAction={bulkDeletePublications}
-                bulkPauseAction={bulkPausePublications}
-                bulkRescheduleAction={bulkReschedulePublications}
+                bulkDeleteAction={isReadOnly ? undefined : bulkDeletePublications}
+                bulkPauseAction={isReadOnly ? undefined : bulkPausePublications}
+                bulkRescheduleAction={isReadOnly ? undefined : bulkReschedulePublications}
                 activeTab={activeTab}
                 activeSort={activeSort}
                 query={query}
+                readOnly={isReadOnly}
                 rows={historyRows}
                 tabs={PUBLISHING_HISTORY_TABS.map((tab) => ({
                   ...tab,

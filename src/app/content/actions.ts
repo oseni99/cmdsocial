@@ -16,7 +16,7 @@ import {
   variantPreferredAccounts,
   variants,
 } from "@/lib/db/schema";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 
 type FeedbackKind = "success" | "error";
 
@@ -71,7 +71,7 @@ function buildContentEditorPath(contentItemId: number, options?: { message?: str
 
 export async function createContent(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const body = readText(formData, "body");
 
   if (!body) {
@@ -117,7 +117,7 @@ export async function createContent(formData: FormData) {
 
 export async function updateContentListItem(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const contentId = parsePositiveInteger(readText(formData, "contentId"));
   const body = readText(formData, "body");
 
@@ -178,7 +178,7 @@ export async function updateContentListItem(formData: FormData) {
 
 export async function setContentStatus(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const contentId = parsePositiveInteger(readText(formData, "contentId"));
   const nextStatus = parseContentListStatus(readText(formData, "status"));
 
@@ -240,7 +240,7 @@ export async function setContentStatus(formData: FormData) {
 
 export async function deleteContent(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const contentId = parsePositiveInteger(readText(formData, "contentId"));
 
   if (contentId === null) {
@@ -314,7 +314,7 @@ export async function deleteContent(formData: FormData) {
 
 export async function duplicateContent(formData: FormData) {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireWorkspaceWriteAccess();
   const contentId = parsePositiveInteger(readText(formData, "contentId"));
 
   if (contentId === null) {

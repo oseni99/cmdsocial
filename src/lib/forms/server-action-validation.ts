@@ -6,7 +6,7 @@ const DISPLAY_NAME_MAX_LENGTH = 255;
 const CONTENT_STAGES = ["idea", "draft", "ready"] as const;
 const VARIANT_STATUSES = ["draft", "ready", "invalid"] as const;
 const AUTH_FORM_SOURCES = ["login", "signup"] as const;
-const WORKSPACE_MEMBER_ROLES = ["member", "owner"] as const;
+const WORKSPACE_MEMBER_ROLES = ["member", "owner", "viewer"] as const;
 const TIKTOK_PHOTO_MUSIC_MODES = ["recommended", "none"] as const;
 const YOUTUBE_PRIVACY_STATUSES = ["public", "unlisted", "private"] as const;
 const VARIANT_MEDIA_MODES = ["inherit", "none", "custom"] as const;
@@ -73,7 +73,9 @@ export function parseAuthFormSource(value: string): ValidAuthFormSource {
 }
 
 export function parseWorkspaceMemberRole(value: string): ValidWorkspaceMemberRole {
-  return value === "owner" ? "owner" : "member";
+  return WORKSPACE_MEMBER_ROLES.includes(value as ValidWorkspaceMemberRole)
+    ? (value as ValidWorkspaceMemberRole)
+    : "member";
 }
 
 export function parseTikTokPhotoMusicMode(value: string): ValidTikTokPhotoMusicMode {

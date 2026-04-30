@@ -32,7 +32,7 @@ test("cannot demote the last owner", () => {
     }),
     {
       ok: false,
-      message: "Keep at least one owner on the workspace before demoting that owner.",
+      message: "Keep at least one admin on the workspace before demoting that admin.",
     },
   );
 });
@@ -48,7 +48,7 @@ test("cannot remove the last owner", () => {
     }),
     {
       ok: false,
-      message: "Add another owner before removing the last owner from this workspace.",
+      message: "Add another admin before removing the last admin from this workspace.",
     },
   );
 });
@@ -64,7 +64,7 @@ test("non-owners cannot remove members", () => {
     }),
     {
       ok: false,
-      message: "Only workspace owners can remove members.",
+      message: "Only workspace admins can remove members.",
     },
   );
 });

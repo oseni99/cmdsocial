@@ -269,9 +269,13 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
       <div className="shell workspace-page connections-page-shell">
         <header className="connections-page__header">
           <div className="connections-page__header-copy">
-            <h1 className="connections-page__title">Connections</h1>
+            <h1 className="connections-page__title">
+              {canManageConnections ? "Connections" : "Connections review"}
+            </h1>
             <p className="connections-page__subtitle">
-              Manage the social profiles linked to your workspace.
+              {canManageConnections
+                ? "Manage the social profiles linked to your workspace."
+                : "Review the social profiles linked to your workspace."}
             </p>
           </div>
           <p className="soft-pill soft-pill--neutral connections-platforms__counter">
@@ -294,7 +298,9 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
 
         {focusedAccount ? (
           <section className="panel feedback-banner feedback-banner--error">
-            <p className="feedback-banner__title">Reconnect this account</p>
+            <p className="feedback-banner__title">
+              {canManageConnections ? "Reconnect this account" : "Account needs admin attention"}
+            </p>
             <p className="feedback-banner__copy">
               {getReconnectGuidance({
                 platform: focusedAccount.platform,
@@ -304,14 +310,16 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
               })}
             </p>
             <div className="action-row">
-              <Link
-                className="button"
-                href={getResolvedConnectHref(focusedAccount.platform, connectStartUrls)}
-              >
-                Reconnect {focusedAccount.accountLabel}
-              </Link>
+              {canManageConnections ? (
+                <Link
+                  className="button"
+                  href={getResolvedConnectHref(focusedAccount.platform, connectStartUrls)}
+                >
+                  Reconnect {focusedAccount.accountLabel}
+                </Link>
+              ) : null}
               <Link className="button--ghost" href="/publishing?status=reconnect_needed">
-                Back to reconnect-needed posts
+                {canManageConnections ? "Back to reconnect-needed posts" : "Open reconnect-needed posts"}
               </Link>
             </div>
           </section>
@@ -320,11 +328,11 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
         <section className="connections-platforms-section">
           {!canManageConnections ? (
             <div className="connections-owner-note">
-              <p className="connections-owner-note__copy">
-                Members can review connected accounts here, but only workspace owners can connect, reconnect, or relabel the shared accounts the team publishes through.
-              </p>
-            </div>
-          ) : null}
+                <p className="connections-owner-note__copy">
+                  Members can review connected accounts here, but only workspace admins can connect, reconnect, or relabel the shared accounts the team publishes through.
+                </p>
+              </div>
+            ) : null}
           {state.status !== "ready" ? (
             <div className="empty-state">
               <p className="table__copy">{state.message}</p>

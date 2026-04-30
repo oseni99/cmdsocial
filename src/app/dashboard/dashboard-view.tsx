@@ -36,6 +36,14 @@ type DashboardPlatformHealth = {
   status: "connected" | "needs_attention" | "not_connected";
 };
 
+type DashboardActionRequiredItem = {
+  id: string;
+  href: string;
+  title: string;
+  copy: string;
+  ctaLabel: string;
+};
+
 type DashboardActivityItem = {
   id: string;
   kind: "published" | "ready" | "connected" | "attention";
@@ -351,6 +359,7 @@ function ActivityIcon({ kind }: { kind: DashboardActivityItem["kind"] }) {
 }
 
 export function DashboardView({
+  actionRequired,
   chartDays,
   currentDate,
   firstRunGuidance,
@@ -362,6 +371,7 @@ export function DashboardView({
   queueSummary,
   recentActivity,
 }: {
+  actionRequired: DashboardActionRequiredItem[];
   chartDays: DashboardChartDay[];
   currentDate: string;
   firstRunGuidance: FirstRunGuidance | null;
@@ -513,6 +523,54 @@ export function DashboardView({
           </div>
 
           <aside className="dashboard-grid__secondary">
+            <section className="panel dashboard-widget">
+              <div className="section-header dashboard-widget__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Action required</p>
+                  <h2 className="section-header__title dashboard-widget__title">
+                    What needs attention now
+                  </h2>
+                </div>
+              </div>
+              <div className="dashboard-widget__list">
+                {actionRequired.length > 0 ? (
+                  actionRequired.map((item) => (
+                    <Link className="dashboard-action-item" href={item.href} key={item.id}>
+                      <span
+                        aria-hidden="true"
+                        className="dashboard-feed__icon dashboard-feed__icon--attention"
+                      >
+                        <ActivityIcon kind="attention" />
+                      </span>
+                      <div className="dashboard-feed__body">
+                        <p className="dashboard-feed__item-title">{item.title}</p>
+                        <p className="dashboard-feed__item-copy">{item.copy}</p>
+                      </div>
+                      <span className="dashboard-action-item__cta">{item.ctaLabel}</span>
+                    </Link>
+                  ))
+                ) : (
+                  <div className="dashboard-widget__empty">
+                    <span className="dashboard-widget__empty-icon" aria-hidden="true">
+                      <svg fill="none" viewBox="0 0 20 20">
+                        <path
+                          d="M7.3 10.1L9.1 11.9L12.9 8.1"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.6"
+                        />
+                        <circle cx="10" cy="10" r="6.2" stroke="currentColor" strokeWidth="1.6" />
+                      </svg>
+                    </span>
+                    <p className="dashboard-widget__empty-copy">
+                      Nothing needs attention right now.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+
             <section className="panel dashboard-widget">
               <div className="section-header dashboard-widget__header">
                 <div className="section-header__copy">

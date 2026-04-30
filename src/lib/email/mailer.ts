@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { getWorkspaceRoleLabel, type WorkspaceRole } from "@/lib/workspaces/settings";
 
 const DEFAULT_APP_URL = "http://127.0.0.1:3000";
 
@@ -8,7 +9,7 @@ type WorkspaceInviteEmailParams = {
   invitedEmail: string;
   workspaceName: string;
   inviterName: string;
-  role: "owner" | "member";
+  role: WorkspaceRole;
   invitePath: string;
   expiresAt: Date;
 };
@@ -85,7 +86,7 @@ function buildWorkspaceInviteEmailText(params: WorkspaceInviteEmailParams & {
   inviteUrl: string;
 }) {
   return [
-    `${params.inviterName} invited you to join the ${params.workspaceName} workspace on CMD Social as a ${params.role}.`,
+    `${params.inviterName} invited you to join the ${params.workspaceName} workspace on CMD Social as a ${getWorkspaceRoleLabel(params.role)}.`,
     "",
     `Accept your invite: ${params.inviteUrl}`,
     "",
@@ -99,11 +100,12 @@ function buildWorkspaceInviteEmailHtml(params: WorkspaceInviteEmailParams & {
   inviteUrl: string;
 }) {
   const expiry = getInviteExpiryLabel(params.expiresAt);
+  const roleLabel = getWorkspaceRoleLabel(params.role);
 
   return `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
       <h2 style="margin-bottom: 12px;">You were invited to join ${params.workspaceName}</h2>
-      <p><strong>${params.inviterName}</strong> invited you to join the <strong>${params.workspaceName}</strong> workspace on CMD Social as a <strong>${params.role}</strong>.</p>
+      <p><strong>${params.inviterName}</strong> invited you to join the <strong>${params.workspaceName}</strong> workspace on CMD Social as a <strong>${roleLabel}</strong>.</p>
       <p>
         <a href="${params.inviteUrl}" style="display: inline-block; background: #0f766e; color: white; padding: 10px 16px; border-radius: 999px; text-decoration: none;">
           Accept invitation
