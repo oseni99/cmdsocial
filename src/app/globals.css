@@ -2012,12 +2012,29 @@ main {
   gap: 0.65rem;
 }
 
+.settings-row__actions-inline {
+  display: grid;
+  gap: 0.35rem;
+}
+
 .settings-row__actions form {
   margin: 0;
 }
 
 .settings-row__actions .button--ghost {
   padding: 0.45rem 0.9rem;
+}
+
+.settings-row__inline-feedback {
+  margin: 0;
+}
+
+.settings-row__inline-feedback--success {
+  color: var(--accent-strong);
+}
+
+.settings-row__inline-feedback--error {
+  color: #9a551f;
 }
 
 .hero__actions {

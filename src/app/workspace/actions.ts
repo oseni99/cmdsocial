@@ -22,6 +22,7 @@ import {
   createWorkspaceInvitationToken,
   getWorkspaceInvitationExpiryDate,
   getWorkspaceInvitationPath,
+  refreshWorkspaceInvitationLink,
 } from "@/lib/workspaces/invitations";
 import {
   parseWorkspaceAccentToken,
@@ -37,11 +38,16 @@ import { getActionErrorMessage } from "@/lib/navigation/action-redirects";
 function buildWorkspacePath(params: {
   feedback: "error" | "success";
   message: string;
+  inviteLink?: string;
 }) {
   const searchParams = new URLSearchParams({
     feedback: params.feedback,
     message: params.message,
   });
+
+  if (params.inviteLink) {
+    searchParams.set("inviteLink", params.inviteLink);
+  }
 
   return `/settings?${searchParams.toString()}`;
 }
@@ -371,6 +377,8 @@ export async function createWorkspaceInvitation(formData: FormData) {
   const existingPendingInvite = await db
     .select({
       id: workspaceInvitations.id,
+      status: workspaceInvitations.status,
+      expiresAt: workspaceInvitations.expiresAt,
     })
     .from(workspaceInvitations)
     .where(
@@ -382,11 +390,27 @@ export async function createWorkspaceInvitation(formData: FormData) {
     )
     .limit(1);
 
-  if (existingPendingInvite[0]) {
-    redirect(buildWorkspacePath({
-      feedback: "error",
-      message: `There is already a pending invitation for ${invitedEmail}.`,
-    }));
+  const pendingInvite = existingPendingInvite[0];
+
+  if (pendingInvite) {
+    const now = new Date();
+    const isExpiredPendingInvite =
+      pendingInvite.status === "pending" && pendingInvite.expiresAt <= now;
+
+    if (isExpiredPendingInvite) {
+      await db
+        .update(workspaceInvitations)
+        .set({
+          status: "expired",
+          updatedAt: now,
+        })
+        .where(eq(workspaceInvitations.id, pendingInvite.id));
+    } else {
+      redirect(buildWorkspacePath({
+        feedback: "error",
+        message: `There is already a pending invitation for ${invitedEmail}.`,
+      }));
+    }
   }
 
   const token = createWorkspaceInvitationToken();
@@ -443,11 +467,11 @@ export async function createWorkspaceInvitation(formData: FormData) {
     message = `Invitation created for ${invitedEmail}, but email delivery failed. Share the invite link manually for now.`;
   }
 
-  redirect(
-    `/workspace?feedback=success&message=${encodeURIComponent(
-      message,
-    )}&inviteLink=${encodeURIComponent(invitePath)}`,
-  );
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message,
+    inviteLink: invitePath,
+  }));
 }
 
 export async function revokeWorkspaceInvitation(formData: FormData) {
@@ -508,6 +532,93 @@ export async function revokeWorkspaceInvitation(formData: FormData) {
   redirect(buildWorkspacePath({
     feedback: "success",
     message: `Invitation for ${matchedInvitation.invitedEmail} was revoked.`,
+  }));
+}
+
+export async function copyWorkspaceInvitationLink(formData: FormData) {
+  const workspace = await requireWorkspaceOwner();
+  const invitationId = Number(getTrimmedFormValue(formData, "invitationId"));
+
+  if (!Number.isInteger(invitationId) || invitationId <= 0) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "We could not find that invitation.",
+    }));
+  }
+
+  const refreshedInvitation = await refreshWorkspaceInvitationLink({
+    workspaceId: workspace.id,
+    invitationId,
+  });
+
+  if (!refreshedInvitation.ok) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: refreshedInvitation.message,
+    }));
+  }
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: `Fresh invite link ready for ${refreshedInvitation.invitedEmail}.`,
+    inviteLink: refreshedInvitation.invitePath,
+  }));
+}
+
+export async function resendWorkspaceInvitation(formData: FormData) {
+  const workspace = await requireWorkspaceOwner();
+  const currentUser = await requireCurrentUser({ onMissing: "throw" });
+  const invitationId = Number(getTrimmedFormValue(formData, "invitationId"));
+
+  if (!Number.isInteger(invitationId) || invitationId <= 0) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "We could not find that invitation.",
+    }));
+  }
+
+  const refreshedInvitation = await refreshWorkspaceInvitationLink({
+    workspaceId: workspace.id,
+    invitationId,
+  });
+
+  if (!refreshedInvitation.ok) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: refreshedInvitation.message,
+    }));
+  }
+
+  let message = `Fresh invite link ready for ${refreshedInvitation.invitedEmail}. Share it manually for now.`;
+
+  try {
+    const delivery = await sendWorkspaceInvitationEmail({
+      invitedEmail: refreshedInvitation.invitedEmail,
+      workspaceName: workspace.name,
+      inviterName: currentUser.displayName ?? currentUser.email,
+      role: refreshedInvitation.role,
+      invitePath: refreshedInvitation.invitePath,
+      expiresAt: refreshedInvitation.expiresAt,
+    });
+
+    message = delivery.delivered
+      ? `Invitation resent to ${refreshedInvitation.invitedEmail}.`
+      : `Email delivery is not configured here yet, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`;
+  } catch (error) {
+    console.error("[workspace-invitation-resend-failed]", {
+      invitationId,
+      invitedEmail: refreshedInvitation.invitedEmail,
+      workspaceId: workspace.id,
+      error,
+    });
+
+    message = `We generated a fresh invite link for ${refreshedInvitation.invitedEmail}, but email delivery failed. Share it manually for now.`;
+  }
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message,
+    inviteLink: refreshedInvitation.invitePath,
   }));
 }
 

@@ -125,6 +125,8 @@ test("buildWorkspaceNotifications groups publishing, account, and invite follow-
       {
         id: 11,
         invitedEmail: "soon@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "member",
         status: "pending",
         expiresAt: new Date("2026-04-30T12:00:00.000Z"),
@@ -135,6 +137,8 @@ test("buildWorkspaceNotifications groups publishing, account, and invite follow-
       {
         id: 12,
         invitedEmail: "late@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "viewer",
         status: "expired",
         expiresAt: new Date("2026-04-28T12:00:00.000Z"),
@@ -308,6 +312,8 @@ test("buildWorkspaceNotifications sorts active items by category, urgency, unrea
       {
         id: 11,
         invitedEmail: "soon@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "member",
         status: "pending",
         expiresAt: new Date("2026-04-30T12:00:00.000Z"),
@@ -318,6 +324,8 @@ test("buildWorkspaceNotifications sorts active items by category, urgency, unrea
       {
         id: 12,
         invitedEmail: "late@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "viewer",
         status: "expired",
         expiresAt: new Date("2026-04-28T12:00:00.000Z"),
@@ -467,6 +475,8 @@ test("buildWorkspaceNotifications sorts active items by category, urgency, unrea
       {
         id: 11,
         invitedEmail: "soon@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "member",
         status: "pending",
         expiresAt: new Date("2026-04-30T12:00:00.000Z"),
@@ -477,6 +487,8 @@ test("buildWorkspaceNotifications sorts active items by category, urgency, unrea
       {
         id: 12,
         invitedEmail: "late@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "viewer",
         status: "expired",
         expiresAt: new Date("2026-04-28T12:00:00.000Z"),
@@ -673,6 +685,8 @@ test("buildWorkspaceNotifications sorts resolved items by resolved time within c
       {
         id: 11,
         invitedEmail: "soon@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "member",
         status: "pending",
         expiresAt: new Date("2026-04-30T12:00:00.000Z"),
@@ -683,6 +697,8 @@ test("buildWorkspaceNotifications sorts resolved items by resolved time within c
       {
         id: 12,
         invitedEmail: "late@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "viewer",
         status: "expired",
         expiresAt: new Date("2026-04-28T12:00:00.000Z"),
@@ -713,6 +729,8 @@ test("buildWorkspaceNotifications sorts resolved items by resolved time within c
       {
         id: 11,
         invitedEmail: "soon@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "member",
         status: "pending",
         expiresAt: new Date("2026-04-30T12:00:00.000Z"),
@@ -723,6 +741,8 @@ test("buildWorkspaceNotifications sorts resolved items by resolved time within c
       {
         id: 12,
         invitedEmail: "late@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "viewer",
         status: "expired",
         expiresAt: new Date("2026-04-28T12:00:00.000Z"),
@@ -764,6 +784,8 @@ test("buildWorkspaceNotifications hides invite follow-up from non-owners", () =>
       {
         id: 11,
         invitedEmail: "soon@example.com",
+        invitedByEmail: "owner@example.com",
+        invitedByDisplayName: "Owner",
         role: "member",
         status: "expired",
         expiresAt: new Date("2026-04-28T12:00:00.000Z"),
