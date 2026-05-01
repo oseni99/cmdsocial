@@ -115,6 +115,8 @@ export const workspaceInvitationStatusEnum = pgEnum("workspace_invitation_status
 export const workspaceActivityEventTypeEnum = pgEnum("workspace_activity_event_type", [
   "workspace_created",
   "invitation_created",
+  "invitation_link_refreshed",
+  "invitation_resent",
   "invitation_accepted",
   "invitation_revoked",
   "member_added",

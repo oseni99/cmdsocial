@@ -59,21 +59,18 @@ Current weaknesses:
 
 ### 1. Notifications And Attention Center
 
-Important issues exist across the product, and the product now has the beginning of a shared attention model.
+Important issues exist across the product, and the product now has a real shared attention model.
 
 What exists now:
 
 - dashboard action-required widget
+- notifications inbox beyond the dashboard summary
 - reconnect-needed account signals
 - failed publication signals
 - reconnect-blocked publication signals
 - invite expiry and invite-expiring-soon signals
-
-What is still missing:
-
-- a fuller notifications surface beyond the dashboard summary
 - invite accepted feedback in the same attention model
-- stronger notification persistence and read/resolve behavior
+- persisted read / resolve behavior
 
 Why it matters:
 
@@ -129,14 +126,13 @@ Users need to feel immediately confident about which brand, client, or team they
 
 ### 5. Accountability
 
-There is not yet a strong user-facing record of who did what.
+Accountability still matters, but a visible activity-log UI is not the next product surface to build in this phase.
 
-Missing:
+What we do need:
 
-- activity log
-- role change history
-- invite history
-- publish / retry / reschedule actor tracking
+- durable workspace activity events
+- actor tracking for meaningful team and publishing actions
+- enough internal event coverage to support notifications and future auditability
 
 Why it matters:
 
@@ -162,7 +158,11 @@ Success looks like:
 
 ### B. Notifications And Attention Center
 
-Build:
+Status:
+
+- core notifications and attention-center work is now in place
+
+Delivered:
 
 - one clearer notifications surface for failures and required follow-up
 - keep the dashboard as the summary surface, not a full operations page
@@ -197,7 +197,11 @@ These become more valuable once the `Now` items are in place.
 
 ### D. Workspace Identity System
 
-Build:
+Status:
+
+- first identity slice is now in place
+
+Delivered:
 
 - workspace avatar
 - workspace accent or logo
@@ -208,24 +212,7 @@ Success looks like:
 - switching workspaces feels immediate and safe
 - agency and multi-brand use becomes clearer
 
-### E. Audit / Activity Log
-
-Build:
-
-- visible timeline of meaningful workspace actions
-
-Start with:
-
-- invites
-- membership role changes
-- connected account changes
-- scheduling / retry / publish actions
-
-Success looks like:
-
-- teams can understand who changed what without guessing
-
-### F. Invite Management Expansion
+### E. Invite Management Expansion
 
 Build:
 
@@ -281,6 +268,7 @@ Do not get distracted by:
 - placeholder billing surfaces
 - analytics dashboards that are not backed by real value
 - decorative workspace customization beyond basic identity cues
+- a visible workspace activity-log UI
 - broad enterprise permission matrices too early
 
 This phase is not about expanding the product sideways.
@@ -289,17 +277,14 @@ It is about making the existing workflow safer and more trustworthy.
 ## Suggested Implementation Order
 
 1. Stronger permissions
-2. Notifications and attention center
-3. Workspace lifecycle controls
-4. Workspace identity system
-5. Audit log
-6. Invite-management expansion
+2. Workspace lifecycle controls
+3. Workspace identity system
+4. Invite-management expansion
 
 ## Open Questions
 
 - Should a workspace be deletable immediately, or only archivable first?
 - Can a workspace exist without an owner temporarily, or must ownership always be continuous?
-- When should notifications move beyond the dashboard summary into a fuller notifications surface?
 - How much read-only context should viewers see before the UI starts feeling teasing instead of useful?
 - Should workspace identity start with initials + color only, before supporting logo upload?
 
@@ -315,22 +300,24 @@ If not, it is probably not the next most important thing in this phase.
 
 ### In Progress
 
-- stronger permissions
+- permission-depth polish
 
 ### Completed In This Phase
 
+- stronger permissions V1 (`Admin / Member / Viewer`)
 - workspace lifecycle controls
 - dashboard action-required widget
 - invite expiry notifications on the dashboard
+- notifications surface and shared notification-state foundation
+- invite accepted feedback in notifications
+- notification read / resolve persistence
 - workspace switcher cleanup
 - settings IA refactor toward workspace and team management
 - named workspace creation flow
 - workspace-creation reliability fixes
+- workspace identity first slice
+- workspace activity-event foundation
 
-### Not Started
+### Up Next
 
-- stronger permissions
-- fuller notifications surface
-- workspace identity system
-- audit log
 - invite-management expansion

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { PendingInviteActions } from "./copy-invite-button";
 import {
   clearWorkspaceLogo,
   createWorkspaceInvitation,
@@ -14,6 +15,7 @@ import {
 } from "../workspace/actions";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
+import { formatNotificationRelativeTime } from "@/lib/notifications";
 import {
   getWorkspaceAccentLabel,
   getWorkspaceAccentTheme,
@@ -40,6 +42,72 @@ function formatDate(date: Date | null) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+function getInvitationStatusTone(status: "pending" | "accepted" | "revoked" | "expired") {
+  switch (status) {
+    case "accepted":
+      return "ready";
+    case "expired":
+      return "expired";
+    case "revoked":
+      return "revoked";
+    case "pending":
+    default:
+      return "draft";
+  }
+}
+
+function getInvitationStatusDescription(status: "pending" | "accepted" | "revoked" | "expired") {
+  switch (status) {
+    case "accepted":
+      return "Teammate joined this workspace.";
+    case "revoked":
+      return "Invite access was removed before it could be used.";
+    case "expired":
+      return "Invite expired before it was accepted.";
+    case "pending":
+    default:
+      return "Waiting for the teammate to accept the invite.";
+  }
+}
+
+function getInvitationSenderLabel(displayName: string | null | undefined, email: string | undefined) {
+  return displayName?.trim() || email || "Unknown sender";
+}
+
+function getInvitationStatusSummary(params: {
+  status: "pending" | "accepted" | "revoked" | "expired";
+  createdAt: Date;
+  expiresAt: Date;
+  acceptedAt: Date | null;
+  revokedAt: Date | null;
+}) {
+  const details = [`Created ${formatDate(params.createdAt)}`];
+
+  if (params.status === "accepted" && params.acceptedAt) {
+    details.push(`Accepted ${formatDate(params.acceptedAt)}`);
+  } else if (params.status === "revoked" && params.revokedAt) {
+    details.push(`Revoked ${formatDate(params.revokedAt)}`);
+  } else if (params.status === "expired") {
+    details.push(`Expired ${formatDate(params.expiresAt)}`);
+  } else {
+    details.push(`Expires ${formatDate(params.expiresAt)}`);
+  }
+
+  return details.join(" · ");
+}
+
+function getInvitationHistorySummary(params: {
+  invitedByDisplayName: string | null | undefined;
+  invitedByEmail: string | undefined;
+  createdAt: Date;
+  now: Date;
+}) {
+  return `Sent by ${getInvitationSenderLabel(
+    params.invitedByDisplayName,
+    params.invitedByEmail,
+  )} ${formatNotificationRelativeTime(params.now, params.createdAt)}.`;
 }
 
 function getSingleParam(
@@ -76,6 +144,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const inviteLink = getSingleParam(resolvedSearchParams, "inviteLink");
   const isOwner = state.workspace.role === "owner";
   const isStarterName = isStarterWorkspaceName(state.workspace.name);
+  const now = new Date();
+  const pendingInvitations = invitations.filter((invitation) => invitation.status === "pending");
+  const pastInvitations = invitations.filter((invitation) => invitation.status !== "pending");
   const ownershipCandidates = state.members.filter(
     (member) => member.userId !== state.workspace.currentUserId,
   );
@@ -340,31 +411,46 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <div className="settings-list__header">
               <h3 className="settings-list__title">Pending invites</h3>
             </div>
-            {invitations.length === 0 ? (
+            {pendingInvitations.length === 0 ? (
               <p className="table__copy settings-list__empty">No pending invites.</p>
             ) : (
-              invitations.map((invitation) => (
+              pendingInvitations.map((invitation) => (
                 <article className="settings-row" key={invitation.id}>
                   <div className="settings-row__main">
                     <div className="settings-row__copy">
                       <h4 className="card__title">{invitation.invitedEmail}</h4>
                       <p className="table__copy">
-                        Expires {formatDate(invitation.expiresAt)}
+                        {getInvitationHistorySummary({
+                          invitedByDisplayName: invitation.invitedByDisplayName,
+                          invitedByEmail: invitation.invitedByEmail,
+                          createdAt: invitation.createdAt,
+                          now,
+                        })}
+                      </p>
+                      <p className="table__copy">
+                        {getInvitationStatusSummary({
+                          status: invitation.status,
+                          createdAt: invitation.createdAt,
+                          expiresAt: invitation.expiresAt,
+                          acceptedAt: invitation.acceptedAt,
+                          revokedAt: invitation.revokedAt,
+                        })}
                       </p>
                     </div>
                     <div className="settings-row__meta">
                       <span
-                        className={`status-pill status-pill--${
-                          invitation.status === "pending" ? "draft" : "ready"
-                        }`}
+                        className={`status-pill status-pill--${getInvitationStatusTone(invitation.status)}`}
                       >
-                        {getWorkspaceRoleLabel(invitation.role)}
+                        {invitation.status}
                       </span>
-                      <p className="table__copy">{invitation.status}</p>
+                      <p className="table__copy">
+                        {getWorkspaceRoleLabel(invitation.role)} · {getInvitationStatusDescription(invitation.status)}
+                      </p>
                     </div>
                   </div>
-                  {isOwner && invitation.status === "pending" ? (
+                  {isOwner ? (
                     <div className="settings-row__actions">
+                      <PendingInviteActions invitationId={invitation.id} />
                       <form action={revokeWorkspaceInvitation}>
                         <input name="invitationId" type="hidden" value={invitation.id} />
                         <button className="button--ghost" type="submit">
@@ -373,6 +459,52 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                       </form>
                     </div>
                   ) : null}
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="settings-list">
+            <div className="settings-list__header">
+              <h3 className="settings-list__title">Invite history</h3>
+            </div>
+            {pastInvitations.length === 0 ? (
+              <p className="table__copy settings-list__empty">No completed invites yet.</p>
+            ) : (
+              pastInvitations.map((invitation) => (
+                <article className="settings-row" key={invitation.id}>
+                  <div className="settings-row__main">
+                    <div className="settings-row__copy">
+                      <h4 className="card__title">{invitation.invitedEmail}</h4>
+                      <p className="table__copy">
+                        {getInvitationHistorySummary({
+                          invitedByDisplayName: invitation.invitedByDisplayName,
+                          invitedByEmail: invitation.invitedByEmail,
+                          createdAt: invitation.createdAt,
+                          now,
+                        })}
+                      </p>
+                      <p className="table__copy">
+                        {getInvitationStatusSummary({
+                          status: invitation.status,
+                          createdAt: invitation.createdAt,
+                          expiresAt: invitation.expiresAt,
+                          acceptedAt: invitation.acceptedAt,
+                          revokedAt: invitation.revokedAt,
+                        })}
+                      </p>
+                    </div>
+                    <div className="settings-row__meta">
+                      <span
+                        className={`status-pill status-pill--${getInvitationStatusTone(invitation.status)}`}
+                      >
+                        {invitation.status}
+                      </span>
+                      <p className="table__copy">
+                        {getWorkspaceRoleLabel(invitation.role)} · {getInvitationStatusDescription(invitation.status)}
+                      </p>
+                    </div>
+                  </div>
                 </article>
               ))
             )}

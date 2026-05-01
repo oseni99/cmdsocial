@@ -281,6 +281,13 @@
       "when": 1777939200000,
       "tag": "0039_workspace_logo_media_asset",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1778025600000,
+      "tag": "0040_workspace_activity_invite_management",
+      "breakpoints": true
     }
   ]
 }

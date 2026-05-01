@@ -1,7 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canAcceptWorkspaceInvitation } from "./invitations";
+import {
+  canAcceptWorkspaceInvitation,
+  getEffectiveWorkspaceInvitationStatus,
+} from "./invitations";
+
+test("effective invitation status marks expired pending invites as expired", () => {
+  assert.equal(
+    getEffectiveWorkspaceInvitationStatus({
+      status: "pending",
+      expiresAt: new Date("2026-04-01T12:00:00.000Z"),
+      now: new Date("2026-04-02T12:00:00.000Z"),
+    }),
+    "expired",
+  );
+});
+
+test("effective invitation status preserves accepted invites after expiry", () => {
+  assert.equal(
+    getEffectiveWorkspaceInvitationStatus({
+      status: "accepted",
+      expiresAt: new Date("2026-04-01T12:00:00.000Z"),
+      now: new Date("2026-04-02T12:00:00.000Z"),
+    }),
+    "accepted",
+  );
+});
 
 test("accept policy requires a pending invitation", () => {
   assert.deepEqual(
