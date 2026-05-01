@@ -4,12 +4,18 @@ import test from "node:test";
 import {
   canManageWorkspace,
   canManageWorkspaceConnections,
+  getWorkspaceAccentLabel,
+  getWorkspaceInitials,
   canWriteWorkspace,
   isStarterWorkspaceName,
+  isValidWorkspaceLogoSize,
   isValidWorkspaceName,
   getWorkspaceRoleLabel,
   normalizeWorkspaceName,
+  parseWorkspaceAccentToken,
+  pickWorkspaceAccentToken,
   WORKSPACE_NAME_MAX_LENGTH,
+  WORKSPACE_LOGO_MAX_BYTES,
 } from "./settings";
 
 test("normalizeWorkspaceName trims and collapses whitespace", () => {
@@ -51,4 +57,28 @@ test("detects the standard starter workspace name", () => {
   assert.equal(isStarterWorkspaceName("default-cmd"), true);
   assert.equal(isStarterWorkspaceName("  Default-Cmd  "), true);
   assert.equal(isStarterWorkspaceName("Acme Studio"), false);
+});
+
+test("workspace accent parsing falls back safely", () => {
+  assert.equal(parseWorkspaceAccentToken("ocean"), "ocean");
+  assert.equal(parseWorkspaceAccentToken("unknown"), "spruce");
+});
+
+test("workspace accent defaults are deterministic from the workspace name", () => {
+  assert.equal(pickWorkspaceAccentToken("Acme Studio"), pickWorkspaceAccentToken("Acme Studio"));
+  assert.notEqual(pickWorkspaceAccentToken("Acme Studio"), "");
+  assert.equal(getWorkspaceAccentLabel("spruce"), "Spruce");
+});
+
+test("workspace initials stay compact and readable", () => {
+  assert.equal(getWorkspaceInitials("Acme Studio"), "AS");
+  assert.equal(getWorkspaceInitials("North"), "N");
+  assert.equal(getWorkspaceInitials(""), "W");
+});
+
+test("workspace logo uploads enforce the 5 MB limit", () => {
+  assert.equal(isValidWorkspaceLogoSize(0), false);
+  assert.equal(isValidWorkspaceLogoSize(1024), true);
+  assert.equal(isValidWorkspaceLogoSize(WORKSPACE_LOGO_MAX_BYTES), true);
+  assert.equal(isValidWorkspaceLogoSize(WORKSPACE_LOGO_MAX_BYTES + 1), false);
 });

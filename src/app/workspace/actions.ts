@@ -9,6 +9,7 @@ import { getDb } from "@/lib/db/client";
 import { requireWorkspaceOwner } from "@/lib/db/workspace";
 import { users, workspaceInvitations, workspaceMemberships, workspaces } from "@/lib/db/schema";
 import { sendWorkspaceInvitationEmail } from "@/lib/email/mailer";
+import { uploadWorkspaceLogo, removeWorkspaceLogo } from "@/lib/workspaces/identity";
 import { appendWorkspaceActivityEvent, appendWorkspaceActivityEvents } from "@/lib/workspaces/activity-events";
 import {
   canChangeWorkspaceMemberRole,
@@ -23,6 +24,8 @@ import {
   getWorkspaceInvitationPath,
 } from "@/lib/workspaces/invitations";
 import {
+  parseWorkspaceAccentToken,
+  pickWorkspaceAccentToken,
   getWorkspaceRoleLabel,
   isValidWorkspaceName,
   normalizeWorkspaceName,
@@ -63,6 +66,7 @@ export async function createWorkspace(formData: FormData) {
   const currentUser = await requireCurrentUser();
   const redirectTo = getLocalRedirectTarget(formData);
   const workspaceName = normalizeWorkspaceName(getTrimmedFormValue(formData, "name"));
+  const accentToken = pickWorkspaceAccentToken(workspaceName);
 
   if (!isValidWorkspaceName(workspaceName)) {
     redirect(buildWorkspacePath({
@@ -78,6 +82,7 @@ export async function createWorkspace(formData: FormData) {
         .values({
           userId: currentUser.userId,
           name: workspaceName,
+          accentToken,
           isDefault: false,
         })
         .returning({
@@ -138,6 +143,9 @@ export async function renameWorkspace(formData: FormData) {
   const workspace = await requireWorkspaceOwner();
   const nextName = normalizeWorkspaceName(getTrimmedFormValue(formData, "name"));
   const previousName = workspace.name;
+  const nextAccentToken = parseWorkspaceAccentToken(
+    getTrimmedFormValue(formData, "accentToken"),
+  );
 
   if (!isValidWorkspaceName(nextName)) {
     redirect(buildWorkspacePath({
@@ -146,10 +154,10 @@ export async function renameWorkspace(formData: FormData) {
     }));
   }
 
-  if (previousName === nextName) {
+  if (previousName === nextName && workspace.accentToken === nextAccentToken) {
     redirect(buildWorkspacePath({
       feedback: "success",
-      message: `The workspace is already named ${nextName}.`,
+      message: "Workspace identity is already up to date.",
     }));
   }
 
@@ -157,23 +165,74 @@ export async function renameWorkspace(formData: FormData) {
     .update(workspaces)
     .set({
       name: nextName,
+      accentToken: nextAccentToken,
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspace.id));
 
-  await appendWorkspaceActivityEvent({
+  if (previousName !== nextName) {
+    await appendWorkspaceActivityEvent({
+      workspaceId: workspace.id,
+      eventType: "workspace_renamed",
+      actorUserId: workspace.currentUserId,
+      metadata: {
+        previousName,
+        nextName,
+      },
+    });
+  }
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message:
+      previousName === nextName
+        ? "Workspace identity updated."
+        : `Workspace renamed to ${nextName}.`,
+  }));
+}
+
+export async function updateWorkspaceLogo(formData: FormData) {
+  const workspace = await requireWorkspaceOwner();
+  const uploadedFile = formData.get("logo");
+
+  if (!(uploadedFile instanceof File)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Choose an image file for the workspace logo.",
+    }));
+  }
+
+  try {
+    await uploadWorkspaceLogo({
+      workspaceId: workspace.id,
+      file: uploadedFile,
+    });
+  } catch (error) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message:
+        error instanceof Error && error.message
+          ? error.message
+          : "That workspace logo could not be uploaded right now.",
+    }));
+  }
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: "Workspace logo updated.",
+  }));
+}
+
+export async function clearWorkspaceLogo() {
+  const workspace = await requireWorkspaceOwner();
+
+  await removeWorkspaceLogo({
     workspaceId: workspace.id,
-    eventType: "workspace_renamed",
-    actorUserId: workspace.currentUserId,
-    metadata: {
-      previousName,
-      nextName,
-    },
   });
 
   redirect(buildWorkspacePath({
     feedback: "success",
-    message: `Workspace renamed to ${nextName}.`,
+    message: "Workspace logo removed.",
   }));
 }
 

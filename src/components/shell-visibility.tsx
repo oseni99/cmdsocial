@@ -1,22 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { createWorkspace, switchWorkspace } from "@/app/workspace/actions";
 import { isPublicExperiencePath } from "@/lib/routing/public-experience";
 import {
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
   getWorkspaceRoleLabel,
   WORKSPACE_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MIN_LENGTH,
+  type WorkspaceAccentToken,
   type WorkspaceRole,
 } from "@/lib/workspaces/settings";
 
 type WorkspaceLink = {
   id: number;
   name: string;
+  accentToken: WorkspaceAccentToken;
+  logoMediaAssetId: number | null;
   role: WorkspaceRole;
   isActive: boolean;
 };
@@ -171,8 +176,16 @@ function getWorkspaceDisplayName(name: string | null | undefined) {
   return trimmedName ? trimmedName : "Workspace";
 }
 
-function getWorkspaceBadgeLetter(name: string) {
-  return name.trim().charAt(0).toUpperCase() || "W";
+function getWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken): CSSProperties {
+  const theme = getWorkspaceAccentTheme(accentToken);
+
+  return {
+    "--workspace-accent-badge-background": theme.badgeBackground,
+    "--workspace-accent-badge-border": theme.badgeBorder,
+    "--workspace-accent-badge-foreground": theme.badgeForeground,
+    "--workspace-accent-surface-background": theme.surfaceBackground,
+    "--workspace-accent-surface-border": theme.surfaceBorder,
+  } as CSSProperties;
 }
 
 export function ShellVisibility({
@@ -188,6 +201,8 @@ export function ShellVisibility({
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
   const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
   const activeWorkspaceRoleLabel = getWorkspaceRoleLabel(activeWorkspace?.role ?? "member");
+  const activeWorkspaceAccentToken = activeWorkspace?.accentToken ?? "spruce";
+  const activeWorkspaceInitials = getWorkspaceInitials(activeWorkspaceName);
   const workspaceRedirectPath = getWorkspaceRedirectPath(pathname);
 
   useEffect(() => {
@@ -273,7 +288,22 @@ export function ShellVisibility({
           </div>
           <div className="app-sidebar__account-panel">
             <details className="app-sidebar__account-menu" ref={accountMenuRef}>
-              <summary className="app-sidebar__account-summary">
+              <summary
+                className="app-sidebar__account-summary"
+                style={getWorkspaceIdentityStyle(activeWorkspaceAccentToken)}
+              >
+                {activeWorkspace?.logoMediaAssetId ? (
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    className="app-sidebar__account-logo"
+                    src={`/api/media/${activeWorkspace.logoMediaAssetId}`}
+                  />
+                ) : (
+                  <span aria-hidden="true" className="app-sidebar__account-badge">
+                    {activeWorkspaceInitials}
+                  </span>
+                )}
                 <span className="app-sidebar__account-copy">
                   <span className="app-sidebar__account-name">{activeWorkspaceName}</span>
                   <span className="app-sidebar__workspace-role-chip">
@@ -296,15 +326,29 @@ export function ShellVisibility({
                 <div className="app-sidebar__workspace-list">
                   {workspaces.map((workspace) => {
                     const workspaceName = getWorkspaceDisplayName(workspace.name);
-                    const badgeLetter = getWorkspaceBadgeLetter(workspaceName);
+                    const badgeLetter = getWorkspaceInitials(workspaceName);
                     const roleLabel = getWorkspaceRoleLabel(workspace.role);
+                    const identityStyle = getWorkspaceIdentityStyle(workspace.accentToken);
 
                     if (workspace.isActive) {
                       return (
-                        <div className="app-sidebar__workspace-row app-sidebar__workspace-row--active" key={workspace.id}>
-                          <span aria-hidden="true" className="app-sidebar__workspace-badge">
-                            {badgeLetter}
-                          </span>
+                        <div
+                          className="app-sidebar__workspace-row app-sidebar__workspace-row--active"
+                          key={workspace.id}
+                          style={identityStyle}
+                        >
+                          {workspace.logoMediaAssetId ? (
+                            <img
+                              alt=""
+                              aria-hidden="true"
+                              className="app-sidebar__workspace-logo"
+                              src={`/api/media/${workspace.logoMediaAssetId}`}
+                            />
+                          ) : (
+                            <span aria-hidden="true" className="app-sidebar__workspace-badge">
+                              {badgeLetter}
+                            </span>
+                          )}
                           <span className="app-sidebar__workspace-copy">
                             <span className="app-sidebar__workspace-label">{workspaceName}</span>
                             <span className="app-sidebar__workspace-role">
@@ -329,10 +373,23 @@ export function ShellVisibility({
                     return (
                       <form action={switchWorkspace} key={workspace.id}>
                         <input name="workspaceId" type="hidden" value={workspace.id} />
-                        <button className="app-sidebar__workspace-row" type="submit">
-                          <span aria-hidden="true" className="app-sidebar__workspace-badge">
-                            {badgeLetter}
-                          </span>
+                        <button
+                          className="app-sidebar__workspace-row"
+                          style={identityStyle}
+                          type="submit"
+                        >
+                          {workspace.logoMediaAssetId ? (
+                            <img
+                              alt=""
+                              aria-hidden="true"
+                              className="app-sidebar__workspace-logo"
+                              src={`/api/media/${workspace.logoMediaAssetId}`}
+                            />
+                          ) : (
+                            <span aria-hidden="true" className="app-sidebar__workspace-badge">
+                              {badgeLetter}
+                            </span>
+                          )}
                           <span className="app-sidebar__workspace-copy">
                             <span className="app-sidebar__workspace-label">{workspaceName}</span>
                             <span className="app-sidebar__workspace-role">

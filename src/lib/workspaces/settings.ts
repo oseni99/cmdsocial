@@ -1,7 +1,84 @@
 export type WorkspaceRole = "owner" | "member" | "viewer";
+export type WorkspaceAccentToken =
+  | "spruce"
+  | "ocean"
+  | "cobalt"
+  | "amber"
+  | "coral"
+  | "slate";
 
 export const WORKSPACE_NAME_MIN_LENGTH = 3;
 export const WORKSPACE_NAME_MAX_LENGTH = 40;
+export const WORKSPACE_LOGO_MAX_BYTES = 5 * 1024 * 1024;
+export const WORKSPACE_ACCENT_TOKENS = [
+  "spruce",
+  "ocean",
+  "cobalt",
+  "amber",
+  "coral",
+  "slate",
+] as const satisfies WorkspaceAccentToken[];
+
+const WORKSPACE_ACCENT_THEMES: Record<
+  WorkspaceAccentToken,
+  {
+    label: string;
+    badgeBackground: string;
+    badgeBorder: string;
+    badgeForeground: string;
+    surfaceBackground: string;
+    surfaceBorder: string;
+  }
+> = {
+  spruce: {
+    label: "Spruce",
+    badgeBackground: "#e7f6ef",
+    badgeBorder: "#b8e2ce",
+    badgeForeground: "#0d766e",
+    surfaceBackground: "rgba(13, 118, 110, 0.08)",
+    surfaceBorder: "rgba(13, 118, 110, 0.18)",
+  },
+  ocean: {
+    label: "Ocean",
+    badgeBackground: "#e6f4fb",
+    badgeBorder: "#b9ddf3",
+    badgeForeground: "#0f5f8c",
+    surfaceBackground: "rgba(15, 95, 140, 0.08)",
+    surfaceBorder: "rgba(15, 95, 140, 0.18)",
+  },
+  cobalt: {
+    label: "Cobalt",
+    badgeBackground: "#ebefff",
+    badgeBorder: "#cad5ff",
+    badgeForeground: "#3451b2",
+    surfaceBackground: "rgba(52, 81, 178, 0.08)",
+    surfaceBorder: "rgba(52, 81, 178, 0.18)",
+  },
+  amber: {
+    label: "Amber",
+    badgeBackground: "#fff4df",
+    badgeBorder: "#f3d39c",
+    badgeForeground: "#a05a00",
+    surfaceBackground: "rgba(160, 90, 0, 0.08)",
+    surfaceBorder: "rgba(160, 90, 0, 0.18)",
+  },
+  coral: {
+    label: "Coral",
+    badgeBackground: "#ffeae4",
+    badgeBorder: "#f7c5b5",
+    badgeForeground: "#b84d33",
+    surfaceBackground: "rgba(184, 77, 51, 0.08)",
+    surfaceBorder: "rgba(184, 77, 51, 0.18)",
+  },
+  slate: {
+    label: "Slate",
+    badgeBackground: "#edf1f5",
+    badgeBorder: "#ccd5df",
+    badgeForeground: "#425466",
+    surfaceBackground: "rgba(66, 84, 102, 0.08)",
+    surfaceBorder: "rgba(66, 84, 102, 0.18)",
+  },
+};
 
 export function normalizeWorkspaceName(name: string) {
   return name.trim().replace(/\s+/g, " ");
@@ -13,6 +90,53 @@ export function isValidWorkspaceName(name: string) {
     normalized.length >= WORKSPACE_NAME_MIN_LENGTH &&
     normalized.length <= WORKSPACE_NAME_MAX_LENGTH
   );
+}
+
+export function isValidWorkspaceLogoSize(byteSize: number) {
+  return Number.isFinite(byteSize) && byteSize > 0 && byteSize <= WORKSPACE_LOGO_MAX_BYTES;
+}
+
+export function parseWorkspaceAccentToken(value: string): WorkspaceAccentToken {
+  return WORKSPACE_ACCENT_TOKENS.includes(value as WorkspaceAccentToken)
+    ? (value as WorkspaceAccentToken)
+    : "spruce";
+}
+
+export function pickWorkspaceAccentToken(name: string): WorkspaceAccentToken {
+  const normalized = normalizeWorkspaceName(name);
+
+  if (!normalized) {
+    return "spruce";
+  }
+
+  let hash = 0;
+
+  for (const character of normalized) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+
+  return WORKSPACE_ACCENT_TOKENS[hash % WORKSPACE_ACCENT_TOKENS.length] ?? "spruce";
+}
+
+export function getWorkspaceAccentTheme(accentToken: WorkspaceAccentToken) {
+  return WORKSPACE_ACCENT_THEMES[accentToken];
+}
+
+export function getWorkspaceAccentLabel(accentToken: WorkspaceAccentToken) {
+  return getWorkspaceAccentTheme(accentToken).label;
+}
+
+export function getWorkspaceInitials(name: string | null | undefined) {
+  const normalized = normalizeWorkspaceName(name ?? "");
+
+  if (!normalized) {
+    return "W";
+  }
+
+  const words = normalized.split(" ").filter(Boolean);
+  const initials = words.slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join("");
+
+  return initials || normalized.charAt(0).toUpperCase() || "W";
 }
 
 export function canManageWorkspaceConnections(role: WorkspaceRole) {

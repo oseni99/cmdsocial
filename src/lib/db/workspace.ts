@@ -8,7 +8,11 @@ import {
   getCurrentSession,
   getSessionCookieState,
 } from "@/lib/auth/session";
-import { canWriteWorkspace, type WorkspaceRole } from "@/lib/workspaces/settings";
+import {
+  canWriteWorkspace,
+  type WorkspaceAccentToken,
+  type WorkspaceRole,
+} from "@/lib/workspaces/settings";
 
 import { getDb } from "./client";
 import { getDatabaseSetupHint } from "./config";
@@ -25,6 +29,8 @@ import {
 type WorkspaceSummary = {
   id: number;
   name: string;
+  accentToken: WorkspaceAccentToken;
+  logoMediaAssetId: number | null;
   ownerName: string | null;
   ownerEmail: string;
 };
@@ -63,6 +69,8 @@ async function getSystemDefaultWorkspace() {
     .select({
       id: workspaces.id,
       name: workspaces.name,
+      accentToken: workspaces.accentToken,
+      logoMediaAssetId: workspaces.logoMediaAssetId,
       ownerName: users.displayName,
       ownerEmail: users.email,
     })
@@ -88,6 +96,8 @@ export async function getCurrentUserWorkspaceAccess() {
     .select({
       id: workspaces.id,
       name: workspaces.name,
+      accentToken: workspaces.accentToken,
+      logoMediaAssetId: workspaces.logoMediaAssetId,
       ownerName: users.displayName,
       ownerEmail: users.email,
       membershipId: workspaceMemberships.id,
@@ -115,6 +125,8 @@ export async function getCurrentUserWorkspaceAccess() {
       .select({
         id: workspaces.id,
         name: workspaces.name,
+        accentToken: workspaces.accentToken,
+        logoMediaAssetId: workspaces.logoMediaAssetId,
         ownerName: users.displayName,
         ownerEmail: users.email,
         membershipId: workspaceMemberships.id,

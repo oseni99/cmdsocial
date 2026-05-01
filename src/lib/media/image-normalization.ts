@@ -5,6 +5,7 @@ const TIKTOK_PHOTO_MAX_WIDTH = 1080;
 const TIKTOK_PHOTO_MAX_HEIGHT = 1920;
 const TIKTOK_PHOTO_JPEG_QUALITIES = [90, 82, 74, 66, 58] as const;
 const TIKTOK_PHOTO_SCALE_FACTORS = [1, 0.92, 0.84, 0.76, 0.68] as const;
+const WORKSPACE_LOGO_SIZE = 512;
 
 export type TikTokPhotoNormalizationInput = {
   bytes: Buffer;
@@ -13,6 +14,16 @@ export type TikTokPhotoNormalizationInput = {
 export type TikTokPhotoNormalizationResult = {
   bytes: Buffer;
   mimeType: "image/jpeg";
+  normalized: boolean;
+};
+
+export type WorkspaceLogoNormalizationInput = {
+  bytes: Buffer;
+};
+
+export type WorkspaceLogoNormalizationResult = {
+  bytes: Buffer;
+  mimeType: "image/webp";
   normalized: boolean;
 };
 
@@ -71,4 +82,32 @@ export async function normalizeTikTokPhotoForPull(
   }
 
   throw new Error("tiktok_photo_normalization_failed");
+}
+
+export async function normalizeWorkspaceLogo(
+  params: WorkspaceLogoNormalizationInput,
+): Promise<WorkspaceLogoNormalizationResult> {
+  try {
+    const normalizedBytes = await sharp(params.bytes, { animated: false })
+      .rotate()
+      .resize({
+        width: WORKSPACE_LOGO_SIZE,
+        height: WORKSPACE_LOGO_SIZE,
+        fit: "cover",
+        position: "centre",
+      })
+      .webp({
+        quality: 92,
+        alphaQuality: 100,
+      })
+      .toBuffer();
+
+    return {
+      bytes: normalizedBytes,
+      mimeType: "image/webp",
+      normalized: true,
+    };
+  } catch {
+    throw new Error("workspace_logo_normalization_failed");
+  }
 }
