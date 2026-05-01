@@ -10,6 +10,7 @@ import {
   contentItems,
   mediaAssets,
   publicationMedia,
+  workspaceMemberships,
   variants,
   variantMedia,
 } from "@/lib/db/schema";
@@ -1194,6 +1195,43 @@ export async function getWorkspaceMediaAssetFile(params: {
       and(
         eq(mediaAssets.workspaceId, params.workspaceId),
         eq(mediaAssets.id, params.mediaAssetId),
+      ),
+    )
+    .limit(1);
+
+  return assetRows[0] ?? null;
+}
+
+export async function getUserAccessibleMediaAssetFile(params: {
+  userId: number;
+  mediaAssetId: number;
+}): Promise<WorkspaceMediaAssetFile | null> {
+  if (!Number.isInteger(params.userId) || params.userId <= 0) {
+    throw new Error("A valid user is required before media can be read.");
+  }
+
+  if (!Number.isInteger(params.mediaAssetId) || params.mediaAssetId <= 0) {
+    throw new Error("Choose a valid media asset before loading a preview.");
+  }
+
+  const db = getDb();
+  const assetRows = await db
+    .select({
+      assetId: mediaAssets.id,
+      mimeType: mediaAssets.mimeType,
+      originalFilename: mediaAssets.originalFilename,
+      storageKey: mediaAssets.storageKey,
+      byteSize: mediaAssets.byteSize,
+    })
+    .from(mediaAssets)
+    .innerJoin(
+      workspaceMemberships,
+      eq(workspaceMemberships.workspaceId, mediaAssets.workspaceId),
+    )
+    .where(
+      and(
+        eq(mediaAssets.id, params.mediaAssetId),
+        eq(workspaceMemberships.userId, params.userId),
       ),
     )
     .limit(1);

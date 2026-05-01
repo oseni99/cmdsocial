@@ -11,7 +11,7 @@ import {
   workspaceMemberships,
   workspaces,
 } from "@/lib/db/schema";
-import type { WorkspaceRole } from "@/lib/workspaces/settings";
+import type { WorkspaceAccentToken, WorkspaceRole } from "@/lib/workspaces/settings";
 
 const SESSION_COOKIE_NAME = "cmdsocial_session";
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30;
@@ -228,6 +228,8 @@ export async function getCurrentUserDefaultWorkspace() {
     .select({
       id: workspaces.id,
       name: workspaces.name,
+      accentToken: workspaces.accentToken,
+      logoMediaAssetId: workspaces.logoMediaAssetId,
       ownerName: users.displayName,
       ownerEmail: users.email,
     })
@@ -254,6 +256,8 @@ export async function getCurrentUserDefaultWorkspace() {
     .select({
       id: workspaces.id,
       name: workspaces.name,
+      accentToken: workspaces.accentToken,
+      logoMediaAssetId: workspaces.logoMediaAssetId,
       ownerName: users.displayName,
       ownerEmail: users.email,
     })
@@ -294,6 +298,8 @@ export async function listCurrentUserWorkspaces() {
       .select({
         workspaceId: workspaces.id,
         workspaceName: workspaces.name,
+        accentToken: workspaces.accentToken,
+        logoMediaAssetId: workspaces.logoMediaAssetId,
         role: workspaceMemberships.role,
       })
       .from(workspaceMemberships)
@@ -305,6 +311,8 @@ export async function listCurrentUserWorkspaces() {
   return rows.map((row) => ({
     id: row.workspaceId,
     name: getWorkspaceDisplayName(row.workspaceName),
+    accentToken: row.accentToken as WorkspaceAccentToken,
+    logoMediaAssetId: row.logoMediaAssetId,
     role: row.role as WorkspaceRole,
     isActive: row.workspaceId === session.activeWorkspaceId,
   }));

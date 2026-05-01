@@ -98,6 +98,14 @@ export const workspaceMembershipRoleEnum = pgEnum("workspace_membership_role", [
   "member",
   "viewer",
 ]);
+export const workspaceAccentTokenEnum = pgEnum("workspace_accent_token", [
+  "spruce",
+  "ocean",
+  "cobalt",
+  "amber",
+  "coral",
+  "slate",
+]);
 export const workspaceInvitationStatusEnum = pgEnum("workspace_invitation_status", [
   "pending",
   "accepted",
@@ -205,6 +213,8 @@ export const workspaces = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 255 }).notNull(),
+    accentToken: workspaceAccentTokenEnum("accent_token").notNull().default("spruce"),
+    logoMediaAssetId: integer("logo_media_asset_id"),
     isDefault: boolean("is_default").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -215,6 +225,7 @@ export const workspaces = pgTable(
   },
   (table) => ({
     userIdx: index("workspaces_user_idx").on(table.userId),
+    logoMediaAssetIdx: index("workspaces_logo_media_asset_idx").on(table.logoMediaAssetId),
   }),
 );
 

@@ -267,6 +267,20 @@
       "when": 1777849200000,
       "tag": "0037_workspace_activity_workspace_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1777935600000,
+      "tag": "0038_workspace_identity_accents",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1777939200000,
+      "tag": "0039_workspace_logo_media_asset",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { isAuthRequiredError } from "@/lib/auth/session";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
-import { getWorkspaceMediaAssetFile } from "@/lib/media/assets";
+import { getCurrentSession, isAuthRequiredError } from "@/lib/auth/session";
+import { getUserAccessibleMediaAssetFile } from "@/lib/media/assets";
 import { getMediaStorage } from "@/lib/media/storage";
 
 export const dynamic = "force-dynamic";
@@ -20,9 +19,14 @@ export async function GET(_request: Request, { params }: MediaRouteProps) {
   }
 
   try {
-    const workspace = await requireDefaultWorkspace({ onMissing: "throw" });
-    const asset = await getWorkspaceMediaAssetFile({
-      workspaceId: workspace.id,
+    const session = await getCurrentSession();
+
+    if (!session) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+
+    const asset = await getUserAccessibleMediaAssetFile({
+      userId: session.userId,
       mediaAssetId,
     });
 

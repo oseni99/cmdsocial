@@ -3,7 +3,10 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { normalizeTikTokPhotoForPull } from "./image-normalization";
+import {
+  normalizeTikTokPhotoForPull,
+  normalizeWorkspaceLogo,
+} from "./image-normalization";
 
 test("normalizes a large PNG photo into a TikTok-safe JPEG derivative", async () => {
   const width = 1600;
@@ -39,4 +42,39 @@ test("normalizes a large PNG photo into a TikTok-safe JPEG derivative", async ()
   assert.ok((metadata.width ?? 0) <= 1080);
   assert.ok((metadata.height ?? 0) <= 1920);
   assert.equal(metadata.format, "jpeg");
+});
+
+test("normalizes a workspace logo into a square webp derivative", async () => {
+  const width = 900;
+  const height = 420;
+  const rawBytes = Buffer.alloc(width * height * 4);
+
+  for (let index = 0; index < rawBytes.length; index += 4) {
+    rawBytes[index] = 18;
+    rawBytes[index + 1] = 136;
+    rawBytes[index + 2] = 95;
+    rawBytes[index + 3] = 255;
+  }
+
+  const pngBytes = await sharp(rawBytes, {
+    raw: {
+      width,
+      height,
+      channels: 4,
+    },
+  })
+    .png()
+    .toBuffer();
+
+  const result = await normalizeWorkspaceLogo({
+    bytes: pngBytes,
+  });
+
+  const metadata = await sharp(result.bytes).metadata();
+
+  assert.equal(result.mimeType, "image/webp");
+  assert.equal(result.normalized, true);
+  assert.equal(metadata.width, 512);
+  assert.equal(metadata.height, 512);
+  assert.equal(metadata.format, "webp");
 });

@@ -1,4 +1,7 @@
+import type { CSSProperties } from "react";
+
 import {
+  clearWorkspaceLogo,
   createWorkspaceInvitation,
   deleteWorkspace,
   leaveWorkspace,
@@ -6,14 +9,19 @@ import {
   renameWorkspace,
   revokeWorkspaceInvitation,
   transferWorkspaceOwnership,
+  updateWorkspaceLogo,
   updateWorkspaceMemberRole,
 } from "../workspace/actions";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
 import {
+  getWorkspaceAccentLabel,
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
   getWorkspaceRoleDescription,
   getWorkspaceRoleLabel,
   isStarterWorkspaceName,
+  WORKSPACE_ACCENT_TOKENS,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@/lib/workspaces/settings";
 
@@ -47,6 +55,18 @@ function getSingleParam(
   return value;
 }
 
+function getWorkspaceIdentityStyle(accentToken: (typeof WORKSPACE_ACCENT_TOKENS)[number]) {
+  const theme = getWorkspaceAccentTheme(accentToken);
+
+  return {
+    "--workspace-accent-badge-background": theme.badgeBackground,
+    "--workspace-accent-badge-border": theme.badgeBorder,
+    "--workspace-accent-badge-foreground": theme.badgeForeground,
+    "--workspace-accent-surface-background": theme.surfaceBackground,
+    "--workspace-accent-surface-border": theme.surfaceBorder,
+  } as CSSProperties;
+}
+
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const state = await getWorkspaceMembersState();
   const invitations = await getWorkspaceInvitationsState();
@@ -59,6 +79,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const ownershipCandidates = state.members.filter(
     (member) => member.userId !== state.workspace.currentUserId,
   );
+  const workspaceInitials = getWorkspaceInitials(state.workspace.name);
 
   return (
     <main>
@@ -86,34 +107,127 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <section className="settings-card">
           <div className="settings-card__header">
             <div>
-              <h2 className="settings-card__title">Workspace Name</h2>
-              <p className="settings-card__description">Your workspace&apos;s visible name.</p>
+              <h2 className="settings-card__title">Workspace Identity</h2>
+              <p className="settings-card__description">
+                Set the visible workspace name and accent so switching stays immediate and safe.
+              </p>
             </div>
           </div>
           {isOwner ? (
-            <form action={renameWorkspace} className="settings-inline-form">
-              <label className="field settings-inline-form__field">
-                <span className="field__label">Name</span>
-                <input
-                  className="field__input"
-                  defaultValue={state.workspace.name}
-                  maxLength={WORKSPACE_NAME_MAX_LENGTH}
-                  name="name"
-                  placeholder="Acme Studio"
-                  required
-                  type="text"
-                />
-              </label>
-              <button className="button settings-inline-form__button" type="submit">
-                Save
-              </button>
-            </form>
+            <>
+              <form action={renameWorkspace} className="settings-identity-form">
+              <div
+                className="settings-workspace-preview"
+                style={getWorkspaceIdentityStyle(state.workspace.accentToken)}
+              >
+                {state.workspace.logoMediaAssetId ? (
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    className="settings-workspace-preview__logo"
+                    src={`/api/media/${state.workspace.logoMediaAssetId}`}
+                  />
+                ) : (
+                  <span aria-hidden="true" className="settings-workspace-preview__badge">
+                    {workspaceInitials}
+                  </span>
+                )}
+                <div className="settings-workspace-preview__copy">
+                  <p className="settings-workspace-preview__name">{state.workspace.name}</p>
+                  <p className="settings-workspace-preview__meta">
+                    {getWorkspaceAccentLabel(state.workspace.accentToken)} accent
+                  </p>
+                </div>
+              </div>
+
+              <div className="settings-inline-form">
+                <label className="field settings-inline-form__field">
+                  <span className="field__label">Name</span>
+                  <input
+                    className="field__input"
+                    defaultValue={state.workspace.name}
+                    maxLength={WORKSPACE_NAME_MAX_LENGTH}
+                    name="name"
+                    placeholder="Acme Studio"
+                    required
+                    type="text"
+                  />
+                </label>
+                <button className="button settings-inline-form__button" type="submit">
+                  Save identity
+                </button>
+              </div>
+
+              <div className="settings-accent-field">
+                <span className="field__label">Accent</span>
+                <div className="settings-accent-grid">
+                  {WORKSPACE_ACCENT_TOKENS.map((accentToken) => {
+                    const accentTheme = getWorkspaceAccentTheme(accentToken);
+
+                    return (
+                      <label
+                        className="settings-accent-option"
+                        key={accentToken}
+                        style={getWorkspaceIdentityStyle(accentToken)}
+                      >
+                        <input
+                          className="settings-accent-option__input"
+                          defaultChecked={state.workspace.accentToken === accentToken}
+                          name="accentToken"
+                          type="radio"
+                          value={accentToken}
+                        />
+                        <span aria-hidden="true" className="settings-accent-option__swatch">
+                          <span
+                            className="settings-accent-option__dot"
+                            style={{ background: accentTheme.badgeForeground }}
+                          />
+                        </span>
+                        <span className="settings-accent-option__label">
+                          {accentTheme.label}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              </form>
+
+              <form action={updateWorkspaceLogo} className="settings-logo-form">
+                <label className="field settings-logo-form__field">
+                  <span className="field__label">Workspace logo</span>
+                  <input
+                    accept="image/*"
+                    className="field__input"
+                    name="logo"
+                    required
+                    type="file"
+                  />
+                </label>
+                <div className="settings-logo-form__actions">
+                  <button className="button--ghost" type="submit">
+                    Upload logo
+                  </button>
+                </div>
+                <p className="table__copy">
+                  Use PNG, JPG, or WebP up to 5 MB. We automatically normalize uploads into a square logo, and when no logo is set the workspace falls back to accent-backed initials.
+                </p>
+              </form>
+
+              {state.workspace.logoMediaAssetId ? (
+                <form action={clearWorkspaceLogo} className="settings-logo-remove-form">
+                  <button className="button--ghost" type="submit">
+                    Remove logo
+                  </button>
+                </form>
+              ) : null}
+            </>
           ) : (
             <div className="settings-note-row">
               <p className="table__copy">
                 {isStarterName
-                  ? "Only workspace admins can replace the starter workspace name."
-                  : "Only workspace admins can rename this workspace."}
+                  ? "Only workspace admins can replace the starter workspace name and adjust identity."
+                  : "Only workspace admins can update this workspace identity."}
               </p>
             </div>
           )}
