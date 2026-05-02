@@ -195,18 +195,28 @@ test("buildWorkspaceNotifications groups publishing, account, and invite follow-
         createdAt: new Date("2026-04-29T11:45:00.000Z"),
       },
     ],
+    reviewItems: [
+      {
+        id: 201,
+        updatedAt: new Date("2026-04-29T11:40:00.000Z"),
+        reviewSummary: {
+          readyForReviewCount: 2,
+          waitingOnPlatforms: ["linkedin", "facebook"],
+        },
+      },
+    ],
     now: new Date("2026-04-29T12:00:00.000Z"),
     workspaceRole: "owner",
   });
 
-  assert.equal(notifications.items.length, 7);
-  assert.equal(notifications.groups.length, 4);
-  assert.equal(notifications.totalCount, 8);
-  assert.equal(notifications.unreadCount, 7);
+  assert.equal(notifications.items.length, 8);
+  assert.equal(notifications.groups.length, 5);
+  assert.equal(notifications.totalCount, 9);
+  assert.equal(notifications.unreadCount, 8);
   assert.equal(notifications.resolvedCount, 0);
   assert.deepEqual(
     notifications.groups.map((group) => group.id),
-    ["publishing", "accounts", "invites", "team"],
+    ["publishing", "accounts", "invites", "team", "review"],
   );
   assert.equal(
     notifications.groups.find((group) => group.id === "team")?.items[0]?.title,
@@ -215,6 +225,10 @@ test("buildWorkspaceNotifications groups publishing, account, and invite follow-
   assert.equal(
     notifications.groups.find((group) => group.id === "team")?.items[0]?.copy,
     "Review these recent access updates to confirm each teammate still has the right level of control.",
+  );
+  assert.equal(
+    notifications.groups.find((group) => group.id === "review")?.items[0]?.copy,
+    "Waiting on LinkedIn, Facebook before this post can be scheduled.",
   );
 });
 
@@ -821,6 +835,7 @@ test("buildWorkspaceNotifications hides invite follow-up from non-owners", () =>
 
 test("getNotificationFilter narrows unsupported values back to all", () => {
   assert.equal(getNotificationFilter("publishing"), "publishing");
+  assert.equal(getNotificationFilter("review"), "review");
   assert.equal(getNotificationFilter("oops"), "all");
   assert.equal(getNotificationFilter(undefined), "all");
 });

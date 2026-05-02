@@ -30,6 +30,7 @@ const FILTER_ITEMS = [
   { id: "accounts", label: "Accounts" },
   { id: "invites", label: "Invites" },
   { id: "team", label: "Team" },
+  { id: "review", label: "Review" },
 ] as const;
 
 function buildNotificationsHref(filter: (typeof FILTER_ITEMS)[number]["id"]) {
@@ -75,7 +76,7 @@ export default async function NotificationsPage({
           <div>
             <h1 className="notifications-page__title">Notifications</h1>
             <p className="notifications-page__subtitle">
-              One place to clear the account, publishing, and invite follow-up that still needs attention.
+              One place to clear the account, publishing, approval, and invite follow-up that still needs attention.
             </p>
           </div>
         </header>

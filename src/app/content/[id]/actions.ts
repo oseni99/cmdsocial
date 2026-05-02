@@ -37,7 +37,11 @@ import {
   getVariantValidationIssues,
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
-import type { VariantSettings } from "@/lib/content/variant-settings";
+import {
+  getVariantReviewState,
+  type VariantReviewState,
+  type VariantSettings,
+} from "@/lib/content/variant-settings";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import {
   buildPublicationMediaSnapshotRows,
@@ -69,6 +73,7 @@ import {
   isScheduledTimeTooClose,
 } from "@/lib/publishing/lead-time";
 import { appendPublicationEvents } from "@/lib/publishing/publication-events";
+import { appendWorkspaceActivityEvent } from "@/lib/workspaces/activity-events";
 
 type FeedbackKind = "success" | "error";
 const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
@@ -79,6 +84,7 @@ type VariantStatus = ValidVariantStatus;
 type VariantMediaMode = ValidVariantMediaMode;
 type TikTokPhotoMusicMode = ValidTikTokPhotoMusicMode;
 type YouTubePrivacyStatus = ValidYouTubePrivacyStatus;
+const VARIANT_REVIEW_STATES = ["draft", "ready_for_review", "approved"] as const;
 type SelectableConnectedAccount = {
   id: number;
   platform: string;
@@ -204,19 +210,28 @@ function buildContentListPath(options?: { feedback?: FeedbackKind; message?: str
 
 function getVariantSettings(params: {
   platform: EditablePlatform;
+  reviewState?: string | null;
   tiktokPhotoMusicMode?: TikTokPhotoMusicMode | null;
   youtubePrivacyStatus?: YouTubePrivacyStatus | null;
   youtubePlaylistId?: string | null;
   youtubePlaylistConnectedAccountId?: number | null;
 }): VariantSettings {
+  const reviewState = VARIANT_REVIEW_STATES.includes(
+    (params.reviewState ?? "") as VariantReviewState,
+  )
+    ? (params.reviewState as VariantReviewState)
+    : "draft";
+
   if (params.platform === "tiktok") {
     return {
+      reviewState,
       tiktokPhotoAutoAddMusic: params.tiktokPhotoMusicMode !== "none",
     };
   }
 
   if (params.platform === "youtube") {
     return {
+      reviewState,
       youtubePrivacyStatus: parseYouTubePrivacyStatus(params.youtubePrivacyStatus ?? ""),
       ...(params.youtubePlaylistId?.trim()
         && Number.isInteger(params.youtubePlaylistConnectedAccountId)
@@ -231,7 +246,55 @@ function getVariantSettings(params: {
     };
   }
 
-  return {};
+  return { reviewState };
+}
+
+function getRequestedVariantReviewState(value: string) {
+  return VARIANT_REVIEW_STATES.includes(value as VariantReviewState)
+    ? (value as VariantReviewState)
+    : "draft";
+}
+
+function getVariantReviewActivityEvent(params: {
+  previousReviewState: VariantReviewState;
+  nextReviewState: VariantReviewState;
+  contentItemId: number;
+  variantId: number;
+  platform: EditablePlatform;
+  source: "editor" | "content_list";
+}) {
+  if (
+    params.previousReviewState !== "ready_for_review"
+    && params.nextReviewState === "ready_for_review"
+  ) {
+    return {
+      eventType: "content_review_requested" as const,
+      metadata: {
+        contentItemId: params.contentItemId,
+        variantId: params.variantId,
+        platform: params.platform,
+        fromReviewState: params.previousReviewState,
+        toReviewState: params.nextReviewState,
+        source: params.source,
+      },
+    };
+  }
+
+  if (params.previousReviewState !== "approved" && params.nextReviewState === "approved") {
+    return {
+      eventType: "content_review_approved" as const,
+      metadata: {
+        contentItemId: params.contentItemId,
+        variantId: params.variantId,
+        platform: params.platform,
+        fromReviewState: params.previousReviewState,
+        toReviewState: params.nextReviewState,
+        source: params.source,
+      },
+    };
+  }
+
+  return null;
 }
 
 async function ensureContentItemInWorkspace(contentItemId: number) {
@@ -782,10 +845,13 @@ async function savePlatformVariant(params: {
   contentItemId: number;
   platform: EditablePlatform;
   requestedStatus: VariantStatus;
+  requestedReviewState: VariantReviewState;
   title?: string | null;
   body: string;
   variantId: number | null;
   workspaceId: number;
+  actorRole: "owner" | "member" | "viewer";
+  actorUserId: number;
   preferredConnectedAccountIds?: number[];
   settings?: VariantSettings;
 }) {
@@ -794,6 +860,7 @@ async function savePlatformVariant(params: {
     .select({
       id: variants.id,
       platform: variants.platform,
+      settings: variants.settings,
     })
     .from(variants)
     .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
@@ -808,6 +875,7 @@ async function savePlatformVariant(params: {
     .limit(1);
 
   const existingVariant = existingVariantRows[0] ?? null;
+  const existingReviewState = getVariantReviewState(existingVariant?.settings);
 
   const attachmentCount = existingVariant
     ? (
@@ -834,6 +902,18 @@ async function savePlatformVariant(params: {
     requestedStatus: params.requestedStatus,
     validationIssues,
   });
+  const requestedReviewState = params.requestedReviewState;
+
+  if (requestedReviewState === "approved" && params.actorRole !== "owner") {
+    throw new Error("review_approval_requires_admin");
+  }
+
+  if (
+    (requestedReviewState === "ready_for_review" || requestedReviewState === "approved")
+    && (validationIssues.length > 0 || persistedStatus !== "ready")
+  ) {
+    throw new Error("review_state_requires_ready_variant");
+  }
 
   if (params.variantId && existingVariant && existingVariant.id !== params.variantId) {
     throw new Error("variant_platform_mismatch");
@@ -865,6 +945,14 @@ async function savePlatformVariant(params: {
           ...remainingSettings
         }) => remainingSettings)(params.settings)
       : params.settings;
+  const finalSettings: VariantSettings = {
+    ...(sanitizedSettings ?? {}),
+    reviewState:
+      requestedReviewState === "approved" && params.actorRole !== "owner"
+        ? existingReviewState
+        : requestedReviewState,
+  };
+  const nextReviewState = getVariantReviewState(finalSettings);
 
   if (existingVariant) {
     await db.transaction(async (tx) => {
@@ -874,7 +962,7 @@ async function savePlatformVariant(params: {
           title: persistedTitle,
           body: params.body,
           status: persistedStatus,
-          settings: sanitizedSettings ?? {},
+          settings: finalSettings,
           validationIssues,
           updatedAt: new Date(),
         })
@@ -894,6 +982,25 @@ async function savePlatformVariant(params: {
           );
         }
       }
+
+      const reviewActivityEvent = getVariantReviewActivityEvent({
+        previousReviewState: existingReviewState,
+        nextReviewState,
+        contentItemId: params.contentItemId,
+        variantId: existingVariant.id,
+        platform: params.platform,
+        source: "editor",
+      });
+
+      if (reviewActivityEvent) {
+        await appendWorkspaceActivityEvent({
+          db: tx,
+          workspaceId: params.workspaceId,
+          eventType: reviewActivityEvent.eventType,
+          actorUserId: params.actorUserId,
+          metadata: reviewActivityEvent.metadata,
+        });
+      }
     });
 
     return {
@@ -902,6 +1009,7 @@ async function savePlatformVariant(params: {
       preferredConnectedAccountIds:
         preferredConnectedAccounts?.map((account) => account.id) ?? [],
       status: persistedStatus,
+      settings: finalSettings,
       validationIssues,
     };
   }
@@ -915,13 +1023,14 @@ async function savePlatformVariant(params: {
         title: persistedTitle,
         body: params.body,
         status: persistedStatus,
-        settings: sanitizedSettings ?? {},
+        settings: finalSettings,
         validationIssues,
       })
       .returning({
         id: variants.id,
         platform: variants.platform,
         status: variants.status,
+        settings: variants.settings,
         validationIssues: variants.validationIssues,
       });
 
@@ -934,6 +1043,25 @@ async function savePlatformVariant(params: {
           connectedAccountId: account.id,
         })),
       );
+    }
+
+    const reviewActivityEvent = getVariantReviewActivityEvent({
+      previousReviewState: "draft",
+      nextReviewState,
+      contentItemId: params.contentItemId,
+      variantId: createdVariant.id,
+      platform: params.platform,
+      source: "editor",
+    });
+
+    if (reviewActivityEvent) {
+      await appendWorkspaceActivityEvent({
+        db: tx,
+        workspaceId: params.workspaceId,
+        eventType: reviewActivityEvent.eventType,
+        actorUserId: params.actorUserId,
+        metadata: reviewActivityEvent.metadata,
+      });
     }
 
     return insertedRows;
@@ -1078,6 +1206,7 @@ export async function autosaveVariant(input: {
   platform: EditablePlatform;
   title?: string;
   body: string;
+  reviewState?: VariantReviewState;
   preferredConnectedAccountIds: number[];
   tiktokPhotoMusicMode?: TikTokPhotoMusicMode;
   youtubePrivacyStatus?: YouTubePrivacyStatus;
@@ -1131,13 +1260,17 @@ export async function autosaveVariant(input: {
       contentItemId,
       platform,
       requestedStatus: "ready",
+      requestedReviewState: input.reviewState ?? "draft",
       title: input.title,
       body,
       variantId,
       workspaceId: workspace.id,
+      actorRole: workspace.role,
+      actorUserId: workspace.currentUserId,
       preferredConnectedAccountIds,
       settings: getVariantSettings({
         platform,
+        reviewState: input.reviewState,
         tiktokPhotoMusicMode: input.tiktokPhotoMusicMode,
         youtubePrivacyStatus: input.youtubePrivacyStatus,
         youtubePlaylistId: input.youtubePlaylistId,
@@ -1166,6 +1299,20 @@ export async function autosaveVariant(input: {
       return {
         status: "error",
         message: "Variant titles must stay within 255 characters.",
+      };
+    }
+
+    if (error instanceof Error && error.message === "review_approval_requires_admin") {
+      return {
+        status: "error",
+        message: "Only workspace admins can approve a channel version.",
+      };
+    }
+
+    if (error instanceof Error && error.message === "review_state_requires_ready_variant") {
+      return {
+        status: "error",
+        message: "Fix validation issues before sending this version for review or approval.",
       };
     }
 
@@ -2081,9 +2228,12 @@ export async function cloneVariantIntoPlatform(formData: FormData) {
       contentItemId,
       platform,
       requestedStatus: "draft",
+      requestedReviewState: "draft",
       body: sourceVariant.body,
       variantId,
       workspaceId: workspace.id,
+      actorRole: workspace.role,
+      actorUserId: workspace.currentUserId,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "variant_platform_mismatch") {
@@ -2126,6 +2276,7 @@ export async function upsertVariant(formData: FormData) {
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = parseVariantStatus(readText(formData, "status"));
+  const reviewState = getRequestedVariantReviewState(readText(formData, "reviewState"));
   const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
   const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
@@ -2183,13 +2334,17 @@ export async function upsertVariant(formData: FormData) {
       contentItemId,
       platform,
       requestedStatus: status,
+      requestedReviewState: reviewState,
       title,
       body,
       variantId,
       workspaceId: workspace.id,
+      actorRole: workspace.role,
+      actorUserId: workspace.currentUserId,
       preferredConnectedAccountIds,
       settings: getVariantSettings({
         platform,
+        reviewState,
         tiktokPhotoMusicMode,
         youtubePrivacyStatus,
         youtubePlaylistId,
@@ -2224,6 +2379,28 @@ export async function upsertVariant(formData: FormData) {
         buildContentPath(contentItemId, {
           feedback: "error",
           message: "Variant titles must stay within 255 characters.",
+          form: "variant",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "review_approval_requires_admin") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Only workspace admins can approve a channel version.",
+          form: "variant",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "review_state_requires_ready_variant") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Fix validation issues before sending this version for review or approval.",
           form: "variant",
           platform,
         }),
@@ -2268,6 +2445,7 @@ export async function scheduleVariantPublication(formData: FormData) {
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = parseVariantStatus(readText(formData, "status"));
+  const reviewState = getRequestedVariantReviewState(readText(formData, "reviewState"));
   const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
   const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
@@ -2312,6 +2490,7 @@ export async function scheduleVariantPublication(formData: FormData) {
   }
 
   const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+  const requiresReviewApproval = workspace.requireReviewApproval;
 
   if (!contentItem) {
     redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
@@ -2324,13 +2503,17 @@ export async function scheduleVariantPublication(formData: FormData) {
       contentItemId,
       platform,
       requestedStatus: status,
+      requestedReviewState: reviewState,
       title,
       body,
       variantId,
       workspaceId: workspace.id,
+      actorRole: workspace.role,
+      actorUserId: workspace.currentUserId,
       preferredConnectedAccountIds: connectedAccountIds,
       settings: getVariantSettings({
         platform,
+        reviewState,
         tiktokPhotoMusicMode,
         youtubePrivacyStatus,
         youtubePlaylistId,
@@ -2371,10 +2554,46 @@ export async function scheduleVariantPublication(formData: FormData) {
       );
     }
 
+    if (error instanceof Error && error.message === "review_approval_requires_admin") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Only workspace admins can approve a channel version.",
+          form: "schedule",
+          platform,
+        }),
+      );
+    }
+
+    if (error instanceof Error && error.message === "review_state_requires_ready_variant") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: "Fix validation issues before sending this version for review or approval.",
+          form: "schedule",
+          platform,
+        }),
+      );
+    }
+
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
         message: "That version could not be scheduled from this content item.",
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
+  if (requiresReviewApproval && getVariantReviewState(savedVariant.settings) !== "approved") {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          workspace.role === "owner"
+            ? "Approve this version before scheduling it."
+            : "This workspace requires admin approval before scheduling.",
         form: "schedule",
         platform,
       }),
@@ -2471,6 +2690,20 @@ export async function scheduleVariantPublication(formData: FormData) {
     );
   }
 
+  if (getVariantReviewState(savedVariant.settings) !== "approved") {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          workspace.role === "owner"
+            ? `Approve this ${platformLabel} version before scheduling it.`
+            : `An admin must approve this ${platformLabel} version before it can be scheduled.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
   if (accountRows.length !== connectedAccountIds.length) {
     redirect(
       buildContentPath(contentItemId, {
@@ -2557,6 +2790,7 @@ export async function scheduleAllPublications(formData: FormData) {
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = readText(formData, "status") as VariantStatus;
+  const reviewState = getRequestedVariantReviewState(readText(formData, "reviewState"));
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
 
   if (contentItemId === null) {
@@ -2655,13 +2889,17 @@ export async function scheduleAllPublications(formData: FormData) {
         contentItemId,
         platform: activePlatform,
         requestedStatus: status,
+        requestedReviewState: reviewState,
         title,
         body,
         variantId,
         workspaceId: workspace.id,
+        actorRole: workspace.role,
+        actorUserId: workspace.currentUserId,
         preferredConnectedAccountIds: connectedAccountIds,
         settings: getVariantSettings({
           platform: activePlatform,
+          reviewState,
           tiktokPhotoMusicMode,
           youtubePrivacyStatus,
           youtubePlaylistId,
@@ -2702,6 +2940,28 @@ export async function scheduleAllPublications(formData: FormData) {
         );
       }
 
+      if (error instanceof Error && error.message === "review_approval_requires_admin") {
+        redirect(
+          buildContentPath(contentItemId, {
+            feedback: "error",
+            message: "Only workspace admins can approve the active channel version.",
+            form: "scheduleAll",
+            platform: activePlatform,
+          }),
+        );
+      }
+
+      if (error instanceof Error && error.message === "review_state_requires_ready_variant") {
+        redirect(
+          buildContentPath(contentItemId, {
+            feedback: "error",
+            message: "Fix validation issues before sending the active channel version for review or approval.",
+            form: "scheduleAll",
+            platform: activePlatform,
+          }),
+        );
+      }
+
       redirect(
         buildContentPath(contentItemId, {
           feedback: "error",
@@ -2720,6 +2980,7 @@ export async function scheduleAllPublications(formData: FormData) {
       title: variants.title,
       body: variants.body,
       status: variants.status,
+      settings: variants.settings,
       validationIssues: variants.validationIssues,
       connectedAccountId: connectedAccounts.id,
       accountLabel: connectedAccounts.userLabel,
@@ -2748,10 +3009,12 @@ export async function scheduleAllPublications(formData: FormData) {
       title: string | null;
       body: string;
       status: VariantStatus;
+      reviewState: VariantReviewState;
       validationIssues: string[];
       accounts: Array<{ id: number; label: string }>;
     }
   >();
+  const skippedPlatforms: string[] = [];
 
   for (const row of bulkRows) {
     const platform = row.platform as EditablePlatform;
@@ -2763,6 +3026,7 @@ export async function scheduleAllPublications(formData: FormData) {
         title: row.title,
         body: row.body,
         status: row.status as VariantStatus,
+        reviewState: getVariantReviewState(row.settings),
         validationIssues: row.validationIssues ?? [],
         accounts: [] as Array<{ id: number; label: string }>,
       };
@@ -2807,28 +3071,11 @@ export async function scheduleAllPublications(formData: FormData) {
     });
 
     if (!existingVariant && plan.shouldAutoCreateVariant) {
-      const createdVariant = await savePlatformVariant({
-        contentItemId,
-        platform,
-        requestedStatus: "ready",
-        body: plan.bodyToUse,
-        variantId: null,
-        workspaceId: workspace.id,
-        preferredConnectedAccountIds: plan.effectiveConnectedAccountIds,
-      });
-
-      variantStateByPlatform.set(platform, {
-        variantId: createdVariant.id,
-        platform,
-        title: null,
-        body: plan.bodyToUse,
-        status: createdVariant.status as VariantStatus,
-        validationIssues: createdVariant.validationIssues,
-        accounts: plan.effectiveConnectedAccountIds.map((accountId) => ({
-          id: accountId,
-          label: availableAccountLabelById.get(accountId) ?? `Account ${accountId}`,
-        })),
-      });
+      skippedPlatforms.push(
+        workspace.requireReviewApproval
+          ? `${getPlatformLabel(platform)}: save and approve a version first`
+          : `${getPlatformLabel(platform)}: save a version first`,
+      );
     }
   }
 
@@ -2839,7 +3086,6 @@ export async function scheduleAllPublications(formData: FormData) {
     body: string;
     accounts: Array<{ id: number; label: string }>;
   }> = [];
-  const skippedPlatforms: string[] = [];
 
   for (const platform of includedPlatforms) {
     const variantState = variantStateByPlatform.get(platform);
@@ -2878,6 +3124,15 @@ export async function scheduleAllPublications(formData: FormData) {
 
     if (!plan.ready) {
       skippedPlatforms.push(`${label}: not ready yet`);
+      continue;
+    }
+
+    if (workspace.requireReviewApproval && variantState.reviewState !== "approved") {
+      skippedPlatforms.push(
+        workspace.role === "owner"
+          ? `${label}: approve this version first`
+          : `${label}: waiting for admin approval`,
+      );
       continue;
     }
 

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { aliasedTable } from "drizzle-orm/alias";
 
 import {
   AuthRequiredError,
@@ -13,6 +14,7 @@ import {
   type WorkspaceAccentToken,
   type WorkspaceRole,
 } from "@/lib/workspaces/settings";
+import { getVariantReviewState } from "@/lib/content/variant-settings";
 
 import { getDb } from "./client";
 import { getDatabaseSetupHint } from "./config";
@@ -22,6 +24,7 @@ import {
   users,
   variantPreferredAccounts,
   variants,
+  workspaceActivityEvents,
   workspaceMemberships,
   workspaces,
 } from "./schema";
@@ -31,6 +34,7 @@ type WorkspaceSummary = {
   name: string;
   accentToken: WorkspaceAccentToken;
   logoMediaAssetId: number | null;
+  requireReviewApproval: boolean;
   ownerName: string | null;
   ownerEmail: string;
 };
@@ -71,6 +75,7 @@ async function getSystemDefaultWorkspace() {
       name: workspaces.name,
       accentToken: workspaces.accentToken,
       logoMediaAssetId: workspaces.logoMediaAssetId,
+      requireReviewApproval: workspaces.requireReviewApproval,
       ownerName: users.displayName,
       ownerEmail: users.email,
     })
@@ -98,6 +103,7 @@ export async function getCurrentUserWorkspaceAccess() {
       name: workspaces.name,
       accentToken: workspaces.accentToken,
       logoMediaAssetId: workspaces.logoMediaAssetId,
+      requireReviewApproval: workspaces.requireReviewApproval,
       ownerName: users.displayName,
       ownerEmail: users.email,
       membershipId: workspaceMemberships.id,
@@ -127,6 +133,7 @@ export async function getCurrentUserWorkspaceAccess() {
         name: workspaces.name,
         accentToken: workspaces.accentToken,
         logoMediaAssetId: workspaces.logoMediaAssetId,
+        requireReviewApproval: workspaces.requireReviewApproval,
         ownerName: users.displayName,
         ownerEmail: users.email,
         membershipId: workspaceMemberships.id,
@@ -316,7 +323,7 @@ export async function getIdeasWorkspaceState(): Promise<
 type ContentWorkspaceFilters = {
   query?: string;
   sort?: "oldest" | "recent";
-  status?: "all" | "archived" | "draft" | "ready";
+  status?: "all" | "archived" | "draft" | "ready" | "review";
   targets?: "all" | "with";
 };
 
@@ -328,6 +335,17 @@ type ContentWorkspaceItem = {
   createdAt: Date;
   updatedAt: Date;
   variantCount: number;
+  reviewSummary: {
+    approvedCount: number;
+    readyForReviewCount: number;
+    waitingOnPlatforms: Array<
+      "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube"
+    >;
+    latestRequestedAt: Date | null;
+    latestRequestedBy: string | null;
+    latestApprovedAt: Date | null;
+    latestApprovedBy: string | null;
+  };
   targets: Array<{
     id: number;
     platform: "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube";
@@ -346,6 +364,7 @@ export async function getContentWorkspaceState(
         archived: number;
         drafts: number;
         ready: number;
+        readyForReview: number;
         total: number;
       };
     }
@@ -361,6 +380,7 @@ export async function getContentWorkspaceState(
   try {
     const workspace = await requireCurrentUserWorkspaceAccess();
     const db = getDb();
+    const actorUsers = aliasedTable(users, "content_review_activity_actor_users");
     const normalizedStatus = filters.status ?? "all";
     const normalizedSort = filters.sort ?? "recent";
     const normalizedTargets = filters.targets ?? "all";
@@ -379,6 +399,16 @@ export async function getContentWorkspaceState(
     } else if (normalizedStatus === "ready") {
       filteredConditions.push(eq(contentItems.stage, "ready"));
       filteredConditions.push(sql`${contentItems.archivedAt} is null`);
+    } else if (normalizedStatus === "review") {
+      filteredConditions.push(sql`${contentItems.archivedAt} is null`);
+      filteredConditions.push(
+        sql`exists (
+          select 1
+          from ${variants}
+          where ${variants.contentItemId} = ${contentItems.id}
+            and ${variants.settings} ->> 'reviewState' = 'ready_for_review'
+        )`,
+      );
     } else if (normalizedStatus === "archived") {
       filteredConditions.push(sql`${contentItems.archivedAt} is not null`);
     }
@@ -409,6 +439,15 @@ export async function getContentWorkspaceState(
         archived: sql<number>`count(*) filter (where ${contentItems.archivedAt} is not null)`.mapWith(Number),
         drafts: sql<number>`count(*) filter (where ${contentItems.archivedAt} is null and ${contentItems.stage} = 'draft')`.mapWith(Number),
         ready: sql<number>`count(*) filter (where ${contentItems.archivedAt} is null and ${contentItems.stage} = 'ready')`.mapWith(Number),
+        readyForReview: sql<number>`count(*) filter (
+          where ${contentItems.archivedAt} is null
+            and exists (
+              select 1
+              from ${variants}
+              where ${variants.contentItemId} = ${contentItems.id}
+                and ${variants.settings} ->> 'reviewState' = 'ready_for_review'
+            )
+        )`.mapWith(Number),
         total: sql<number>`count(*)`.mapWith(Number),
       })
       .from(contentItems)
@@ -455,6 +494,17 @@ export async function getContentWorkspaceState(
               eq(connectedAccounts.id, variantPreferredAccounts.connectedAccountId),
             )
             .where(inArray(variants.contentItemId, contentIds));
+    const reviewRows =
+      contentIds.length === 0
+        ? []
+        : await db
+            .select({
+              contentItemId: variants.contentItemId,
+              platform: variants.platform,
+              settings: variants.settings,
+            })
+            .from(variants)
+            .where(inArray(variants.contentItemId, contentIds));
 
     const targetsByContentId = new Map<
       number,
@@ -484,6 +534,104 @@ export async function getContentWorkspaceState(
       targetsByContentId.set(row.contentItemId, existingTargets);
     }
 
+    const reviewSummaryByContentId = new Map<
+      number,
+      {
+        approvedCount: number;
+        readyForReviewCount: number;
+        waitingOnPlatforms: Array<
+          "linkedin" | "x" | "instagram" | "facebook" | "threads" | "tiktok" | "youtube"
+        >;
+        latestRequestedAt: Date | null;
+        latestRequestedBy: string | null;
+        latestApprovedAt: Date | null;
+        latestApprovedBy: string | null;
+      }
+    >();
+
+    const visibleContentIds = rows.map((row) => row.id);
+    const reviewEventRows = visibleContentIds.length > 0
+      ? await db
+          .select({
+            id: workspaceActivityEvents.id,
+            eventType: workspaceActivityEvents.eventType,
+            createdAt: workspaceActivityEvents.createdAt,
+            metadata: workspaceActivityEvents.metadata,
+            actorDisplayName: actorUsers.displayName,
+            actorEmail: actorUsers.email,
+          })
+          .from(workspaceActivityEvents)
+          .leftJoin(actorUsers, eq(actorUsers.id, workspaceActivityEvents.actorUserId))
+          .where(
+            and(
+              eq(workspaceActivityEvents.workspaceId, workspace.id),
+              inArray(workspaceActivityEvents.eventType, [
+                "content_review_requested",
+                "content_review_approved",
+              ]),
+            ),
+          )
+          .orderBy(desc(workspaceActivityEvents.createdAt), desc(workspaceActivityEvents.id))
+      : [];
+
+    for (const row of reviewEventRows) {
+      const contentItemId =
+        typeof row.metadata?.contentItemId === "number" && Number.isInteger(row.metadata.contentItemId)
+          ? row.metadata.contentItemId
+          : null;
+
+      if (contentItemId === null || !visibleContentIds.includes(contentItemId)) {
+        continue;
+      }
+
+      const existingSummary = reviewSummaryByContentId.get(contentItemId) ?? {
+        approvedCount: 0,
+        readyForReviewCount: 0,
+        waitingOnPlatforms: [],
+        latestRequestedAt: null,
+        latestRequestedBy: null,
+        latestApprovedAt: null,
+        latestApprovedBy: null,
+      };
+      const actorLabel = row.actorDisplayName?.trim() || row.actorEmail || "A teammate";
+
+      if (row.eventType === "content_review_requested" && existingSummary.latestRequestedAt === null) {
+        existingSummary.latestRequestedAt = row.createdAt;
+        existingSummary.latestRequestedBy = actorLabel;
+      }
+
+      if (row.eventType === "content_review_approved" && existingSummary.latestApprovedAt === null) {
+        existingSummary.latestApprovedAt = row.createdAt;
+        existingSummary.latestApprovedBy = actorLabel;
+      }
+
+      reviewSummaryByContentId.set(contentItemId, existingSummary);
+    }
+
+    for (const row of reviewRows) {
+      const existingSummary = reviewSummaryByContentId.get(row.contentItemId) ?? {
+        approvedCount: 0,
+        readyForReviewCount: 0,
+        waitingOnPlatforms: [],
+        latestRequestedAt: null,
+        latestRequestedBy: null,
+        latestApprovedAt: null,
+        latestApprovedBy: null,
+      };
+      const reviewState = getVariantReviewState(row.settings);
+
+      if (reviewState === "approved") {
+        existingSummary.approvedCount += 1;
+      } else if (reviewState === "ready_for_review") {
+        existingSummary.readyForReviewCount += 1;
+        if (!existingSummary.waitingOnPlatforms.includes(row.platform)) {
+          existingSummary.waitingOnPlatforms.push(row.platform);
+        }
+      }
+
+      reviewSummaryByContentId.set(row.contentItemId, existingSummary);
+    }
+
     return {
       status: "ready",
       workspace,
@@ -495,12 +643,22 @@ export async function getContentWorkspaceState(
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         variantCount: row.variantCount,
+        reviewSummary: reviewSummaryByContentId.get(row.id) ?? {
+          approvedCount: 0,
+          readyForReviewCount: 0,
+          waitingOnPlatforms: [],
+          latestRequestedAt: null,
+          latestRequestedBy: null,
+          latestApprovedAt: null,
+          latestApprovedBy: null,
+        },
         targets: targetsByContentId.get(row.id) ?? [],
       })),
       summary: summaryRows[0] ?? {
         archived: 0,
         drafts: 0,
         ready: 0,
+        readyForReview: 0,
         total: 0,
       },
     };

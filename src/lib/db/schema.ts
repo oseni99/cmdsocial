@@ -126,6 +126,8 @@ export const workspaceActivityEventTypeEnum = pgEnum("workspace_activity_event_t
   "ownership_transferred",
   "workspace_renamed",
   "workspace_deleted",
+  "content_review_requested",
+  "content_review_approved",
 ]);
 export const providerWebhookStatusEnum = pgEnum("provider_webhook_status", [
   "received",
@@ -217,6 +219,7 @@ export const workspaces = pgTable(
     name: varchar("name", { length: 255 }).notNull(),
     accentToken: workspaceAccentTokenEnum("accent_token").notNull().default("spruce"),
     logoMediaAssetId: integer("logo_media_asset_id"),
+    requireReviewApproval: boolean("require_review_approval").notNull().default(false),
     isDefault: boolean("is_default").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

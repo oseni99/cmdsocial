@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { aliasedTable } from "drizzle-orm/alias";
 import { notFound } from "next/navigation";
 
 import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
@@ -22,6 +23,7 @@ import {
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
 import {
+  getVariantReviewState,
   getYouTubePrivacyStatus,
   getYouTubePlaylistSelection,
   isTikTokPhotoAutoAddMusicEnabled,
@@ -44,9 +46,11 @@ import {
   mediaAssets,
   publications,
   providerAuthorizations,
+  users,
   variantPreferredAccounts,
   variantMedia,
   variants,
+  workspaceActivityEvents,
 } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -109,6 +113,19 @@ function formatDate(date: Date | null) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+function formatReviewAttribution(params: {
+  actor: string | null;
+  createdAt: Date | null;
+  fallback: string;
+}) {
+  if (!params.createdAt) {
+    return params.fallback;
+  }
+
+  const actorLabel = params.actor ?? "A teammate";
+  return `${actorLabel} on ${formatDate(params.createdAt)}`;
 }
 
 function getContentLabel(body: string) {
@@ -383,6 +400,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   const workspace = await requireCurrentUserWorkspaceAccess();
   const isReadOnly = workspace.role === "viewer";
   const db = getDb();
+  const activityActorUsers = aliasedTable(users, "content_detail_review_activity_actor_users");
 
   const contentRows = await db
     .select({
@@ -565,6 +583,71 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     .where(eq(connectedAccounts.workspaceId, workspace.id))
     .orderBy(asc(connectedAccounts.platform), asc(connectedAccounts.userLabel));
 
+  const reviewActivityRows = uniqueVariantIds.length > 0
+    ? await db
+        .select({
+          id: workspaceActivityEvents.id,
+          eventType: workspaceActivityEvents.eventType,
+          createdAt: workspaceActivityEvents.createdAt,
+          metadata: workspaceActivityEvents.metadata,
+          actorDisplayName: activityActorUsers.displayName,
+          actorEmail: activityActorUsers.email,
+        })
+        .from(workspaceActivityEvents)
+        .leftJoin(activityActorUsers, eq(activityActorUsers.id, workspaceActivityEvents.actorUserId))
+        .where(
+          and(
+            eq(workspaceActivityEvents.workspaceId, workspace.id),
+            inArray(workspaceActivityEvents.eventType, [
+              "content_review_requested",
+              "content_review_approved",
+            ]),
+          ),
+        )
+        .orderBy(desc(workspaceActivityEvents.createdAt), desc(workspaceActivityEvents.id))
+    : [];
+
+  const reviewActivityByVariantId = new Map<
+    number,
+    {
+      requestedAt: Date | null;
+      requestedBy: string | null;
+      approvedAt: Date | null;
+      approvedBy: string | null;
+    }
+  >();
+
+  for (const row of reviewActivityRows) {
+    const variantId =
+      typeof row.metadata?.variantId === "number" && Number.isInteger(row.metadata.variantId)
+        ? row.metadata.variantId
+        : null;
+
+    if (variantId === null || !uniqueVariantIds.includes(variantId)) {
+      continue;
+    }
+
+    const existing = reviewActivityByVariantId.get(variantId) ?? {
+      requestedAt: null,
+      requestedBy: null,
+      approvedAt: null,
+      approvedBy: null,
+    };
+    const actorLabel = row.actorDisplayName?.trim() || row.actorEmail || "A teammate";
+
+    if (row.eventType === "content_review_requested" && existing.requestedAt === null) {
+      existing.requestedAt = row.createdAt;
+      existing.requestedBy = actorLabel;
+    }
+
+    if (row.eventType === "content_review_approved" && existing.approvedAt === null) {
+      existing.approvedAt = row.createdAt;
+      existing.approvedBy = actorLabel;
+    }
+
+    reviewActivityByVariantId.set(variantId, existing);
+  }
+
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
   const activeForm = getSingleParam(resolvedSearchParams, "form");
@@ -577,6 +660,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     selectedPlatform ?? EDITOR_PLATFORMS.find((platform) => variantsByPlatform.has(platform)) ?? "x";
   const activePlatformLabel = getPlatformLabel(activePlatform);
   const activeVariant = variantsByPlatform.get(activePlatform) ?? null;
+  const activeReviewActivity =
+    activeVariant ? reviewActivityByVariantId.get(activeVariant.id) ?? null : null;
   const availableAccounts = connectedAccountRows.filter(
     (account) => account.platform === activePlatform && account.status !== "disconnected",
   );
@@ -1035,6 +1120,11 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                       ? `Review the wording, media, account choices, and publishing history for ${activePlatformLabel} without changing the saved post.`
                       : `Keep the active channel in focus here. Change the wording, account choice, and scheduling for ${activePlatformLabel} without losing the main post underneath it.`}
                   </p>
+                  <p className="table__subcopy">
+                    {workspace.requireReviewApproval
+                      ? "Approval is required in this workspace, so this channel version needs admin signoff before it can be scheduled."
+                      : "Approval is optional in this workspace, so any ready channel version can be scheduled even if the team still uses review states."}
+                  </p>
                 </div>
                 <div className="content-workbench__stats content-workbench__stats--compact">
                   <span className="content-summary-pill">{activePlatformLabel}</span>
@@ -1081,6 +1171,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   contentItemId={contentItem.id}
                   initialTitle={activeVariant?.title ?? ""}
                   initialBody={activeVariant?.body ?? contentItem.body}
+                  initialReviewState={getVariantReviewState(activeVariant?.settings)}
                   initialSelectedConnectedAccountIds={effectiveSelectedConnectedAccountIds}
                   initialTikTokPhotoMusicMode={
                     isTikTokPhotoAutoAddMusicEnabled(activeVariant?.settings)
@@ -1106,6 +1197,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   showScheduleError={showScheduleError}
                   showVariantError={showVariantError}
                   variantErrorMessage={message}
+                  canApprove={workspace.role === "owner"}
+                  requireReviewApproval={workspace.requireReviewApproval}
                 />
               )}
 
@@ -1120,6 +1213,30 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   {activeVariant ? (variantPublicationCounts.get(activeVariant.id) ?? 0) : 0}
                 </p>
                 <p className="table__subcopy">Available accounts: {availableAccounts.length}</p>
+                <p className="table__subcopy">
+                  Workflow:{" "}
+                  {getVariantReviewState(activeVariant?.settings) === "approved"
+                    ? "Approved"
+                    : getVariantReviewState(activeVariant?.settings) === "ready_for_review"
+                      ? "Ready for review"
+                      : "Draft"}
+                </p>
+                <p className="table__subcopy">
+                  Review requested:{" "}
+                  {formatReviewAttribution({
+                    actor: activeReviewActivity?.requestedBy ?? null,
+                    createdAt: activeReviewActivity?.requestedAt ?? null,
+                    fallback: "Not sent yet",
+                  })}
+                </p>
+                <p className="table__subcopy">
+                  Approved by:{" "}
+                  {formatReviewAttribution({
+                    actor: activeReviewActivity?.approvedBy ?? null,
+                    createdAt: activeReviewActivity?.approvedAt ?? null,
+                    fallback: "Not approved yet",
+                  })}
+                </p>
               </div>
 
               <section className="content-workbench__section">

@@ -50,7 +50,7 @@ Today CMD Social already supports:
 
 Current weaknesses:
 
-- permissions still need polish beyond the first V1 slice
+- permissions now have a solid V1, and the next missing layer is workflow control between collaborators
 - workspace identity is stronger, but still early
 - team actions now have a durable audit foundation, but not deeper workflow controls yet
 
@@ -91,7 +91,7 @@ Without lifecycle controls, workspaces accumulate and ownership becomes fragile.
 
 ### 3. Permissions Depth
 
-The current role model is still evolving into the clearer V1 structure the product needs.
+The current role model is now in a solid V1 place for this phase.
 
 V1 direction:
 
@@ -108,6 +108,13 @@ Meaning:
 Why it matters:
 
 Publishing products become risky fast when every collaborator is effectively an admin.
+
+What is now in place:
+
+- `Admin / Member / Viewer`
+- admin-only gates on workspace and connection management
+- real read-only behavior on core viewer surfaces
+- role-aware dashboard, settings, connections, content, and publishing UX
 
 ### 4. Workspace Identity
 
@@ -238,13 +245,24 @@ These are valuable, but should not distract from operational maturity.
 
 ### G. Review / Approval Flow
 
-Potential:
+This is now the next major collaboration feature area.
 
-- draft
-- approved
-- scheduled
+Recommended V1:
 
-This matters once collaboration gets denser.
+- `Draft`
+- `Ready for review`
+- `Approved`
+
+Initial meaning:
+
+- collaborators can prepare content without publishing it immediately
+- teammates get a clear handoff point before scheduling
+- stricter workspaces can require approval before scheduling or publishing
+
+Why it matters:
+
+Permissions answer who is allowed to act.
+Review / approval answers when work is actually ready to move forward.
 
 ### H. Personal Account 
 
@@ -287,7 +305,8 @@ It is about making the existing workflow safer and more trustworthy.
 2. Workspace lifecycle controls
 3. Workspace identity system
 4. Invite-management expansion
-5. Review / approval flow if collaboration density justifies it
+5. Review / approval flow
+6. Deeper publishing safeguards where approval or risky delivery needs them
 
 ## Open Questions
 
@@ -308,11 +327,12 @@ If not, it is probably not the next most important thing in this phase.
 
 ### In Progress
 
-- permission-depth polish
+- epic status realignment and `G. Review / Approval Flow` definition
 
 ### Completed In This Phase
 
 - stronger permissions V1 (`Admin / Member / Viewer`)
+- permission-depth polish across dashboard, settings, connections, content, and publishing
 - workspace lifecycle controls
 - dashboard action-required widget
 - invite expiry notifications on the dashboard
@@ -333,5 +353,6 @@ If not, it is probably not the next most important thing in this phase.
 
 ### Up Next
 
-- permission-depth polish
-- evaluate `G. Review / Approval Flow` once collaboration gets denser
+- define the first review / approval V1 on top of the current content and variant model
+- choose whether approval lives at the content-item level, the platform-variant level, or both
+- decide whether approval should gate scheduling, publishing, or only high-risk publishing actions
