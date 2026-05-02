@@ -50,10 +50,9 @@ Today CMD Social already supports:
 
 Current weaknesses:
 
-- notifications are still emerging instead of fully established
-- permissions are still shallow
-- workspace identity is weak once multiple workspaces exist
-- team actions do not yet have a strong audit trail
+- permissions still need polish beyond the first V1 slice
+- workspace identity is stronger, but still early
+- team actions now have a durable audit foundation, but not deeper workflow controls yet
 
 ## Confirmed Gaps
 
@@ -114,11 +113,15 @@ Publishing products become risky fast when every collaborator is effectively an 
 
 Once a user belongs to multiple workspaces, names alone are not enough.
 
-Missing:
+What is now in place:
 
 - workspace avatar or logo
-- workspace color or visual identity
-- stronger workspace context in shell and publishing flows
+- workspace color / accent identity
+- stronger workspace context in shell and settings
+
+What can still improve:
+
+- stronger workspace context in publishing flows
 
 Why it matters:
 
@@ -214,7 +217,11 @@ Success looks like:
 
 ### E. Invite Management Expansion
 
-Build:
+Status:
+
+- core invite-management expansion is now in place
+
+Delivered:
 
 - resend invite
 - copy invite link again
@@ -280,6 +287,7 @@ It is about making the existing workflow safer and more trustworthy.
 2. Workspace lifecycle controls
 3. Workspace identity system
 4. Invite-management expansion
+5. Review / approval flow if collaboration density justifies it
 
 ## Open Questions
 
@@ -316,8 +324,14 @@ If not, it is probably not the next most important thing in this phase.
 - named workspace creation flow
 - workspace-creation reliability fixes
 - workspace identity first slice
+- workspace identity logo upload and normalization
+- workspace identity cross-shell rendering
 - workspace activity-event foundation
+- invite-management expansion
+- invite resend / fresh-link regeneration
+- invite history and inline management feedback
 
 ### Up Next
 
-- invite-management expansion
+- permission-depth polish
+- evaluate `G. Review / Approval Flow` once collaboration gets denser

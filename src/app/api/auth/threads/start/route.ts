@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { requireConnectionsAdmin } from "../../connections-admin";
 import {
   ThreadsOAuthError,
   createThreadsAuthorizationRequest,
@@ -20,6 +21,15 @@ function createConnectionsRedirect(
 
 export async function GET(request: NextRequest) {
   try {
+    const deniedResponse = await requireConnectionsAdmin(
+      request,
+      getThreadsConnectionsReturnUrl(),
+    );
+
+    if (deniedResponse) {
+      return deniedResponse;
+    }
+
     const authorizationRequest = createThreadsAuthorizationRequest(request.url);
     return NextResponse.redirect(authorizationRequest.authorizeUrl);
   } catch (error) {

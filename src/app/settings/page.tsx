@@ -143,6 +143,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const message = getSingleParam(resolvedSearchParams, "message");
   const inviteLink = getSingleParam(resolvedSearchParams, "inviteLink");
   const isOwner = state.workspace.role === "owner";
+  const isReadOnlySettings = !isOwner;
   const isStarterName = isStarterWorkspaceName(state.workspace.name);
   const now = new Date();
   const pendingInvitations = invitations.filter((invitation) => invitation.status === "pending");
@@ -158,7 +159,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <header className="settings-page__header">
           <div>
             <h1 className="settings-page__title">Settings</h1>
-            <p className="settings-page__subtitle">Manage your workspace and team access.</p>
+            <p className="settings-page__subtitle">
+              {isOwner
+                ? "Manage your workspace and team access."
+                : "Review workspace identity, teammate access, and invite history."}
+            </p>
           </div>
         </header>
 
@@ -172,6 +177,15 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               {feedback === "error" ? "Something needs attention" : "Settings updated"}
             </p>
             <p className="feedback-banner__copy">{message}</p>
+          </section>
+        ) : null}
+
+        {isReadOnlySettings ? (
+          <section className="panel feedback-banner">
+            <p className="feedback-banner__title">Admin access</p>
+            <p className="feedback-banner__copy">
+              You can review workspace identity, members, and invite history here, but only workspace admins can update settings, manage teammates, or change connected-account access.
+            </p>
           </section>
         ) : null}
 

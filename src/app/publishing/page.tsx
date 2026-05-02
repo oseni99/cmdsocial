@@ -907,6 +907,10 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
         )}.`
       : "Nothing is queued right now. Your next scheduled post will appear here once it is ready.";
   const targetTimezone = session?.timezone ?? "America/Chicago";
+  const readOnlyHeroPrimaryAction = attentionCount > 0
+    ? { href: "/notifications", label: "Review open issues" }
+    : { href: "/content", label: "Browse content" };
+  const readOnlyHeroSecondaryAction = { href: "/dashboard", label: "Back to dashboard" };
 
   return (
     <main>
@@ -924,7 +928,16 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 <p className="product-subtitle publishing-mission-control__copy-text">{headerSubtitle}</p>
               </div>
               <div className="product-actions publishing-mission-control__actions">
-                {isReadOnly ? null : nextUp ? (
+                {isReadOnly ? (
+                  <>
+                    <Link className="button" href={readOnlyHeroPrimaryAction.href}>
+                      {readOnlyHeroPrimaryAction.label}
+                    </Link>
+                    <Link className="button--ghost" href={readOnlyHeroSecondaryAction.href}>
+                      {readOnlyHeroSecondaryAction.label}
+                    </Link>
+                  </>
+                ) : nextUp ? (
                   <form action={reschedulePublication}>
                     <input name="publicationId" type="hidden" value={nextUp.id} />
                     <input name="returnStatus" type="hidden" value="all" />
@@ -1038,11 +1051,20 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
               </h2>
               <p className="table__copy">
                 {isReadOnly
-                  ? "Nothing is in the publishing queue for this workspace yet."
+                  ? "Nothing is in the publishing queue for this workspace yet. You can still review saved posts and any follow-up alerts from the team."
                   : firstRunGuidance?.copy ??
                   "Schedule a post from Content to start building your publishing queue."}
               </p>
-              {!isReadOnly ? (
+              {isReadOnly ? (
+                <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                  <Link className="button" href="/content">
+                    Browse content
+                  </Link>
+                  <Link className="button--ghost" href="/notifications">
+                    Open notifications
+                  </Link>
+                </div>
+              ) : (
                 <div className="content-card__actions" style={{ marginTop: "1rem" }}>
                   <Link
                     className="button"
@@ -1056,7 +1078,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     </Link>
                   ) : null}
                 </div>
-              ) : null}
+              )}
             </div>
           </section>
         ) : (
@@ -1166,11 +1188,15 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     <p className="section-header__subtitle publishing-up-next__copy">
                       Your next queued post will appear here as soon as one is scheduled.
                     </p>
-                    {!isReadOnly ? (
+                    {isReadOnly ? (
+                      <Link className="button publishing-up-next__empty-action" href="/content">
+                        Browse content
+                      </Link>
+                    ) : (
                       <Link className="button publishing-up-next__empty-action" href="/content">
                         Create a post
                       </Link>
-                    ) : null}
+                    )}
                   </div>
                 )}
               </article>

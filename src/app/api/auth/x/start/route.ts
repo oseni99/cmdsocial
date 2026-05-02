@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { requireConnectionsAdmin } from "../../connections-admin";
 import {
   X_OAUTH_COOKIE_STATE,
   X_OAUTH_COOKIE_VERIFIER,
@@ -24,6 +25,15 @@ function createConnectionsRedirect(
 
 export async function GET(request: NextRequest) {
   try {
+    const deniedResponse = await requireConnectionsAdmin(
+      request,
+      new URL("/connections", request.url).toString(),
+    );
+
+    if (deniedResponse) {
+      return deniedResponse;
+    }
+
     const authorizationRequest = createXAuthorizationRequest(request.url);
     const response = NextResponse.redirect(authorizationRequest.authorizeUrl);
 

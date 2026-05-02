@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { requireConnectionsAdmin } from "../../connections-admin";
 import {
   MetaOAuthError,
   createMetaAuthorizationRequest,
@@ -20,6 +21,15 @@ function createConnectionsRedirect(
 
 export async function GET(request: NextRequest) {
   try {
+    const deniedResponse = await requireConnectionsAdmin(
+      request,
+      getMetaConnectionsReturnUrl(),
+    );
+
+    if (deniedResponse) {
+      return deniedResponse;
+    }
+
     const requestedScopeSet = request.nextUrl.searchParams.get("scope");
     const authorizationRequest = createMetaAuthorizationRequest(
       request.url,
