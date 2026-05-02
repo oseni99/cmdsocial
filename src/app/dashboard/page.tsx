@@ -3,10 +3,18 @@ import { redirect } from "next/navigation";
 import { DashboardView } from "./dashboard-view";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
-import { getContentWorkspaceState } from "@/lib/db/workspace";
+import {
+  getContentWorkspaceState,
+  requireCurrentUserWorkspaceAccess,
+} from "@/lib/db/workspace";
 import { getWorkspaceNotificationsState } from "@/lib/notifications";
 import { getFirstRunChecklist, getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { getQueueWorkspaceState } from "@/lib/publishing/queries";
+import {
+  canManageWorkspaceConnections,
+  canWriteWorkspace,
+  type WorkspaceRole,
+} from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +84,18 @@ function getPublicationDisplayTitle(params: {
   return fallbackTitle || "Untitled post";
 }
 
+function getDashboardHeroCopy(params: {
+  draftsWaiting: number;
+  role: WorkspaceRole;
+  scheduledToday: number;
+}) {
+  if (params.role === "viewer") {
+    return "You can review today's schedule, recent activity, and anything the team needs to follow up on.";
+  }
+
+  return `You have ${params.scheduledToday} posts scheduled today and ${params.draftsWaiting} drafts waiting for review.`;
+}
+
 export default async function DashboardPage() {
   const session = await getCurrentSession();
 
@@ -83,11 +103,14 @@ export default async function DashboardPage() {
     redirect("/login?redirectTo=%2Fdashboard");
   }
 
+  const workspaceAccess = await requireCurrentUserWorkspaceAccess();
   const contentState = await getContentWorkspaceState();
   const connectionsState = await getConnectionsWorkspaceState();
   const publishingState = await getQueueWorkspaceState();
   const notificationsState = await getWorkspaceNotificationsState();
   const now = new Date();
+  const canWrite = canWriteWorkspace(workspaceAccess.role);
+  const canManageConnections = canManageWorkspaceConnections(workspaceAccess.role);
 
   const firstRunGuidance =
     contentState?.status === "ready" && connectionsState?.status === "ready"
@@ -172,13 +195,6 @@ export default async function DashboardPage() {
   });
 
   const publishedThisWeek = chartDays.reduce((sum, day) => sum + day.published, 0);
-
-  const completionPercent = firstRunChecklist
-    ? Math.round(
-        (firstRunChecklist.filter((item) => item.complete).length / firstRunChecklist.length) *
-          100,
-      )
-    : 100;
 
   const queueItems =
     publishingState.status === "ready"
@@ -322,12 +338,102 @@ export default async function DashboardPage() {
       .sort((left, right) => right.timestamp.localeCompare(left.timestamp))
       .slice(0, 6);
 
+  const roleAwareOnboardingItems =
+    workspaceAccess.role === "owner"
+      ? firstRunChecklist ?? []
+      : workspaceAccess.role === "member"
+        ? (firstRunChecklist?.filter(
+            (item) => item.id === "create_content" || item.id === "publish_post",
+          ) ?? [])
+        : [];
+
+  const completionPercent =
+    roleAwareOnboardingItems.length > 0
+      ? Math.round(
+          (roleAwareOnboardingItems.filter((item) => item.complete).length /
+            roleAwareOnboardingItems.length) *
+            100,
+        )
+      : 100;
+
+  const onboardingTitle =
+    workspaceAccess.role === "owner"
+      ? completionPercent < 100
+        ? "One step left before your first real publish"
+        : "Your workspace is ready to keep publishing"
+      : workspaceAccess.role === "member"
+        ? completionPercent < 100
+          ? "Keep content moving while admins finish setup"
+          : "Your part of the workspace setup is complete"
+        : "Review workspace activity";
+
+  const onboardingSubtitle =
+    workspaceAccess.role === "owner"
+      ? firstRunGuidance?.copy ??
+        "Finish the setup steps once so your team can move from drafting to real publishing."
+      : workspaceAccess.role === "member"
+        ? roleAwareOnboardingItems.some((item) => item.id === "create_content" && !item.complete)
+          ? "Admins handle workspace naming and account connections. You can unblock the team by creating the first post now."
+          : "Admins handle workspace naming and account connections. You can keep delivery moving by reviewing content and publishing work."
+        : "You can monitor what changed, review what is queued next, and flag anything that needs an admin or member to act.";
+
+  const onboardingPrimaryAction =
+    workspaceAccess.role === "owner"
+      ? {
+          href: firstRunGuidance?.primaryAction.href ?? "/publishing",
+          label:
+            completionPercent < 100
+              ? "Send first publish"
+              : firstRunGuidance?.primaryAction.label ?? "Open publishing",
+        }
+      : workspaceAccess.role === "member"
+        ? roleAwareOnboardingItems.some(
+            (item) => item.id === "create_content" && !item.complete,
+          )
+          ? {
+              href: "/content",
+              label: "Create first post",
+            }
+          : {
+              href: "/publishing",
+              label: "Open publishing",
+            }
+        : {
+            href: "/notifications",
+            label: "Open notifications",
+          };
+
   return (
     <DashboardView
       actionRequired={actionRequired}
       currentDate={dashboardDate}
       firstRunGuidance={firstRunGuidance}
       greeting={getGreeting(now)}
+      hero={{
+        primaryAction: canWrite
+          ? {
+              href: "/content",
+              label: "Create a post",
+            }
+          : {
+              href: "/notifications",
+              label: "Review open issues",
+            },
+        secondaryAction: canWrite
+          ? {
+              href: "/publishing",
+              label: "View publishing queue ↗",
+            }
+          : {
+              href: "/publishing",
+              label: "Review publishing queue ↗",
+            },
+        subtitle: getDashboardHeroCopy({
+          draftsWaiting,
+          role: workspaceAccess.role,
+          scheduledToday,
+        }),
+      }}
       metricCards={[
         {
           label: "Scheduled",
@@ -363,35 +469,27 @@ export default async function DashboardPage() {
         },
       ]}
       onboarding={{
-        canDismiss: true,
+        canDismiss: workspaceAccess.role !== "viewer",
         completionPercent,
-        subtitle:
-          firstRunGuidance?.copy ??
-          "Finish the setup steps once so your team can move from drafting to real publishing.",
-        title:
-          completionPercent < 100
-            ? "One step left before your first real publish"
-            : "Your workspace is ready to keep publishing",
-        primaryAction: {
-          href: firstRunGuidance?.primaryAction.href ?? "/publishing",
-          label:
-            completionPercent < 100
-              ? "Send first publish"
-              : firstRunGuidance?.primaryAction.label ?? "Open publishing",
-        },
-        items:
-          firstRunChecklist?.map((item) => ({
-            id: item.id,
-            label: item.label,
-            complete: item.complete,
-            href: item.href,
-          })) ?? [],
+        subtitle: onboardingSubtitle,
+        title: onboardingTitle,
+        primaryAction: onboardingPrimaryAction,
+        items: roleAwareOnboardingItems.map((item) => ({
+          id: item.id,
+          label: item.label,
+          complete: item.complete,
+          href:
+            !canManageConnections && item.id === "connect_account"
+              ? "/connections"
+              : item.href,
+        })),
       }}
       queueSummary={{
         draftsWaiting,
         scheduledToday,
         userName,
       }}
+      role={workspaceAccess.role}
       chartDays={chartDays}
       platformHealth={platformHealth}
       queueItems={queueItems}

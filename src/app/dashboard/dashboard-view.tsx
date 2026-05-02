@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import type { FirstRunGuidance } from "@/lib/onboarding/first-run";
+import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
 type DashboardMetricCard = {
   label: string;
@@ -364,18 +365,25 @@ export function DashboardView({
   currentDate,
   firstRunGuidance,
   greeting,
+  hero,
   metricCards,
   onboarding,
   platformHealth,
   queueItems,
   queueSummary,
   recentActivity,
+  role,
 }: {
   actionRequired: DashboardActionRequiredItem[];
   chartDays: DashboardChartDay[];
   currentDate: string;
   firstRunGuidance: FirstRunGuidance | null;
   greeting: string;
+  hero: {
+    primaryAction: { href: string; label: string };
+    secondaryAction: { href: string; label: string };
+    subtitle: string;
+  };
   metricCards: DashboardMetricCard[];
   onboarding: {
     canDismiss: boolean;
@@ -398,6 +406,7 @@ export function DashboardView({
     userName: string;
   };
   recentActivity: DashboardActivityItem[];
+  role: WorkspaceRole;
 }) {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
@@ -415,15 +424,14 @@ export function DashboardView({
                 {greeting}, {queueSummary.userName}
               </h1>
               <p className="product-subtitle dashboard-executive__subtitle">
-                You have {queueSummary.scheduledToday} posts scheduled today and{" "}
-                {queueSummary.draftsWaiting} drafts waiting for review.
+                {hero.subtitle}
               </p>
               <div className="product-actions dashboard-executive__actions">
-                <Link className="button" href="/content">
-                  Create a post
+                <Link className="button" href={hero.primaryAction.href}>
+                  {hero.primaryAction.label}
                 </Link>
-                <Link className="button--ghost" href="/publishing">
-                  View publishing queue ↗
+                <Link className="button--ghost" href={hero.secondaryAction.href}>
+                  {hero.secondaryAction.label}
                 </Link>
               </div>
             </div>
@@ -622,7 +630,7 @@ export function DashboardView({
                     </span>
                     <p className="dashboard-widget__empty-copy">No posts scheduled for today.</p>
                     <Link className="button--ghost dashboard-widget__empty-button" href="/content">
-                      Create a post
+                      {role === "viewer" ? "Browse content" : "Create a post"}
                     </Link>
                   </div>
                 )}
