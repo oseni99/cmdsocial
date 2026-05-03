@@ -4,7 +4,10 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getDb } from "@/lib/db/client";
-import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
+import {
+  getContentWorkspaceState,
+  requireCurrentUserWorkspaceAccess,
+} from "@/lib/db/workspace";
 import { workspaceNotificationStates } from "@/lib/db/schema";
 import { getQueueWorkspaceState } from "@/lib/publishing/queries";
 import {
@@ -14,7 +17,7 @@ import {
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
 import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
-export type NotificationCategory = "accounts" | "publishing" | "invites" | "team";
+export type NotificationCategory = "accounts" | "publishing" | "invites" | "team" | "review";
 
 export type NotificationFilter = "all" | NotificationCategory;
 
@@ -68,10 +71,16 @@ const NOTIFICATION_CATEGORY_ORDER: Record<NotificationCategory, number> = {
   accounts: 1,
   invites: 2,
   team: 3,
+  review: 4,
 };
 
 export function getNotificationFilter(rawValue: string | undefined): NotificationFilter {
-  if (rawValue === "accounts" || rawValue === "publishing" || rawValue === "invites") {
+  if (
+    rawValue === "accounts"
+    || rawValue === "publishing"
+    || rawValue === "invites"
+    || rawValue === "review"
+  ) {
     return rawValue;
   }
 
@@ -92,6 +101,8 @@ export function getNotificationCategoryLabel(category: NotificationCategory) {
       return "Invites";
     case "team":
       return "Team";
+    case "review":
+      return "Review";
   }
 }
 
@@ -141,8 +152,31 @@ function getNotificationActivityLabel(params: {
       return `Revoked ${relative}`;
     case "team-changes":
       return `Updated ${relative}`;
+    case "review-requests":
+      return `Updated ${relative}`;
     default:
       return relative;
+  }
+}
+
+function getReviewPlatformLabel(platform: string) {
+  switch (platform) {
+    case "x":
+      return "X";
+    case "linkedin":
+      return "LinkedIn";
+    case "instagram":
+      return "Instagram";
+    case "facebook":
+      return "Facebook";
+    case "threads":
+      return "Threads";
+    case "tiktok":
+      return "TikTok";
+    case "youtube":
+      return "YouTube";
+    default:
+      return platform;
   }
 }
 
@@ -308,6 +342,11 @@ function getNotificationGroups(items: WorkspaceNotificationItem[]): WorkspaceNot
       title: "Team access changes",
       description: "Stay current on accepted invites and workspace role changes.",
     },
+    {
+      id: "review",
+      title: "Approval queue",
+      description: "Review and approve channel versions before they are scheduled.",
+    },
   ] as const)
     .map((group) => {
       const groupItems = grouped.get(group.id) ?? [];
@@ -351,6 +390,14 @@ export function buildWorkspaceNotifications(params: {
   publishingState: Awaited<ReturnType<typeof getQueueWorkspaceState>>;
   invitations: Awaited<ReturnType<typeof getWorkspaceInvitationsState>>;
   activityEvents?: WorkspaceActivityEventRecord[];
+  reviewItems?: Array<{
+    id: number;
+    updatedAt: Date;
+    reviewSummary: {
+      readyForReviewCount: number;
+      waitingOnPlatforms: string[];
+    };
+  }>;
   now: Date;
   workspaceRole: WorkspaceRole | null;
   notificationStates?: WorkspaceNotificationPersistenceState[];
@@ -410,6 +457,8 @@ export function buildWorkspaceNotifications(params: {
     event.eventType === "workspace_left" ||
     event.eventType === "ownership_transferred",
   );
+  const reviewItems =
+    params.workspaceRole === "owner" ? params.reviewItems ?? [] : [];
 
   const items = applyNotificationStates({
     items: [
@@ -628,6 +677,36 @@ export function buildWorkspaceNotifications(params: {
             }),
           ]
         : []),
+      ...(reviewItems.length > 0
+        ? [
+            createNotificationItem({
+              kind: "review-requests",
+              category: "review",
+              href: "/content?status=review",
+              title:
+                reviewItems.length === 1
+                  ? "1 post needs approval"
+                  : `${reviewItems.length} posts need approval`,
+              copy:
+                reviewItems.length === 1
+                  ? reviewItems[0]!.reviewSummary.waitingOnPlatforms.length > 0
+                    ? `Waiting on ${reviewItems[0]!.reviewSummary.waitingOnPlatforms
+                        .map(getReviewPlatformLabel)
+                        .join(", ")} before this post can be scheduled.`
+                    : "A post is waiting on approval before it can be scheduled."
+                  : "Open the review queue to approve the channel versions that are blocking scheduling.",
+              ctaLabel: "Open review queue",
+              count: reviewItems.length,
+              tone: "warning",
+              now: params.now,
+              activityAt: reviewItems[0]?.updatedAt ?? null,
+              scopeTokens: reviewItems.map(
+                (item) =>
+                  `${item.id}:${item.updatedAt.toISOString()}:${item.reviewSummary.waitingOnPlatforms.join(",")}`,
+              ),
+            }),
+          ]
+        : []),
     ],
     notificationStates: params.notificationStates ?? [],
   });
@@ -702,7 +781,7 @@ async function getWorkspaceNotificationStateMap(params: {
 
 export async function getWorkspaceNotificationsState() {
   const workspace = await requireCurrentUserWorkspaceAccess();
-  const [connectionsState, publishingState, invitations, activityEvents] = await Promise.all([
+  const [connectionsState, publishingState, invitations, activityEvents, reviewState] = await Promise.all([
     getConnectionsWorkspaceState(),
     getQueueWorkspaceState(),
     getWorkspaceInvitationsState(),
@@ -721,6 +800,9 @@ export async function getWorkspaceNotificationsState() {
           limit: 50,
         })
       : Promise.resolve([]),
+    workspace.role === "owner"
+      ? getContentWorkspaceState({ status: "review" })
+      : Promise.resolve({ status: "empty", message: "No review work" } as const),
   ]);
 
   const baseState = buildWorkspaceNotifications({
@@ -728,6 +810,7 @@ export async function getWorkspaceNotificationsState() {
     publishingState,
     invitations,
     activityEvents,
+    reviewItems: reviewState.status === "ready" ? reviewState.items : [],
     now: new Date(),
     workspaceRole: workspace.role,
     notificationStates: [],
@@ -746,6 +829,7 @@ export async function getWorkspaceNotificationsState() {
     publishingState,
     invitations,
     activityEvents,
+    reviewItems: reviewState.status === "ready" ? reviewState.items : [],
     now: new Date(),
     workspaceRole: workspace.role,
     notificationStates,

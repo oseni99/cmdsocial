@@ -1,10 +1,12 @@
 export type YouTubePrivacyStatus = "private" | "unlisted" | "public";
+export type VariantReviewState = "draft" | "ready_for_review" | "approved";
 export type YouTubePlaylistSelection = {
   connectedAccountId: number;
   playlistId: string;
 };
 
 export type VariantSettings = {
+  reviewState?: VariantReviewState;
   tiktokPhotoAutoAddMusic?: boolean;
   youtubePrivacyStatus?: YouTubePrivacyStatus;
   youtubePlaylistSelection?: YouTubePlaylistSelection;
@@ -18,6 +20,14 @@ export function normalizeVariantSettings(
   }
 
   const normalized: VariantSettings = {};
+
+  if (
+    settings.reviewState === "draft"
+    || settings.reviewState === "ready_for_review"
+    || settings.reviewState === "approved"
+  ) {
+    normalized.reviewState = settings.reviewState;
+  }
 
   if (typeof settings.tiktokPhotoAutoAddMusic === "boolean") {
     normalized.tiktokPhotoAutoAddMusic = settings.tiktokPhotoAutoAddMusic;
@@ -58,6 +68,12 @@ export function isTikTokPhotoAutoAddMusicEnabled(
   settings: Record<string, unknown> | VariantSettings | null | undefined,
 ) {
   return normalizeVariantSettings(settings).tiktokPhotoAutoAddMusic !== false;
+}
+
+export function getVariantReviewState(
+  settings: Record<string, unknown> | VariantSettings | null | undefined,
+): VariantReviewState {
+  return normalizeVariantSettings(settings).reviewState ?? "draft";
 }
 
 export function getYouTubePrivacyStatus(

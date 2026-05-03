@@ -12,6 +12,7 @@ import {
   transferWorkspaceOwnership,
   updateWorkspaceLogo,
   updateWorkspaceMemberRole,
+  updateWorkspaceReviewPolicy,
 } from "../workspace/actions";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
@@ -313,6 +314,48 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 {isStarterName
                   ? "Only workspace admins can replace the starter workspace name and adjust identity."
                   : "Only workspace admins can update this workspace identity."}
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <div>
+              <h2 className="settings-card__title">Review Workflow</h2>
+              <p className="settings-card__description">
+                Decide whether channel versions need admin approval before they can be scheduled.
+              </p>
+            </div>
+          </div>
+          {isOwner ? (
+            <form action={updateWorkspaceReviewPolicy} className="settings-note-row">
+              <label className="field" style={{ maxWidth: "28rem", width: "100%" }}>
+                <span className="field__label">Approval policy</span>
+                <select
+                  className="field__input"
+                  defaultValue={state.workspace.requireReviewApproval ? "required" : "optional"}
+                  name="reviewPolicy"
+                >
+                  <option value="optional">Approval optional</option>
+                  <option value="required">Require approval before scheduling</option>
+                </select>
+              </label>
+              <p className="table__copy">
+                Optional workspaces can schedule ready channel versions without approval. Required workspaces keep review as a firm checkpoint before anything gets queued.
+              </p>
+              <div>
+                <button className="button" type="submit">
+                  Save workflow
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="settings-note-row">
+              <p className="table__copy">
+                {state.workspace.requireReviewApproval
+                  ? "This workspace requires admin approval before channel versions can be scheduled."
+                  : "This workspace keeps approval optional, so ready channel versions can be scheduled without admin signoff."}
               </p>
             </div>
           )}

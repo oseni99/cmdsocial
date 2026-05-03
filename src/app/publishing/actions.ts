@@ -7,6 +7,10 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db/client";
 import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 import { connectedAccounts, contentItems, publicationMedia, publications, variants } from "@/lib/db/schema";
+import {
+  findExistingExactDuplicatePublicationKeys,
+  getExactDuplicatePublicationKey,
+} from "@/lib/publishing/exact-duplicate-guards";
 import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 
@@ -24,6 +28,18 @@ function buildPublishingPath(
   }
 
   return `/publishing?${searchParams.toString()}`;
+}
+
+function isPublicationExactDuplicateConstraintError(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const candidate = error as { code?: string; constraint?: string };
+  return (
+    candidate.code === "23505"
+    && candidate.constraint === "publications_variant_connected_account_scheduled_for_unique"
+  );
 }
 
 export async function retryPublicationNow(formData: FormData) {
@@ -48,6 +64,8 @@ export async function retryPublicationNow(formData: FormData) {
       publicationId: publications.id,
       publicationStatus: publications.status,
       contentItemId: contentItems.id,
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
     })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -142,6 +160,8 @@ export async function cancelPublication(formData: FormData) {
       publicationId: publications.id,
       publicationStatus: publications.status,
       contentItemId: contentItems.id,
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
     })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -263,6 +283,8 @@ export async function reschedulePublication(formData: FormData) {
       publicationId: publications.id,
       publicationStatus: publications.status,
       contentItemId: contentItems.id,
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
     })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -307,40 +329,82 @@ export async function reschedulePublication(formData: FormData) {
     );
   }
 
-  await db
-    .update(publications)
-    .set({
-      status: "scheduled",
-      scheduledFor,
-      nextRetryAt: getInitialPublicationAttemptAt({
-        scheduledFor,
-        mediaKinds: mediaRows.map((media) => media.kind),
-      }),
-      processingStartedAt: null,
-      processingWorkerId: null,
-      lastErrorCode: null,
-      lastErrorMessage: null,
-      updatedAt: new Date(),
-    })
-    .where(eq(publications.id, publicationId));
-
-  await appendPublicationEvent({
-    publicationId,
-    fromStatus: publication.publicationStatus as
-      | "scheduled"
-      | "publishing"
-      | "published"
-      | "failed"
-      | "reconnect_needed"
-      | "canceled",
-    toStatus: "scheduled",
-    reasonCode: "publication_rescheduled",
-    reasonMessage: "A user changed the publish time from Publishing.",
-    actorType: "user",
-    metadata: {
-      scheduledFor: scheduledFor.toISOString(),
-    },
+  const duplicateScheduleKeys = await findExistingExactDuplicatePublicationKeys({
+    candidates: [
+      {
+        variantId: publication.variantId,
+        connectedAccountId: publication.connectedAccountId,
+      },
+    ],
+    excludePublicationIds: [publicationId],
+    scheduledFor,
   });
+
+  if (
+    duplicateScheduleKeys.has(
+      getExactDuplicatePublicationKey({
+        variantId: publication.variantId,
+        connectedAccountId: publication.connectedAccountId,
+      }),
+    )
+  ) {
+    redirect(
+      buildPublishingPath(
+        "error",
+        "This post is already scheduled for that exact account and time.",
+        returnStatus,
+      ),
+    );
+  }
+
+  try {
+    await db
+      .update(publications)
+      .set({
+        status: "scheduled",
+        scheduledFor,
+        nextRetryAt: getInitialPublicationAttemptAt({
+          scheduledFor,
+          mediaKinds: mediaRows.map((media) => media.kind),
+        }),
+        processingStartedAt: null,
+        processingWorkerId: null,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(publications.id, publicationId));
+
+    await appendPublicationEvent({
+      publicationId,
+      fromStatus: publication.publicationStatus as
+        | "scheduled"
+        | "publishing"
+        | "published"
+        | "failed"
+        | "reconnect_needed"
+        | "canceled",
+      toStatus: "scheduled",
+      reasonCode: "publication_rescheduled",
+      reasonMessage: "A user changed the publish time from Publishing.",
+      actorType: "user",
+      metadata: {
+        scheduledFor: scheduledFor.toISOString(),
+      },
+    });
+  } catch (error) {
+    if (isPublicationExactDuplicateConstraintError(error)) {
+      redirect(
+        buildPublishingPath(
+          "error",
+          "This post is already scheduled for that exact account and time.",
+          returnStatus,
+        ),
+      );
+    }
+
+    throw error;
+  }
 
   revalidatePath("/publishing");
   revalidatePath(`/content/${publication.contentItemId}`);

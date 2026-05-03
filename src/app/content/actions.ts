@@ -6,6 +6,10 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import {
+  getVariantReviewState,
+  normalizeVariantSettings,
+} from "@/lib/content/variant-settings";
+import {
   parseContentListStatus,
   parsePositiveInteger,
   type ValidContentListStatus,
@@ -17,6 +21,7 @@ import {
   variants,
 } from "@/lib/db/schema";
 import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
+import { appendWorkspaceActivityEvents } from "@/lib/workspaces/activity-events";
 
 type FeedbackKind = "success" | "error";
 
@@ -443,6 +448,129 @@ export async function duplicateContent(formData: FormData) {
     buildContentEditorPath(duplicatedContent.id, {
       message:
         "Content duplicated. Variants and remembered accounts were copied, but schedules and publishing history were left behind.",
+    }),
+  );
+}
+
+export async function approveContentReviewItems(formData: FormData) {
+  const db = getDb();
+  const workspace = await requireWorkspaceWriteAccess();
+  const contentId = parsePositiveInteger(readText(formData, "contentId"));
+
+  if (workspace.role !== "owner") {
+    redirect(
+      buildContentListPath({
+        feedback: "error",
+        message: "Only workspace admins can approve channel versions.",
+      }),
+    );
+  }
+
+  if (contentId === null) {
+    redirect(
+      buildContentListPath({
+        feedback: "error",
+        message: "We could not find the post you tried to approve.",
+      }),
+    );
+  }
+
+  const variantRows = await db
+    .select({
+      id: variants.id,
+      platform: variants.platform,
+      status: variants.status,
+      validationIssues: variants.validationIssues,
+      settings: variants.settings,
+    })
+    .from(variants)
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .where(
+      and(
+        eq(contentItems.id, contentId),
+        eq(contentItems.workspaceId, workspace.id),
+        isNull(contentItems.archivedAt),
+      ),
+    );
+
+  if (variantRows.length === 0) {
+    redirect(
+      buildContentListPath({
+        feedback: "error",
+        message: "That post is no longer available in this workspace.",
+      }),
+    );
+  }
+
+  const approvableVariants = variantRows.filter(
+    (row) =>
+      row.status === "ready"
+      && (row.validationIssues?.length ?? 0) === 0
+      && getVariantReviewState(row.settings) === "ready_for_review",
+  );
+
+  if (approvableVariants.length === 0) {
+    redirect(
+      buildContentListPath({
+        feedback: "error",
+        message: "This post has no review-ready channel versions left to approve.",
+      }),
+    );
+  }
+
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    for (const variant of approvableVariants) {
+      await tx
+        .update(variants)
+        .set({
+          settings: {
+            ...normalizeVariantSettings(variant.settings),
+            reviewState: "approved",
+          },
+          updatedAt: now,
+        })
+        .where(eq(variants.id, variant.id));
+    }
+
+    await tx
+      .update(contentItems)
+      .set({
+        updatedAt: now,
+      })
+      .where(eq(contentItems.id, contentId));
+
+    await appendWorkspaceActivityEvents(
+      tx,
+      approvableVariants.map((variant) => ({
+        workspaceId: workspace.id,
+        eventType: "content_review_approved" as const,
+        actorUserId: workspace.currentUserId,
+        metadata: {
+          contentItemId: contentId,
+          variantId: variant.id,
+          platform: variant.platform,
+          fromReviewState: "ready_for_review",
+          toReviewState: "approved",
+          source: "content_list",
+        },
+      })),
+    );
+  });
+
+  revalidatePath("/content");
+  revalidatePath(`/content/${contentId}`);
+  revalidatePath("/notifications");
+  revalidatePath("/dashboard");
+
+  redirect(
+    buildContentListPath({
+      feedback: "success",
+      message:
+        approvableVariants.length === 1
+          ? "Approved 1 channel version from the review queue."
+          : `Approved ${approvableVariants.length} channel versions from the review queue.`,
     }),
   );
 }

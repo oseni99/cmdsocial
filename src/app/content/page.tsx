@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import {
+  approveContentReviewItems,
   createContent,
   deleteContent,
   setContentStatus,
@@ -25,7 +26,7 @@ type ContentListPageProps = {
   searchParams?: Promise<RouteSearchParams>;
 };
 
-type ContentListStatus = "all" | "archived" | "draft" | "ready";
+type ContentListStatus = "all" | "archived" | "draft" | "ready" | "review";
 type ContentListSort = "oldest" | "recent";
 type ContentListTargets = "all" | "with";
 
@@ -36,6 +37,29 @@ function formatTimestamp(date: Date) {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+function formatRelativeTimestamp(date: Date) {
+  const diffMs = date.getTime() - Date.now();
+  const diffMinutes = Math.round(diffMs / 60000);
+  const absMinutes = Math.abs(diffMinutes);
+
+  if (absMinutes < 1) {
+    return "just now";
+  }
+
+  if (absMinutes < 60) {
+    return diffMinutes > 0 ? `in ${absMinutes}m` : `${absMinutes}m ago`;
+  }
+
+  const absHours = Math.round(absMinutes / 60);
+
+  if (absHours < 24) {
+    return diffMinutes > 0 ? `in ${absHours}h` : `${absHours}h ago`;
+  }
+
+  const absDays = Math.round(absHours / 24);
+  return diffMinutes > 0 ? `in ${absDays}d` : `${absDays}d ago`;
 }
 
 function getContentLabel(title: string | null, body: string) {
@@ -65,7 +89,9 @@ function getContentPreview(body: string) {
 }
 
 function normalizeContentListStatus(value: string | undefined): ContentListStatus {
-  return value === "draft" || value === "ready" || value === "archived" ? value : "all";
+  return value === "draft" || value === "ready" || value === "review" || value === "archived"
+    ? value
+    : "all";
 }
 
 function normalizeContentListSort(value: string | undefined): ContentListSort {
@@ -179,6 +205,79 @@ function getStatusCardClassName(status: "draft" | "ready" | "archived") {
   }
 
   return "content-library-card content-library-card--draft";
+}
+
+function getReviewSummaryLabel(params: {
+  approvedCount: number;
+  readyForReviewCount: number;
+  waitingOnPlatforms: TargetPlatform[];
+}) {
+  if (params.readyForReviewCount > 0) {
+    const waitingOn = params.waitingOnPlatforms
+      .map((platform) => {
+        switch (platform) {
+          case "x":
+            return "X";
+          case "linkedin":
+            return "LinkedIn";
+          case "instagram":
+            return "Instagram";
+          case "facebook":
+            return "Facebook";
+          case "threads":
+            return "Threads";
+          case "tiktok":
+            return "TikTok";
+          case "youtube":
+            return "YouTube";
+        }
+      })
+      .join(", ");
+
+    return waitingOn
+      ? `Waiting on: ${waitingOn}`
+      : `${params.readyForReviewCount} ready for review`;
+  }
+
+  if (params.approvedCount > 0) {
+    return `${params.approvedCount} approved`;
+  }
+
+  return "No approvals yet";
+}
+
+function getReviewSummaryTone(params: {
+  approvedCount: number;
+  readyForReviewCount: number;
+}) {
+  if (params.readyForReviewCount > 0) {
+    return "content-library-draft-pill";
+  }
+
+  if (params.approvedCount > 0) {
+    return "content-library-draft-pill";
+  }
+
+  return "content-library-draft-pill";
+}
+
+function getReviewAttributionLabel(params: {
+  approvedCount: number;
+  readyForReviewCount: number;
+  latestRequestedAt: Date | null;
+  latestRequestedBy: string | null;
+  latestApprovedAt: Date | null;
+  latestApprovedBy: string | null;
+}) {
+  if (params.readyForReviewCount > 0 && params.latestRequestedAt && params.latestRequestedBy) {
+    return `Sent for review by ${params.latestRequestedBy} ${formatRelativeTimestamp(params.latestRequestedAt)}`;
+  }
+
+  if (params.approvedCount > 0 && params.latestApprovedAt && params.latestApprovedBy) {
+    return `Approved by ${params.latestApprovedBy} ${formatRelativeTimestamp(params.latestApprovedAt)}`;
+  }
+
+  return null;
 }
 
 function getVisibleTargets(
@@ -312,6 +411,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
     targets: activeTargets,
   });
   const isReadOnly = state.status === "ready" && state.workspace.role === "viewer";
+  const canApproveFromList = state.status === "ready" && state.workspace.role === "owner";
   const connectionsState = state.status === "ready" ? await getConnectionsWorkspaceState() : null;
   const feedback = getSingleSearchParam(resolvedSearchParams, "feedback");
   const message = getSingleSearchParam(resolvedSearchParams, "message");
@@ -328,7 +428,13 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
     state.status === "ready"
       ? state.summary.archived
       : 0;
+  const readyForReviewCount =
+    state.status === "ready"
+      ? state.summary.readyForReview
+      : 0;
   const totalCount = state.status === "ready" ? state.summary.total : 0;
+  const requireReviewApproval =
+    state.status === "ready" ? state.workspace.requireReviewApproval : false;
   const publishedThisWeekCount = 0;
   const firstRunGuidance =
     state.status === "ready" && connectionsState?.status === "ready"
@@ -485,6 +591,17 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
               label="Drafts"
             />
             <StatusPill
+              active={activeStatus === "review"}
+              count={readyForReviewCount}
+              href={buildContentListHref({
+                q: query,
+                sort: activeSort,
+                status: "review",
+                targets: activeTargets,
+              })}
+              label="Needs review"
+            />
+            <StatusPill
               active={activeStatus === "ready"}
               count={readyCount}
               href={buildContentListHref({
@@ -578,6 +695,11 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                 {totalCount} post{totalCount === 1 ? "" : "s"} total. {draftCount} draft
                 {draftCount === 1 ? "" : "s"} - {readyCount} ready to publish.
               </p>
+              <p className="table__subcopy">
+                {requireReviewApproval
+                  ? "This workspace requires admin approval before channel versions can be scheduled."
+                  : "This workspace keeps approval optional, so ready channel versions can be scheduled without admin signoff."}
+              </p>
             </div>
           </div>
 
@@ -594,12 +716,26 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                 return (
                 <article className={getStatusCardClassName(contentItem.status)} key={contentItem.id}>
                   <div className="content-library-card__top">
-                    <h3 className="content-library-card__title">
-                      {getContentLabel(contentItem.title, contentItem.body)}
-                    </h3>
-                    <span className="content-library-draft-pill">
-                      {getStatusLabel(contentItem.status)}
-                    </span>
+                    <div>
+                      <h3 className="content-library-card__title">
+                        {getContentLabel(contentItem.title, contentItem.body)}
+                      </h3>
+                      <p className="content-library-card__meta" style={{ marginTop: "0.35rem" }}>
+                        {getReviewSummaryLabel(contentItem.reviewSummary)}
+                      </p>
+                    </div>
+                    <div style={{ display: "grid", gap: "0.45rem", justifyItems: "end" }}>
+                      <span className="content-library-draft-pill">
+                        {getStatusLabel(contentItem.status)}
+                      </span>
+                      <span className={getReviewSummaryTone(contentItem.reviewSummary)}>
+                        {contentItem.reviewSummary.readyForReviewCount > 0
+                          ? "Needs review"
+                          : contentItem.reviewSummary.approvedCount > 0
+                            ? "Approved"
+                            : "Draft workflow"}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="content-library-card__body">
@@ -608,6 +744,11 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                       Edited {formatTimestamp(contentItem.updatedAt)} • {contentItem.variantCount} variant
                       {contentItem.variantCount === 1 ? "" : "s"}
                     </p>
+                    {getReviewAttributionLabel(contentItem.reviewSummary) ? (
+                      <p className="content-library-card__meta">
+                        {getReviewAttributionLabel(contentItem.reviewSummary)}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="content-library-card__targets">
@@ -656,6 +797,14 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                           <Link className="content-library-card__edit-button" href={`/content/${contentItem.id}`}>
                             Edit
                           </Link>
+                          {canApproveFromList && contentItem.reviewSummary.readyForReviewCount > 0 ? (
+                            <form action={approveContentReviewItems}>
+                              <input name="contentId" type="hidden" value={contentItem.id} />
+                              <button className="content-library-card__ready-button" type="submit">
+                                Approve waiting
+                              </button>
+                            </form>
+                          ) : null}
                           {contentItem.status !== "ready" ? (
                             <form action={setContentStatus}>
                               <input name="contentId" type="hidden" value={contentItem.id} />

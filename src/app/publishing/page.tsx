@@ -26,6 +26,11 @@ import {
 } from "@/lib/db/schema";
 import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
 import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+import {
+  findExistingExactDuplicatePublicationKeys,
+  getExactDuplicatePublicationKey,
+  getIntraBatchExactDuplicateKeys,
+} from "@/lib/publishing/exact-duplicate-guards";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import {
   getQueueWorkerHeartbeatStatus,
@@ -127,6 +132,39 @@ export function getPublicationEventTransitionLabel(event: {
   }
 
   return `${event.fromStatus} → ${event.toStatus}`;
+}
+
+export function getPublicationHistoryStatusDetail(publication: {
+  status: PublicationItem["status"];
+  connectionLabel: string;
+  lastErrorMessage: string | null;
+  latestAttempt?: {
+    errorMessage: string | null;
+  } | null;
+  recentEvents?: Array<{
+    reasonMessage: string | null;
+  }> | null;
+}) {
+  if (publication.status === "failed") {
+    return (
+      publication.lastErrorMessage ??
+      publication.latestAttempt?.errorMessage ??
+      "This post did not finish sending the first time."
+    );
+  }
+
+  if (publication.status === "reconnect_needed") {
+    return `${publication.connectionLabel} needs to be reconnected before this post can continue.`;
+  }
+
+  if (publication.status === "canceled") {
+    return (
+      publication.recentEvents?.[0]?.reasonMessage ??
+      "This post is paused. Reschedule it when you want it back in the queue."
+    );
+  }
+
+  return null;
 }
 
 function formatDate(date: Date | null) {
@@ -300,6 +338,45 @@ function getPublishingTitle(attentionCount: number) {
   return "Your publishing queue is healthy.";
 }
 
+export function getPublishingQueueHealthHint(params: {
+  overdueScheduled: number;
+  stalePublishing: number;
+  activeWorkerCount: number;
+  staleWorkerCount: number;
+}) {
+  if (params.stalePublishing > 0) {
+    return {
+      title: "Sending looks stuck",
+      copy:
+        params.activeWorkerCount > 0
+          ? `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"} have been sending for too long. Open Publishing History and review the stuck items before they pile up.`
+          : `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"} look stuck right now. Review the queue and get delivery moving again before more posts stall.`,
+    };
+  }
+
+  if (params.overdueScheduled > 0) {
+    const postLabel = `${params.overdueScheduled} scheduled post${params.overdueScheduled === 1 ? "" : "s"}`;
+    const verb = params.overdueScheduled === 1 ? "is" : "are";
+
+    return {
+      title: "Scheduled posts are waiting",
+      copy:
+        params.activeWorkerCount > 0
+          ? `${postLabel} missed ${params.overdueScheduled === 1 ? "its" : "their"} expected send window. Open Publishing History and reschedule or retry the ones that still matter.`
+          : `${postLabel} ${verb} overdue right now. Review the queue and get delivery moving again so these posts can go out.`,
+    };
+  }
+
+  if (params.staleWorkerCount > 0 && params.activeWorkerCount === 0) {
+    return {
+      title: "Delivery looks paused",
+      copy: "Publishing is quiet right now, but new scheduled posts may not move until delivery is active again. Check the queue before the next post is due.",
+    };
+  }
+
+  return null;
+}
+
 function PublishingCheckIcon() {
   return (
     <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
@@ -330,6 +407,18 @@ function buildPublishingPath(feedback: "success" | "error", message: string) {
   return `/publishing?${searchParams.toString()}`;
 }
 
+function isPublicationExactDuplicateConstraintError(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const candidate = error as { code?: string; constraint?: string };
+  return (
+    candidate.code === "23505"
+    && candidate.constraint === "publications_variant_connected_account_scheduled_for_unique"
+  );
+}
+
 function getSelectedPublicationIds(formData: FormData) {
   return Array.from(
     new Set(
@@ -358,6 +447,8 @@ async function bulkPausePublications(formData: FormData) {
       publicationId: publications.id,
       publicationStatus: publications.status,
       contentItemId: contentItems.id,
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
     })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -460,6 +551,8 @@ async function bulkReschedulePublications(formData: FormData) {
       publicationId: publications.id,
       publicationStatus: publications.status,
       contentItemId: contentItems.id,
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
     })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -489,6 +582,49 @@ async function bulkReschedulePublications(formData: FormData) {
     );
   }
 
+  const intraBatchDuplicateKeys = getIntraBatchExactDuplicateKeys(
+    eligibleRows.map((row) => ({
+      variantId: row.variantId,
+      connectedAccountId: row.connectedAccountId,
+    })),
+  );
+
+  if (intraBatchDuplicateKeys.size > 0) {
+    redirect(
+      buildPublishingPath(
+        "error",
+        "This selection includes duplicate posts for the same account. Reschedule them one at a time or choose a different set.",
+      ),
+    );
+  }
+
+  const existingDuplicateKeys = await findExistingExactDuplicatePublicationKeys({
+    candidates: eligibleRows.map((row) => ({
+      variantId: row.variantId,
+      connectedAccountId: row.connectedAccountId,
+    })),
+    excludePublicationIds: eligibleRows.map((row) => row.publicationId),
+    scheduledFor,
+  });
+
+  if (
+    eligibleRows.some((row) =>
+      existingDuplicateKeys.has(
+        getExactDuplicatePublicationKey({
+          variantId: row.variantId,
+          connectedAccountId: row.connectedAccountId,
+        }),
+      ),
+    )
+  ) {
+    redirect(
+      buildPublishingPath(
+        "error",
+        "One or more selected posts are already scheduled for that exact account and time.",
+      ),
+    );
+  }
+
   const mediaRows = await db
     .select({
       publicationId: publicationMedia.publicationId,
@@ -507,48 +643,61 @@ async function bulkReschedulePublications(formData: FormData) {
     new Map(),
   );
 
-  await Promise.all(
-    eligibleRows.map((row) =>
-      db
-        .update(publications)
-        .set({
-          status: "scheduled",
-          scheduledFor,
-          nextRetryAt: getInitialPublicationAttemptAt({
+  try {
+    await Promise.all(
+      eligibleRows.map((row) =>
+        db
+          .update(publications)
+          .set({
+            status: "scheduled",
             scheduledFor,
-            mediaKinds: mediaByPublication.get(row.publicationId) ?? [],
-          }),
-          processingStartedAt: null,
-          processingWorkerId: null,
-          lastErrorCode: null,
-          lastErrorMessage: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(publications.id, row.publicationId)),
-    ),
-  );
+            nextRetryAt: getInitialPublicationAttemptAt({
+              scheduledFor,
+              mediaKinds: mediaByPublication.get(row.publicationId) ?? [],
+            }),
+            processingStartedAt: null,
+            processingWorkerId: null,
+            lastErrorCode: null,
+            lastErrorMessage: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(publications.id, row.publicationId)),
+      ),
+    );
 
-  await Promise.all(
-    eligibleRows.map((row) =>
-      appendPublicationEvent({
-        publicationId: row.publicationId,
-        fromStatus: row.publicationStatus as
-          | "scheduled"
-          | "publishing"
-          | "published"
-          | "failed"
-          | "reconnect_needed"
-          | "canceled",
-        toStatus: "scheduled",
-        reasonCode: "publication_rescheduled",
-        reasonMessage: "A user changed the publish time from the Publishing dashboard.",
-        actorType: "user",
-        metadata: {
-          scheduledFor: scheduledFor.toISOString(),
-        },
-      }),
-    ),
-  );
+    await Promise.all(
+      eligibleRows.map((row) =>
+        appendPublicationEvent({
+          publicationId: row.publicationId,
+          fromStatus: row.publicationStatus as
+            | "scheduled"
+            | "publishing"
+            | "published"
+            | "failed"
+            | "reconnect_needed"
+            | "canceled",
+          toStatus: "scheduled",
+          reasonCode: "publication_rescheduled",
+          reasonMessage: "A user changed the publish time from the Publishing dashboard.",
+          actorType: "user",
+          metadata: {
+            scheduledFor: scheduledFor.toISOString(),
+          },
+        }),
+      ),
+    );
+  } catch (error) {
+    if (isPublicationExactDuplicateConstraintError(error)) {
+      redirect(
+        buildPublishingPath(
+          "error",
+          "One or more selected posts are already scheduled for that exact account and time.",
+        ),
+      );
+    }
+
+    throw error;
+  }
 
   revalidatePath("/publishing");
   revalidatePath("/content");
@@ -889,6 +1038,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
         variantBody: publication.variantBody,
       }),
       snippet: getBodyPreview(publication.variantBody, 110),
+      statusDetail: getPublicationHistoryStatusDetail(publication),
       status: publication.status,
       timeIso: (publication.publishedAt ?? publication.scheduledFor).toISOString(),
       owner: state.status === "ready"
@@ -906,6 +1056,15 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           nextUp.scheduledFor,
         )}.`
       : "Nothing is queued right now. Your next scheduled post will appear here once it is ready.";
+  const queueHealthHint =
+    workerHealth && workerHeartbeat
+      ? getPublishingQueueHealthHint({
+          overdueScheduled: workerHealth.overdueScheduled,
+          stalePublishing: workerHealth.stalePublishing,
+          activeWorkerCount: workerHeartbeat.activeWorkerCount,
+          staleWorkerCount: workerHeartbeat.staleWorkerCount,
+        })
+      : null;
   const targetTimezone = session?.timezone ?? "America/Chicago";
   const readOnlyHeroPrimaryAction = attentionCount > 0
     ? { href: "/notifications", label: "Review open issues" }
@@ -1020,6 +1179,13 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
               {feedback === "error" ? "Publishing needs attention" : "Publishing updated"}
             </p>
             <p className="feedback-banner__copy">{message}</p>
+          </section>
+        ) : null}
+
+        {queueHealthHint ? (
+          <section className="panel feedback-banner feedback-banner--error">
+            <p className="feedback-banner__title">{queueHealthHint.title}</p>
+            <p className="feedback-banner__copy">{queueHealthHint.copy}</p>
           </section>
         ) : null}
 

@@ -1,0 +1,81 @@
+import { and, eq, inArray, notInArray } from "drizzle-orm";
+
+import { getDb } from "@/lib/db/client";
+import { publications } from "@/lib/db/schema";
+
+export type ExactDuplicatePublicationCandidate = {
+  connectedAccountId: number;
+  variantId: number;
+};
+
+type ExactDuplicatePublicationRow = ExactDuplicatePublicationCandidate & {
+  publicationId: number;
+};
+
+export function getExactDuplicatePublicationKey(candidate: ExactDuplicatePublicationCandidate) {
+  return `${candidate.variantId}:${candidate.connectedAccountId}`;
+}
+
+export function getIntraBatchExactDuplicateKeys(
+  candidates: ExactDuplicatePublicationCandidate[],
+) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+
+  for (const candidate of candidates) {
+    const key = getExactDuplicatePublicationKey(candidate);
+
+    if (seen.has(key)) {
+      duplicates.add(key);
+      continue;
+    }
+
+    seen.add(key);
+  }
+
+  return duplicates;
+}
+
+export async function findExistingExactDuplicatePublicationKeys(params: {
+  candidates: ExactDuplicatePublicationCandidate[];
+  excludePublicationIds?: number[];
+  scheduledFor: Date;
+}) {
+  if (params.candidates.length === 0) {
+    return new Set<string>();
+  }
+
+  const db = getDb();
+  const variantIds = Array.from(new Set(params.candidates.map((candidate) => candidate.variantId)));
+  const connectedAccountIds = Array.from(
+    new Set(params.candidates.map((candidate) => candidate.connectedAccountId)),
+  );
+  const excludePublicationIds = Array.from(new Set(params.excludePublicationIds ?? []));
+
+  const whereClause =
+    excludePublicationIds.length > 0
+      ? and(
+          inArray(publications.variantId, variantIds),
+          inArray(publications.connectedAccountId, connectedAccountIds),
+          eq(publications.scheduledFor, params.scheduledFor),
+          notInArray(publications.id, excludePublicationIds),
+        )
+      : and(
+          inArray(publications.variantId, variantIds),
+          inArray(publications.connectedAccountId, connectedAccountIds),
+          eq(publications.scheduledFor, params.scheduledFor),
+        );
+
+  const rows = await db
+    .select({
+      publicationId: publications.id,
+      variantId: publications.variantId,
+      connectedAccountId: publications.connectedAccountId,
+    })
+    .from(publications)
+    .where(whereClause);
+
+  return new Set(
+    rows.map((row: ExactDuplicatePublicationRow) => getExactDuplicatePublicationKey(row)),
+  );
+}

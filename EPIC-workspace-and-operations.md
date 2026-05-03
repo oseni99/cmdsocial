@@ -50,9 +50,9 @@ Today CMD Social already supports:
 
 Current weaknesses:
 
-- permissions still need polish beyond the first V1 slice
 - workspace identity is stronger, but still early
-- team actions now have a durable audit foundation, but not deeper workflow controls yet
+- review and approval now have a real V1, but richer collaboration is still later-stage
+- publishing safeguards are much stronger, but there is still room for future high-risk delivery polish
 
 ## Confirmed Gaps
 
@@ -91,7 +91,7 @@ Without lifecycle controls, workspaces accumulate and ownership becomes fragile.
 
 ### 3. Permissions Depth
 
-The current role model is still evolving into the clearer V1 structure the product needs.
+The current role model is now in a solid V1 place for this phase.
 
 V1 direction:
 
@@ -108,6 +108,13 @@ Meaning:
 Why it matters:
 
 Publishing products become risky fast when every collaborator is effectively an admin.
+
+What is now in place:
+
+- `Admin / Member / Viewer`
+- admin-only gates on workspace and connection management
+- real read-only behavior on core viewer surfaces
+- role-aware dashboard, settings, connections, content, and publishing UX
 
 ### 4. Workspace Identity
 
@@ -147,19 +154,7 @@ The moment multiple people share a workspace, accountability becomes a core trus
 
 These are the next highest-leverage product improvements.
 
-### A. Stronger Permission Model
-
-Build:
-
-- `Admin / Member / Viewer`
-- clear permission gates for admin-only areas
-- real read-only behavior for viewers on write surfaces
-
-Success looks like:
-
-- social teams can collaborate without giving every teammate full administrative control
-
-### B. Notifications And Attention Center
+### A. Notifications And Attention Center
 
 Status:
 
@@ -176,7 +171,7 @@ Success looks like:
 - users always know what needs attention now
 - the product has a consistent notification model for account, publishing, and invite issues
 
-### C. Workspace Lifecycle Controls
+### B. Workspace Lifecycle Controls
 
 Status:
 
@@ -198,7 +193,7 @@ Success looks like:
 
 These become more valuable once the `Now` items are in place.
 
-### D. Workspace Identity System
+### C. Workspace Identity System
 
 Status:
 
@@ -215,7 +210,7 @@ Success looks like:
 - switching workspaces feels immediate and safe
 - agency and multi-brand use becomes clearer
 
-### E. Invite Management Expansion
+### D. Invite Management Expansion
 
 Status:
 
@@ -236,17 +231,68 @@ Success looks like:
 
 These are valuable, but should not distract from operational maturity.
 
-### G. Review / Approval Flow
+### E. Review / Approval Flow
 
-Potential:
+Status:
 
-- draft
-- approved
-- scheduled
+- V1 is now in place
 
-This matters once collaboration gets denser.
+Recommended V1:
 
-### H. Personal Account 
+- `Draft`
+- `Ready for review`
+- `Approved`
+
+Initial meaning:
+
+- collaborators can prepare content without publishing it immediately
+- teammates get a clear handoff point before scheduling
+- stricter workspaces can require approval before scheduling or publishing
+
+What is now in place:
+
+- variant-level `Draft / Ready for review / Approved` workflow
+- member-to-admin review handoff
+- admin-only approvals
+- approval-aware content library states and review queue
+- review notifications in the shared attention model
+- list-level approval from Content
+- review-request and approval audit events
+- reviewer attribution in library and detail views
+- workspace-level policy for `approval optional` vs `approval required before scheduling`
+
+Why it matters:
+
+Teams can now collaborate with a real signoff step instead of relying only on raw permissions.
+
+Why it matters:
+
+Permissions answer who is allowed to act.
+Review / approval answers when work is actually ready to move forward.
+
+### F. Deeper Publishing Safeguards
+
+Status:
+
+- the first deeper safeguards pass is now largely in place
+
+What is now in place:
+
+- exact duplicate scheduling protection across schedule and reschedule paths
+- DB-level duplicate hardening for `variant + account + scheduled time`
+- stricter active-account-only scheduling
+- clearer schedule-panel guidance when accounts need attention
+- X-specific multi-account preflight truth in the editor and bulk scheduling
+- approval-policy truth in bulk scheduling
+- live X queue-conflict preflight in bulk scheduling
+- blocker reasons directly in Publishing history rows
+- top-level Publishing health guidance in plain delivery language
+
+Why it matters:
+
+Publishing trust depends on preventing avoidable mistakes before they happen and explaining blocked delivery clearly when something does go wrong.
+
+### G. Personal Account 
 
 Potential:
 
@@ -256,16 +302,6 @@ Potential:
 - security/account controls
 
 This is useful, but not more important than workspace operations right now.
-
-### I. Deeper Publishing Safeguards
-
-Potential:
-
-- duplicate schedule warnings
-- stronger preflight checks
-- approval gates for risky posts
-
-Some of this may emerge naturally from the action-required and permissions work.
 
 ## Non-Goals For This Phase
 
@@ -283,11 +319,12 @@ It is about making the existing workflow safer and more trustworthy.
 
 ## Suggested Implementation Order
 
-1. Stronger permissions
+1. Notifications and shared attention model
 2. Workspace lifecycle controls
 3. Workspace identity system
 4. Invite-management expansion
-5. Review / approval flow if collaboration density justifies it
+5. Review / approval flow
+6. Deeper publishing safeguards where approval or risky delivery needs them
 
 ## Open Questions
 
@@ -295,6 +332,7 @@ It is about making the existing workflow safer and more trustworthy.
 - Can a workspace exist without an owner temporarily, or must ownership always be continuous?
 - How much read-only context should viewers see before the UI starts feeling teasing instead of useful?
 - Should workspace identity start with initials + color only, before supporting logo upload?
+- What future publishing safeguards are worth building beyond the current preflight and duplicate-protection pass, and which of those belong in user-facing product copy versus admin/debug tooling?
 
 ## Decision Rule
 
@@ -308,11 +346,12 @@ If not, it is probably not the next most important thing in this phase.
 
 ### In Progress
 
-- permission-depth polish
+- epic status realignment after the first deeper publishing-safeguards pass
 
 ### Completed In This Phase
 
 - stronger permissions V1 (`Admin / Member / Viewer`)
+- permission-depth polish across dashboard, settings, connections, content, and publishing
 - workspace lifecycle controls
 - dashboard action-required widget
 - invite expiry notifications on the dashboard
@@ -330,8 +369,18 @@ If not, it is probably not the next most important thing in this phase.
 - invite-management expansion
 - invite resend / fresh-link regeneration
 - invite history and inline management feedback
+- review / approval V1
+- review queue and list-level approvals
+- review notifications, audit trail, and reviewer attribution
+- workspace-level approval policy and in-context policy UX
+- deeper publishing safeguards first pass
+- exact duplicate scheduling guards and DB uniqueness hardening
+- stricter active-account-only scheduling and account-state guidance
+- X-specific multi-account and queued-body safeguard truth in editor and bulk scheduling
+- publishing blocker details and queue-health guidance
 
 ### Up Next
 
-- permission-depth polish
-- evaluate `G. Review / Approval Flow` once collaboration gets denser
+- decide whether `F. Deeper Publishing Safeguards` is done enough for this phase or still needs one last targeted pass
+- sharpen what actually belongs next after safeguards: likely `G. Personal Account` or a new post-epic collaboration area
+- identify any genuinely high-value publishing-risk gaps that remain instead of continuing generic polish by inertia

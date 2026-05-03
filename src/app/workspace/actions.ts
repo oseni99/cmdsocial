@@ -197,6 +197,37 @@ export async function renameWorkspace(formData: FormData) {
   }));
 }
 
+export async function updateWorkspaceReviewPolicy(formData: FormData) {
+  const db = getDb();
+  const workspace = await requireWorkspaceOwner();
+  const requestedPolicy = getTrimmedFormValue(formData, "reviewPolicy");
+  const requireReviewApproval = requestedPolicy === "required";
+
+  if (workspace.requireReviewApproval === requireReviewApproval) {
+    redirect(buildWorkspacePath({
+      feedback: "success",
+      message: requireReviewApproval
+        ? "Approval is already required before scheduling."
+        : "Approval is already optional before scheduling.",
+    }));
+  }
+
+  await db
+    .update(workspaces)
+    .set({
+      requireReviewApproval,
+      updatedAt: new Date(),
+    })
+    .where(eq(workspaces.id, workspace.id));
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: requireReviewApproval
+      ? "Approval is now required before scheduling."
+      : "Approval is now optional before scheduling.",
+  }));
+}
+
 export async function updateWorkspaceLogo(formData: FormData) {
   const workspace = await requireWorkspaceOwner();
   const uploadedFile = formData.get("logo");

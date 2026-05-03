@@ -34,6 +34,7 @@ type PublishingHistoryRow = {
   id: number;
   title: string;
   snippet: string | null;
+  statusDetail: string | null;
   status: PublishingHistoryStatus;
   timeIso: string;
   owner: string;
@@ -368,6 +369,9 @@ export function PublishingHistoryTable({
                       <p className="publishing-history__post-title">{row.title}</p>
                       {row.snippet && row.snippet !== row.title ? (
                         <p className="publishing-history__post-copy">{row.snippet}</p>
+                      ) : null}
+                      {row.statusDetail ? (
+                        <p className="publishing-history__post-copy">{row.statusDetail}</p>
                       ) : null}
                     </div>
                   </td>

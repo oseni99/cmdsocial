@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { YouTubePlaylistOption } from "@/lib/connections/youtube-api";
-import type { YouTubePrivacyStatus } from "@/lib/content/variant-settings";
+import type {
+  VariantReviewState,
+  YouTubePrivacyStatus,
+} from "@/lib/content/variant-settings";
 
 import {
   autosaveVariant,
@@ -47,6 +50,7 @@ type PlatformEditorAutosaveFormProps = {
   activeVariantId: number | null;
   initialTitle: string;
   initialBody: string;
+  initialReviewState: VariantReviewState;
   initialTikTokPhotoMusicMode: "recommended" | "none";
   initialYouTubePrivacyStatus: YouTubePrivacyStatus;
   initialYouTubePlaylistId: string;
@@ -70,6 +74,9 @@ type PlatformEditorAutosaveFormProps = {
   scheduleErrorMessage: string | undefined;
   showScheduleAllError: boolean;
   scheduleAllErrorMessage: string | undefined;
+  canApprove: boolean;
+  requireReviewApproval: boolean;
+  unavailableAccountCount: number;
 };
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
@@ -83,6 +90,17 @@ type ScheduleSelectOption = {
   value: string;
   label: string;
 };
+
+export function getSchedulingAccountGuidance(params: {
+  activePlatform: EditorPlatform;
+  selectedConnectedAccountCount: number;
+}) {
+  if (params.activePlatform === "x" && params.selectedConnectedAccountCount > 1) {
+    return "Only one X account can be scheduled from this version. X may reject identical cross-account posts under its automation and spam rules, so choose one account or make distinct X versions.";
+  }
+
+  return null;
+}
 
 type SchedulePopoverSelectProps = {
   label: string;
@@ -433,6 +451,7 @@ function SchedulePopoverSelect({
 function buildSnapshot(
   title: string,
   body: string,
+  reviewState: VariantReviewState,
   connectedAccountIds: number[],
   tiktokPhotoMusicMode: TikTokPhotoMusicMode,
   youtubePrivacyStatus: YouTubePrivacyStatus,
@@ -442,6 +461,7 @@ function buildSnapshot(
   return JSON.stringify({
     title,
     body,
+    reviewState,
     connectedAccountIds: [...connectedAccountIds].sort((left, right) => left - right),
     tiktokPhotoMusicMode,
     youtubePrivacyStatus,
@@ -456,6 +476,10 @@ function buildPlatformPath(contentItemId: number, platform: EditorPlatform) {
 
 function getCompactAccountHandle(account: AvailableAccount) {
   return account.platformHandle?.trim() || account.accountLabel;
+}
+
+function getEditedReviewState(currentReviewState: VariantReviewState): VariantReviewState {
+  return currentReviewState === "draft" ? currentReviewState : "draft";
 }
 
 function getCompactAccountAvatar(account: AvailableAccount) {
@@ -685,6 +709,7 @@ export function PlatformEditorAutosaveForm({
   activeVariantId,
   initialTitle,
   initialBody,
+  initialReviewState,
   initialTikTokPhotoMusicMode,
   initialYouTubePrivacyStatus,
   initialYouTubePlaylistId,
@@ -702,9 +727,13 @@ export function PlatformEditorAutosaveForm({
   scheduleErrorMessage,
   showScheduleAllError,
   scheduleAllErrorMessage,
+  canApprove,
+  requireReviewApproval,
+  unavailableAccountCount,
 }: PlatformEditorAutosaveFormProps) {
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
+  const [reviewState, setReviewState] = useState<VariantReviewState>(initialReviewState);
   const [variantId, setVariantId] = useState<number | null>(activeVariantId);
   const [selectedConnectedAccountIds, setSelectedConnectedAccountIds] = useState(
     initialSelectedConnectedAccountIds,
@@ -726,6 +755,7 @@ export function PlatformEditorAutosaveForm({
     buildSnapshot(
       initialTitle,
       initialBody,
+      initialReviewState,
       initialSelectedConnectedAccountIds,
       initialTikTokPhotoMusicMode,
       initialYouTubePrivacyStatus,
@@ -750,6 +780,7 @@ export function PlatformEditorAutosaveForm({
       buildSnapshot(
         title,
         body,
+        reviewState,
         selectedConnectedAccountIds,
         tiktokPhotoMusicMode,
         youtubePrivacyStatus,
@@ -758,6 +789,7 @@ export function PlatformEditorAutosaveForm({
       ),
     [
       body,
+      reviewState,
       selectedConnectedAccountIds,
       tiktokPhotoMusicMode,
       title,
@@ -779,10 +811,15 @@ export function PlatformEditorAutosaveForm({
     [platformScheduleDate, platformScheduleTime],
   );
   const scheduleTimeOptions = useMemo(() => buildScheduleTimeOptions(), []);
+  const schedulingAccountGuidance = getSchedulingAccountGuidance({
+    activePlatform,
+    selectedConnectedAccountCount: selectedConnectedAccountIds.length,
+  });
 
   function updateDirtyState(
     nextTitle: string,
     nextBody: string,
+    nextReviewState: VariantReviewState,
     nextConnectedAccountIds: number[],
     nextTikTokPhotoMusicMode: TikTokPhotoMusicMode,
     nextYouTubePrivacyStatus: YouTubePrivacyStatus,
@@ -793,6 +830,7 @@ export function PlatformEditorAutosaveForm({
       buildSnapshot(
         nextTitle,
         nextBody,
+        nextReviewState,
         nextConnectedAccountIds,
         nextTikTokPhotoMusicMode,
         nextYouTubePrivacyStatus,
@@ -848,6 +886,7 @@ export function PlatformEditorAutosaveForm({
         platform: activePlatform,
         title,
         body,
+        reviewState,
         preferredConnectedAccountIds: selectedConnectedAccountIds,
         tiktokPhotoMusicMode,
         youtubePrivacyStatus,
@@ -890,6 +929,7 @@ export function PlatformEditorAutosaveForm({
     body,
     contentItemId,
     currentSnapshot,
+    reviewState,
     selectedConnectedAccountIds,
     tiktokPhotoMusicMode,
     title,
@@ -915,6 +955,7 @@ export function PlatformEditorAutosaveForm({
     <form action={upsertVariant} className="platform-editor-stack" id="platform-editor-form">
       <input name="contentItemId" type="hidden" value={contentItemId} />
       <input name="platform" type="hidden" value={activePlatform} />
+      <input name="reviewState" type="hidden" value={reviewState} />
       <input name="status" type="hidden" value="ready" />
       {variantId ? <input name="variantId" type="hidden" value={variantId} /> : null}
       <div className="platform-tabs" role="tablist" aria-label="Platform versions">
@@ -1086,6 +1127,45 @@ export function PlatformEditorAutosaveForm({
           </div>
         </div>
         <div className="form-stack platform-card__body">
+          <label className="field">
+            <span className="field__label">Workflow state</span>
+            <select
+              className="field__input"
+              onChange={(event) => {
+                const nextReviewState =
+                  event.target.value === "approved"
+                    ? "approved"
+                    : event.target.value === "ready_for_review"
+                      ? "ready_for_review"
+                      : "draft";
+                setReviewState(nextReviewState);
+                updateDirtyState(
+                  title,
+                  body,
+                  nextReviewState,
+                  selectedConnectedAccountIds,
+                  tiktokPhotoMusicMode,
+                  youtubePrivacyStatus,
+                  youtubePlaylistId,
+                  youtubePlaylistConnectedAccountId,
+                );
+              }}
+              value={reviewState}
+            >
+              <option value="draft">Draft</option>
+              <option value="ready_for_review">Ready for review</option>
+              {canApprove || reviewState === "approved" ? (
+                <option disabled={!canApprove} value="approved">
+                  Approved
+                </option>
+              ) : null}
+            </select>
+            <span className="table__subcopy">
+              {canApprove
+                ? "Admins can approve this channel version so it can be scheduled."
+                : "Members can send a version for review, but only admins can approve it for scheduling."}
+            </span>
+          </label>
           {activePlatform === "youtube" ? (
             <label className="field">
               <span className="field__label">YouTube title</span>
@@ -1094,10 +1174,13 @@ export function PlatformEditorAutosaveForm({
                 name="title"
                 onChange={(event) => {
                   const nextTitle = event.target.value;
+                  const nextReviewState = getEditedReviewState(reviewState);
                   setTitle(nextTitle);
+                  setReviewState(nextReviewState);
                   updateDirtyState(
                     nextTitle,
                     body,
+                    nextReviewState,
                     selectedConnectedAccountIds,
                     tiktokPhotoMusicMode,
                     youtubePrivacyStatus,
@@ -1123,10 +1206,13 @@ export function PlatformEditorAutosaveForm({
               name="body"
               onChange={(event) => {
                 const nextBody = event.target.value;
+                const nextReviewState = getEditedReviewState(reviewState);
                 setBody(nextBody);
+                setReviewState(nextReviewState);
                 updateDirtyState(
                   title,
                   nextBody,
+                  nextReviewState,
                   selectedConnectedAccountIds,
                   tiktokPhotoMusicMode,
                   youtubePrivacyStatus,
@@ -1156,10 +1242,13 @@ export function PlatformEditorAutosaveForm({
                 name="tiktokPhotoMusic"
                 onChange={(event) => {
                   const nextMode = event.target.value === "none" ? "none" : "recommended";
+                  const nextReviewState = getEditedReviewState(reviewState);
                   setTikTokPhotoMusicMode(nextMode);
+                  setReviewState(nextReviewState);
                   updateDirtyState(
                     title,
                     body,
+                    nextReviewState,
                     selectedConnectedAccountIds,
                     nextMode,
                     youtubePrivacyStatus,
@@ -1191,10 +1280,13 @@ export function PlatformEditorAutosaveForm({
                       : event.target.value === "unlisted"
                         ? "unlisted"
                         : "private";
+                  const nextReviewState = getEditedReviewState(reviewState);
                   setYouTubePrivacyStatus(nextPrivacyStatus);
+                  setReviewState(nextReviewState);
                   updateDirtyState(
                     title,
                     body,
+                    nextReviewState,
                     selectedConnectedAccountIds,
                     tiktokPhotoMusicMode,
                     nextPrivacyStatus,
@@ -1239,11 +1331,14 @@ export function PlatformEditorAutosaveForm({
                       const nextPlaylistConnectedAccountId = nextPlaylistId
                         ? activeYouTubePlaylistAccountId
                         : null;
+                      const nextReviewState = getEditedReviewState(reviewState);
                       setYouTubePlaylistId(nextPlaylistId);
+                      setReviewState(nextReviewState);
                       setYouTubePlaylistConnectedAccountId(nextPlaylistConnectedAccountId);
                       updateDirtyState(
                         title,
                         body,
+                        nextReviewState,
                         selectedConnectedAccountIds,
                         tiktokPhotoMusicMode,
                         youtubePrivacyStatus,
@@ -1294,6 +1389,7 @@ export function PlatformEditorAutosaveForm({
                           const nextConnectedAccountIds = event.target.checked
                             ? [...selectedConnectedAccountIds, account.id]
                             : selectedConnectedAccountIds.filter((id) => id !== account.id);
+                          const nextReviewState = getEditedReviewState(reviewState);
                           const nextYouTubePlaylistAccountId =
                             activePlatform === "youtube" && nextConnectedAccountIds.length === 1
                               ? nextConnectedAccountIds[0] ?? null
@@ -1303,6 +1399,7 @@ export function PlatformEditorAutosaveForm({
                             && youtubePlaylistConnectedAccountId === nextYouTubePlaylistAccountId;
                           const nextYouTubePlaylistId = shouldKeepPlaylist ? youtubePlaylistId : "";
                           setSelectedConnectedAccountIds(nextConnectedAccountIds);
+                          setReviewState(nextReviewState);
                           setYouTubePlaylistConnectedAccountId(
                             shouldKeepPlaylist ? youtubePlaylistConnectedAccountId : nextYouTubePlaylistAccountId,
                           );
@@ -1310,6 +1407,7 @@ export function PlatformEditorAutosaveForm({
                           updateDirtyState(
                             title,
                             body,
+                            nextReviewState,
                             nextConnectedAccountIds,
                             tiktokPhotoMusicMode,
                             youtubePrivacyStatus,
@@ -1334,7 +1432,11 @@ export function PlatformEditorAutosaveForm({
                 })
               ) : (
                 <p className="table__subcopy">
-                  Add a connected {activePlatformLabel} account before scheduling from this panel.
+                  {unavailableAccountCount > 0
+                    ? `Reconnect or fix ${unavailableAccountCount} ${activePlatformLabel} account${
+                        unavailableAccountCount === 1 ? "" : "s"
+                      } before scheduling from this panel.`
+                    : `Add a connected ${activePlatformLabel} account before scheduling from this panel.`}
                 </p>
               )}
             </div>
@@ -1342,6 +1444,13 @@ export function PlatformEditorAutosaveForm({
               <p className="table__subcopy">
                 Checked accounts stay remembered for this {activePlatformLabel} version.
               </p>
+            ) : unavailableAccountCount > 0 ? (
+              <p className="table__subcopy">
+                Accounts that need reconnect or attention are hidden here until they return to an active state.
+              </p>
+            ) : null}
+            {schedulingAccountGuidance ? (
+              <p className="table__subcopy">{schedulingAccountGuidance}</p>
             ) : null}
           </div>
           <div className="schedule-fields">
@@ -1363,13 +1472,23 @@ export function PlatformEditorAutosaveForm({
           {showScheduleError ? (
             <p className="form-feedback form-feedback--error">{scheduleErrorMessage}</p>
           ) : null}
+          <p className="table__subcopy">
+            {requireReviewApproval
+              ? "Scheduling stays locked until an admin marks this channel version approved."
+              : "Scheduling follows content readiness here. Approval can still be used for handoff, but it is not required."}
+          </p>
           <button
             className="button"
-            disabled={availableAccounts.length === 0}
+            disabled={
+              availableAccounts.length === 0
+              || (requireReviewApproval && reviewState !== "approved")
+            }
             formAction={scheduleVariantPublication}
             type="submit"
           >
-            Schedule post
+            {requireReviewApproval && reviewState !== "approved"
+              ? "Approve before scheduling"
+              : "Schedule post"}
           </button>
         </section>
       </article>
