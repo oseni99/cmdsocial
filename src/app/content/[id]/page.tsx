@@ -430,6 +430,51 @@ export function buildScheduleAllPreflightChecks(params: {
   ];
 }
 
+export function buildAvailableConnectedAccountIdsByPlatform(
+  accounts: Array<{ id: number; platform: string; status: string }>,
+) {
+  const availableConnectedAccountIdsByPlatform = new Map<EditorPlatform, number[]>();
+
+  for (const account of accounts) {
+    if (!EDITOR_PLATFORMS.includes(account.platform as EditorPlatform)) {
+      continue;
+    }
+
+    if (account.status !== "active") {
+      continue;
+    }
+
+    const platform = account.platform as EditorPlatform;
+    const existing = availableConnectedAccountIdsByPlatform.get(platform) ?? [];
+    existing.push(account.id);
+    availableConnectedAccountIdsByPlatform.set(platform, existing);
+  }
+
+  return availableConnectedAccountIdsByPlatform;
+}
+
+export function getScheduleAllEligiblePublicationCount(params: {
+  platform: EditorPlatform;
+  ready: boolean;
+  approvalSatisfied: boolean;
+  rememberedAccountCount: number;
+  liveQueueConflictLabels?: string[];
+}) {
+  if (!params.ready || !params.approvalSatisfied) {
+    return 0;
+  }
+
+  if ((params.liveQueueConflictLabels?.length ?? 0) > 0) {
+    return 0;
+  }
+
+  if (params.platform === "x" && params.rememberedAccountCount > 1) {
+    return 0;
+  }
+
+  return params.rememberedAccountCount;
+}
+
 export default async function ContentPage({ params, searchParams }: ContentPageProps) {
   const { id } = await params;
   const resolvedSearchParams = (await searchParams) ?? {};
@@ -829,22 +874,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     })),
   });
   const activeVariantIssues = activeVariant ? activeEditorValidationIssues : [];
-  const availableConnectedAccountIdsByPlatform = new Map<EditorPlatform, number[]>();
-
-  for (const account of connectedAccountRows) {
-    if (!EDITOR_PLATFORMS.includes(account.platform as EditorPlatform)) {
-      continue;
-    }
-
-    if (account.status === "disconnected") {
-      continue;
-    }
-
-    const platform = account.platform as EditorPlatform;
-    const existing = availableConnectedAccountIdsByPlatform.get(platform) ?? [];
-    existing.push(account.id);
-    availableConnectedAccountIdsByPlatform.set(platform, existing);
-  }
+  const availableConnectedAccountIdsByPlatform =
+    buildAvailableConnectedAccountIdsByPlatform(connectedAccountRows);
 
   const xVariant = variantsByPlatform.get("x") ?? null;
   const xVariantMedia = xVariant ? (mediaByVariantId.get(xVariant.id) ?? []) : [];
@@ -976,10 +1007,14 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     const reviewState = getVariantReviewState(variant?.settings);
     const approvalSatisfied = !workspace.requireReviewApproval || reviewState === "approved";
     const liveQueueConflictLabels = platform === "x" ? xLiveQueueConflictLabels : [];
-    const eligiblePublicationCount =
-      ready && approvalSatisfied && liveQueueConflictLabels.length === 0
-        ? rememberedAccountCount
-        : 0;
+    const hasXMultiAccountSafeguardIssue = platform === "x" && rememberedAccountCount > 1;
+    const eligiblePublicationCount = getScheduleAllEligiblePublicationCount({
+      platform,
+      ready,
+      approvalSatisfied,
+      rememberedAccountCount,
+      liveQueueConflictLabels,
+    });
     const mediaCapabilitySummary = getMediaCapabilitySummary(
       platform,
       platformEffectiveMedia.length,
@@ -1029,6 +1064,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   ? "Needs approval"
                   : liveQueueConflictLabels.length > 0
                     ? "Queued conflict"
+                  : hasXMultiAccountSafeguardIssue
+                    ? "Needs one account"
                   : "No accounts",
       badgeTone:
         platform === activePlatform
@@ -1043,6 +1080,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               ? "Uses the text and checked accounts below, but this workspace still needs an approved version before bulk scheduling can include this channel."
               : liveQueueConflictLabels.length > 0
                 ? `Uses the text below, but this exact X post is already queued through ${liveQueueConflictLabels.join(", ")}.`
+              : hasXMultiAccountSafeguardIssue
+                ? "Uses the text below, but Bulk Schedule can include only one X account for this version."
               : `Uses the text and checked accounts below. Ready now: ${rememberedAccountCount}.`
             : "Current editor text still needs validation fixes."
           : !plan.hasVariant
@@ -1061,6 +1100,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 ? "Saved custom version is ready, but this workspace still needs admin approval before including it."
                 : liveQueueConflictLabels.length > 0
                   ? `This exact X post is already queued through ${liveQueueConflictLabels.join(", ")}.`
+                : hasXMultiAccountSafeguardIssue
+                  ? "Choose one X account for this version before including it in Bulk Schedule."
               : rememberedAccountCount === 0
                 ? "Choose accounts on that platform first."
                 : plan.accountResolution === "single_available"

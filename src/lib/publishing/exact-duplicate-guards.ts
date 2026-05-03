@@ -36,6 +36,18 @@ export function getIntraBatchExactDuplicateKeys(
   return duplicates;
 }
 
+export function isPublicationExactDuplicateConstraintError(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const candidate = error as { code?: string; constraint?: string };
+  return (
+    candidate.code === "23505"
+    && candidate.constraint === "publications_variant_connected_account_scheduled_for_unique"
+  );
+}
+
 export async function findExistingExactDuplicatePublicationKeys(params: {
   candidates: ExactDuplicatePublicationCandidate[];
   excludePublicationIds?: number[];
