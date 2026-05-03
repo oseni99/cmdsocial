@@ -10,6 +10,7 @@ import { connectedAccounts, contentItems, publicationMedia, publications, varian
 import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
+  isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
 import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
@@ -28,18 +29,6 @@ function buildPublishingPath(
   }
 
   return `/publishing?${searchParams.toString()}`;
-}
-
-function isPublicationExactDuplicateConstraintError(error: unknown) {
-  if (!error || typeof error !== "object") {
-    return false;
-  }
-
-  const candidate = error as { code?: string; constraint?: string };
-  return (
-    candidate.code === "23505"
-    && candidate.constraint === "publications_variant_connected_account_scheduled_for_unique"
-  );
 }
 
 export async function retryPublicationNow(formData: FormData) {
@@ -393,7 +382,7 @@ export async function reschedulePublication(formData: FormData) {
       },
     });
   } catch (error) {
-    if (isPublicationExactDuplicateConstraintError(error)) {
+    if (isExactDuplicatePublicationConstraintError(error)) {
       redirect(
         buildPublishingPath(
           "error",

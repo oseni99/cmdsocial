@@ -30,6 +30,7 @@ import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
   getIntraBatchExactDuplicateKeys,
+  isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import {
@@ -407,18 +408,6 @@ function buildPublishingPath(feedback: "success" | "error", message: string) {
   return `/publishing?${searchParams.toString()}`;
 }
 
-function isPublicationExactDuplicateConstraintError(error: unknown) {
-  if (!error || typeof error !== "object") {
-    return false;
-  }
-
-  const candidate = error as { code?: string; constraint?: string };
-  return (
-    candidate.code === "23505"
-    && candidate.constraint === "publications_variant_connected_account_scheduled_for_unique"
-  );
-}
-
 function getSelectedPublicationIds(formData: FormData) {
   return Array.from(
     new Set(
@@ -687,7 +676,7 @@ async function bulkReschedulePublications(formData: FormData) {
       ),
     );
   } catch (error) {
-    if (isPublicationExactDuplicateConstraintError(error)) {
+    if (isExactDuplicatePublicationConstraintError(error)) {
       redirect(
         buildPublishingPath(
           "error",
