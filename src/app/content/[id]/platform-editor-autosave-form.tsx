@@ -76,6 +76,7 @@ type PlatformEditorAutosaveFormProps = {
   scheduleAllErrorMessage: string | undefined;
   canApprove: boolean;
   requireReviewApproval: boolean;
+  unavailableAccountCount: number;
 };
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
@@ -89,6 +90,17 @@ type ScheduleSelectOption = {
   value: string;
   label: string;
 };
+
+export function getSchedulingAccountGuidance(params: {
+  activePlatform: EditorPlatform;
+  selectedConnectedAccountCount: number;
+}) {
+  if (params.activePlatform === "x" && params.selectedConnectedAccountCount > 1) {
+    return "Only one X account can be scheduled from this version. X may reject identical cross-account posts under its automation and spam rules, so choose one account or make distinct X versions.";
+  }
+
+  return null;
+}
 
 type SchedulePopoverSelectProps = {
   label: string;
@@ -717,6 +729,7 @@ export function PlatformEditorAutosaveForm({
   scheduleAllErrorMessage,
   canApprove,
   requireReviewApproval,
+  unavailableAccountCount,
 }: PlatformEditorAutosaveFormProps) {
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
@@ -798,6 +811,10 @@ export function PlatformEditorAutosaveForm({
     [platformScheduleDate, platformScheduleTime],
   );
   const scheduleTimeOptions = useMemo(() => buildScheduleTimeOptions(), []);
+  const schedulingAccountGuidance = getSchedulingAccountGuidance({
+    activePlatform,
+    selectedConnectedAccountCount: selectedConnectedAccountIds.length,
+  });
 
   function updateDirtyState(
     nextTitle: string,
@@ -1415,7 +1432,11 @@ export function PlatformEditorAutosaveForm({
                 })
               ) : (
                 <p className="table__subcopy">
-                  Add a connected {activePlatformLabel} account before scheduling from this panel.
+                  {unavailableAccountCount > 0
+                    ? `Reconnect or fix ${unavailableAccountCount} ${activePlatformLabel} account${
+                        unavailableAccountCount === 1 ? "" : "s"
+                      } before scheduling from this panel.`
+                    : `Add a connected ${activePlatformLabel} account before scheduling from this panel.`}
                 </p>
               )}
             </div>
@@ -1423,6 +1444,13 @@ export function PlatformEditorAutosaveForm({
               <p className="table__subcopy">
                 Checked accounts stay remembered for this {activePlatformLabel} version.
               </p>
+            ) : unavailableAccountCount > 0 ? (
+              <p className="table__subcopy">
+                Accounts that need reconnect or attention are hidden here until they return to an active state.
+              </p>
+            ) : null}
+            {schedulingAccountGuidance ? (
+              <p className="table__subcopy">{schedulingAccountGuidance}</p>
             ) : null}
           </div>
           <div className="schedule-fields">

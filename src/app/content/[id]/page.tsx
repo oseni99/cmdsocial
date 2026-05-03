@@ -40,6 +40,10 @@ import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import { backfillMissingMediaMetadata } from "@/lib/media/media-metadata";
 import {
+  BLOCKING_X_DUPLICATE_PUBLICATION_STATUSES,
+  getBlockingXCrossAccountConflicts,
+} from "@/lib/publishing/x-conflicts";
+import {
   connectedAccounts,
   contentMedia,
   contentItems,
@@ -353,15 +357,30 @@ export function getMediaCapabilitySummary(
 }
 
 export function buildScheduleAllPreflightChecks(params: {
+  platform: EditorPlatform;
   platformLabel: string;
   validationIssues: string[];
   effectiveAccountCount: number;
   eligiblePublicationCount: number;
   mediaCapabilitySummary: string;
+  approvalSatisfied: boolean;
+  requireReviewApproval: boolean;
+  liveQueueConflictLabels?: string[];
 }): ScheduleAllPreflightCheck[] {
   const rulesPass = params.validationIssues.length === 0;
   const accountsPass = params.effectiveAccountCount > 0;
-  const scopePass = rulesPass && accountsPass && params.eligiblePublicationCount > 0;
+  const approvalPass = !params.requireReviewApproval || params.approvalSatisfied;
+  const liveQueuePass = (params.liveQueueConflictLabels?.length ?? 0) === 0;
+  const platformSafeguardsPass = !(
+    params.platform === "x" && params.effectiveAccountCount > 1
+  );
+  const scopePass =
+    rulesPass
+    && accountsPass
+    && approvalPass
+    && liveQueuePass
+    && platformSafeguardsPass
+    && params.eligiblePublicationCount > 0;
 
   return [
     {
@@ -377,6 +396,29 @@ export function buildScheduleAllPreflightChecks(params: {
       detail: accountsPass
         ? `Pass. ${params.effectiveAccountCount} account${params.effectiveAccountCount === 1 ? "" : "s"} selected or auto-resolved.`
         : `Fail. Choose at least one connected ${params.platformLabel} account.`,
+    },
+    {
+      label: "Approval policy",
+      passed: approvalPass,
+      detail: approvalPass
+        ? params.requireReviewApproval
+          ? "Pass. This channel has the approval it needs for bulk scheduling."
+          : "Pass. This workspace keeps approval optional for bulk scheduling."
+        : "Fail. This workspace requires an approved version before this channel can be included in Bulk Schedule Ready Channels.",
+    },
+    {
+      label: "Live queue conflicts",
+      passed: liveQueuePass,
+      detail: liveQueuePass
+        ? `Pass. No live ${params.platformLabel} queue conflicts are blocking this channel right now.`
+        : `Fail. This exact ${params.platformLabel} post is already queued through ${(params.liveQueueConflictLabels ?? []).join(", ")}.`,
+    },
+    {
+      label: "Platform safeguards",
+      passed: platformSafeguardsPass,
+      detail: platformSafeguardsPass
+        ? `Pass. ${params.platformLabel}-specific scheduling safeguards are satisfied.`
+        : "Fail. X can only schedule one account per version because identical cross-account posts may be rejected under automation and spam rules.",
     },
     {
       label: "Publish scope",
@@ -478,7 +520,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             and(
               inArray(variantPreferredAccounts.variantId, uniqueVariantIds),
               eq(connectedAccounts.workspaceId, workspace.id),
-              ne(connectedAccounts.status, "disconnected"),
+              eq(connectedAccounts.status, "active"),
             ),
           )
           .orderBy(
@@ -663,8 +705,11 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   const activeReviewActivity =
     activeVariant ? reviewActivityByVariantId.get(activeVariant.id) ?? null : null;
   const availableAccounts = connectedAccountRows.filter(
-    (account) => account.platform === activePlatform && account.status !== "disconnected",
+    (account) => account.platform === activePlatform && account.status === "active",
   );
+  const unavailableAccountCount = connectedAccountRows.filter(
+    (account) => account.platform === activePlatform && account.status !== "active",
+  ).length;
   const youtubePlaylistOptionsByAccountId = new Map<number, YouTubePlaylistLoadState>();
   const activeVariantPublications = activeVariant
     ? (publicationsByVariantId.get(activeVariant.id) ?? [])
@@ -801,6 +846,81 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     availableConnectedAccountIdsByPlatform.set(platform, existing);
   }
 
+  const xVariant = variantsByPlatform.get("x") ?? null;
+  const xVariantMedia = xVariant ? (mediaByVariantId.get(xVariant.id) ?? []) : [];
+  const xVariantMediaMode = (xVariant?.mediaMode ?? "inherit") as VariantMediaMode;
+  const xEffectiveMedia =
+    activePlatform === "x"
+      ? activeEffectiveMedia
+      : xVariantMediaMode === "none"
+        ? []
+        : xVariantMediaMode === "custom"
+          ? xVariantMedia
+          : contentMediaRows;
+  const xPlan = buildScheduleAllPlatformPlan({
+    platform: "x",
+    isActive: activePlatform === "x",
+    contentBody: contentItem.body,
+    contentAttachmentCount: contentMediaRows.length,
+    contentAttachmentKinds: contentMediaRows.map((item) => item.kind),
+    contentAttachments: xEffectiveMedia.map<VariantValidationAttachment>((item) => ({
+      kind: item.kind,
+      mimeType: item.mimeType,
+      byteSize: item.byteSize,
+      width: item.width,
+      height: item.height,
+      durationSeconds: item.durationSeconds,
+      frameRate:
+        typeof item.metadata?.frameRate === "number" && Number.isFinite(item.metadata.frameRate)
+          ? item.metadata.frameRate
+          : null,
+    })),
+    availableConnectedAccountIds: availableConnectedAccountIdsByPlatform.get("x") ?? [],
+    existingVariant: xVariant
+      ? {
+          body: xVariant.body,
+          status: xVariant.status as "draft" | "ready" | "invalid",
+          validationIssues: xVariant.validationIssues ?? [],
+          preferredConnectedAccountIds:
+            preferredConnectedAccountIdsByVariantId.get(xVariant.id) ?? [],
+        }
+      : null,
+    activeEditor:
+      activePlatform === "x"
+        ? {
+            body: activeVariant?.body ?? contentItem.body,
+            validationIssues: activeEditorValidationIssues,
+            selectedConnectedAccountIds: effectiveSelectedConnectedAccountIds,
+          }
+        : null,
+  });
+  const xLiveQueueConflictLabels =
+    xPlan.effectiveConnectedAccountIds.length > 0
+      ? Array.from(
+          new Set(
+            getBlockingXCrossAccountConflicts(
+              await db
+                .select({
+                  connectedAccountId: connectedAccounts.id,
+                  accountLabel: connectedAccounts.userLabel,
+                  publicationStatus: publications.status,
+                })
+                .from(publications)
+                .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+                .where(
+                  and(
+                    eq(connectedAccounts.workspaceId, workspace.id),
+                    eq(connectedAccounts.platform, "x"),
+                    eq(publications.bodySnapshot, xPlan.bodyToUse),
+                    inArray(publications.status, BLOCKING_X_DUPLICATE_PUBLICATION_STATUSES),
+                  ),
+                ),
+              xPlan.effectiveConnectedAccountIds,
+            ).map((row) => row.accountLabel),
+          ),
+        )
+      : [];
+
   const scheduleAllRows = EDITOR_PLATFORMS.map((platform) => {
     const variant = variantsByPlatform.get(platform) ?? null;
     const platformVariantMedia = variant ? (mediaByVariantId.get(variant.id) ?? []) : [];
@@ -853,18 +973,28 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     });
     const rememberedAccountCount = plan.effectiveConnectedAccountIds.length;
     const ready = plan.ready;
-    const eligiblePublicationCount = ready ? rememberedAccountCount : 0;
+    const reviewState = getVariantReviewState(variant?.settings);
+    const approvalSatisfied = !workspace.requireReviewApproval || reviewState === "approved";
+    const liveQueueConflictLabels = platform === "x" ? xLiveQueueConflictLabels : [];
+    const eligiblePublicationCount =
+      ready && approvalSatisfied && liveQueueConflictLabels.length === 0
+        ? rememberedAccountCount
+        : 0;
     const mediaCapabilitySummary = getMediaCapabilitySummary(
       platform,
       platformEffectiveMedia.length,
       platformEffectiveMedia.map((item) => item.kind),
     );
     const preflightChecks = buildScheduleAllPreflightChecks({
+      platform,
       platformLabel: getPlatformLabel(platform),
       validationIssues: plan.validationIssues,
       effectiveAccountCount: rememberedAccountCount,
       eligiblePublicationCount,
       mediaCapabilitySummary,
+      approvalSatisfied,
+      requireReviewApproval: workspace.requireReviewApproval,
+      liveQueueConflictLabels,
     });
     const preflightStatus: "pass" | "fail" = preflightChecks.every((check) => check.passed)
       ? "pass"
@@ -890,10 +1020,16 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             : !plan.hasVariant
               ? !plan.ready
                 ? "Needs work"
-                : "Needs account"
+                : workspace.requireReviewApproval
+                  ? "Needs approval"
+                  : "Needs account"
               : !ready
                 ? "Needs work"
-                : "No accounts",
+                : !approvalSatisfied
+                  ? "Needs approval"
+                  : liveQueueConflictLabels.length > 0
+                    ? "Queued conflict"
+                  : "No accounts",
       badgeTone:
         platform === activePlatform
           ? "active"
@@ -903,18 +1039,28 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       summary:
         platform === activePlatform
           ? ready
-            ? `Uses the text and checked accounts below. Ready now: ${rememberedAccountCount}.`
+            ? !approvalSatisfied
+              ? "Uses the text and checked accounts below, but this workspace still needs an approved version before bulk scheduling can include this channel."
+              : liveQueueConflictLabels.length > 0
+                ? `Uses the text below, but this exact X post is already queued through ${liveQueueConflictLabels.join(", ")}.`
+              : `Uses the text and checked accounts below. Ready now: ${rememberedAccountCount}.`
             : "Current editor text still needs validation fixes."
           : !plan.hasVariant
           ? !plan.ready
             ? "Will use the base content here, but platform validation still needs fixes first."
-            : rememberedAccountCount === 0
+            : workspace.requireReviewApproval
+              ? "This workspace requires a saved approved version here before bulk scheduling can include this channel."
+              : rememberedAccountCount === 0
               ? "Will use the base content here once you choose accounts for this platform."
               : `Will use the base content here and auto-create a ready version for ${rememberedAccountCount} account${
                   rememberedAccountCount === 1 ? "" : "s"
                 }.`
           : !ready
               ? "Saved custom version still needs fixes before including it."
+              : !approvalSatisfied
+                ? "Saved custom version is ready, but this workspace still needs admin approval before including it."
+                : liveQueueConflictLabels.length > 0
+                  ? `This exact X post is already queued through ${liveQueueConflictLabels.join(", ")}.`
               : rememberedAccountCount === 0
                 ? "Choose accounts on that platform first."
                 : plan.accountResolution === "single_available"
@@ -1199,6 +1345,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   variantErrorMessage={message}
                   canApprove={workspace.role === "owner"}
                   requireReviewApproval={workspace.requireReviewApproval}
+                  unavailableAccountCount={unavailableAccountCount}
                 />
               )}
 

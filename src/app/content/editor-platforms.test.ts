@@ -6,6 +6,7 @@ import {
   EDITOR_PLATFORMS,
   getMediaCapabilitySummary,
 } from "./[id]/page";
+import { getSchedulingAccountGuidance } from "./[id]/platform-editor-autosave-form";
 
 test("threads, tiktok, and youtube are exposed as real content editor platforms", () => {
   assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"]);
@@ -73,12 +74,16 @@ test("linkedin media copy warns that mixed image-and-video posts are unsupported
 
 test("preflight checks pass when rules and accounts are ready", () => {
   const checks = buildScheduleAllPreflightChecks({
+    platform: "instagram",
     platformLabel: "Instagram",
     validationIssues: [],
     effectiveAccountCount: 1,
     eligiblePublicationCount: 1,
     mediaCapabilitySummary:
       "Instagram currently supports up to 10 selected images, videos, or mixed carousel items per version.",
+    approvalSatisfied: true,
+    requireReviewApproval: false,
+    liveQueueConflictLabels: [],
   });
 
   assert.equal(checks.every((check) => check.passed), true);
@@ -87,12 +92,16 @@ test("preflight checks pass when rules and accounts are ready", () => {
 
 test("preflight checks fail when platform has validation issues", () => {
   const checks = buildScheduleAllPreflightChecks({
+    platform: "linkedin",
     platformLabel: "LinkedIn",
     validationIssues: ["LinkedIn does not support mixed image-and-video posts in this build."],
     effectiveAccountCount: 2,
     eligiblePublicationCount: 0,
     mediaCapabilitySummary:
       "LinkedIn currently supports up to 20 selected images per version, or one MP4 video.",
+    approvalSatisfied: true,
+    requireReviewApproval: false,
+    liveQueueConflictLabels: [],
   });
 
   const rulesCheck = checks.find((check) => check.label === "Content and media rules");
@@ -102,15 +111,113 @@ test("preflight checks fail when platform has validation issues", () => {
 
 test("preflight checks fail when no account is selected or auto-resolved", () => {
   const checks = buildScheduleAllPreflightChecks({
+    platform: "x",
     platformLabel: "X",
     validationIssues: [],
     effectiveAccountCount: 0,
     eligiblePublicationCount: 0,
     mediaCapabilitySummary:
       "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.",
+    approvalSatisfied: true,
+    requireReviewApproval: false,
+    liveQueueConflictLabels: [],
   });
 
   const accountCheck = checks.find((check) => check.label === "Account readiness");
   assert.equal(accountCheck?.passed, false);
   assert.match(accountCheck?.detail ?? "", /Choose at least one connected X account/);
+});
+
+test("preflight checks fail early when X tries to schedule one version to multiple accounts", () => {
+  const checks = buildScheduleAllPreflightChecks({
+    platform: "x",
+    platformLabel: "X",
+    validationIssues: [],
+    effectiveAccountCount: 2,
+    eligiblePublicationCount: 2,
+    mediaCapabilitySummary:
+      "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.",
+    approvalSatisfied: true,
+    requireReviewApproval: false,
+    liveQueueConflictLabels: [],
+  });
+
+  const safeguardCheck = checks.find((check) => check.label === "Platform safeguards");
+  const scopeCheck = checks.find((check) => check.label === "Publish scope");
+
+  assert.equal(safeguardCheck?.passed, false);
+  assert.match(safeguardCheck?.detail ?? "", /X can only schedule one account per version/);
+  assert.equal(scopeCheck?.passed, false);
+});
+
+test("preflight checks fail early when approval-required workspaces still need signoff", () => {
+  const checks = buildScheduleAllPreflightChecks({
+    platform: "facebook",
+    platformLabel: "Facebook",
+    validationIssues: [],
+    effectiveAccountCount: 1,
+    eligiblePublicationCount: 0,
+    mediaCapabilitySummary:
+      "Facebook versions in this build can use multiple selected images or one video. Mixed image-and-video selections are not available.",
+    approvalSatisfied: false,
+    requireReviewApproval: true,
+    liveQueueConflictLabels: [],
+  });
+
+  const approvalCheck = checks.find((check) => check.label === "Approval policy");
+  const scopeCheck = checks.find((check) => check.label === "Publish scope");
+
+  assert.equal(approvalCheck?.passed, false);
+  assert.match(approvalCheck?.detail ?? "", /requires an approved version/);
+  assert.equal(scopeCheck?.passed, false);
+});
+
+test("preflight checks fail early when X is already queued on another account", () => {
+  const checks = buildScheduleAllPreflightChecks({
+    platform: "x",
+    platformLabel: "X",
+    validationIssues: [],
+    effectiveAccountCount: 1,
+    eligiblePublicationCount: 0,
+    mediaCapabilitySummary:
+      "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.",
+    approvalSatisfied: true,
+    requireReviewApproval: false,
+    liveQueueConflictLabels: ["Acme X"],
+  });
+
+  const queueCheck = checks.find((check) => check.label === "Live queue conflicts");
+  const scopeCheck = checks.find((check) => check.label === "Publish scope");
+
+  assert.equal(queueCheck?.passed, false);
+  assert.match(queueCheck?.detail ?? "", /already queued through Acme X/);
+  assert.equal(scopeCheck?.passed, false);
+});
+
+test("scheduling guidance warns when multiple X accounts are selected", () => {
+  assert.match(
+    getSchedulingAccountGuidance({
+      activePlatform: "x",
+      selectedConnectedAccountCount: 2,
+    }) ?? "",
+    /Only one X account can be scheduled/,
+  );
+});
+
+test("scheduling guidance stays quiet for single-account X and other platforms", () => {
+  assert.equal(
+    getSchedulingAccountGuidance({
+      activePlatform: "x",
+      selectedConnectedAccountCount: 1,
+    }),
+    null,
+  );
+
+  assert.equal(
+    getSchedulingAccountGuidance({
+      activePlatform: "linkedin",
+      selectedConnectedAccountCount: 3,
+    }),
+    null,
+  );
 });

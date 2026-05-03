@@ -73,6 +73,10 @@ import {
   isScheduledTimeTooClose,
 } from "@/lib/publishing/lead-time";
 import { appendPublicationEvents } from "@/lib/publishing/publication-events";
+import {
+  findExistingExactDuplicatePublicationKeys,
+  getExactDuplicatePublicationKey,
+} from "@/lib/publishing/exact-duplicate-guards";
 import { appendWorkspaceActivityEvent } from "@/lib/workspaces/activity-events";
 
 type FeedbackKind = "success" | "error";
@@ -817,7 +821,7 @@ async function validateSelectableConnectedAccounts(params: {
         inArray(connectedAccounts.id, uniqueConnectedAccountIds),
         eq(connectedAccounts.workspaceId, params.workspaceId),
         eq(connectedAccounts.platform, params.platform),
-        ne(connectedAccounts.status, "disconnected"),
+        eq(connectedAccounts.status, "active"),
       ),
     );
 
@@ -2673,7 +2677,7 @@ export async function scheduleVariantPublication(formData: FormData) {
         inArray(connectedAccounts.id, connectedAccountIds),
         eq(connectedAccounts.workspaceId, workspace.id),
         eq(connectedAccounts.platform, platform),
-        ne(connectedAccounts.status, "disconnected"),
+        eq(connectedAccounts.status, "active"),
       ),
     );
 
@@ -2684,20 +2688,6 @@ export async function scheduleVariantPublication(formData: FormData) {
         message:
           savedVariant.validationIssues[0] ??
           "This version still has validation issues. Fix them before scheduling.",
-        form: "schedule",
-        platform,
-      }),
-    );
-  }
-
-  if (getVariantReviewState(savedVariant.settings) !== "approved") {
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message:
-          workspace.role === "owner"
-            ? `Approve this ${platformLabel} version before scheduling it.`
-            : `An admin must approve this ${platformLabel} version before it can be scheduled.`,
         form: "schedule",
         platform,
       }),
@@ -2724,11 +2714,40 @@ export async function scheduleVariantPublication(formData: FormData) {
     form: "schedule",
   });
 
+  const duplicateScheduleKeys = await findExistingExactDuplicatePublicationKeys({
+    candidates: connectedAccountIds.map((connectedAccountId) => ({
+      variantId: savedVariant.id,
+      connectedAccountId,
+    })),
+    scheduledFor,
+  });
+  const newConnectedAccountIds = connectedAccountIds.filter(
+    (connectedAccountId) =>
+      !duplicateScheduleKeys.has(
+        getExactDuplicatePublicationKey({
+          variantId: savedVariant.id,
+          connectedAccountId,
+        }),
+      ),
+  );
+  const duplicateCount = connectedAccountIds.length - newConnectedAccountIds.length;
+
+  if (newConnectedAccountIds.length === 0) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message: `This ${platformLabel} version is already scheduled for every selected account at that exact time.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
   try {
     await createScheduledPublicationsWithMediaSnapshots({
       workspaceId: workspace.id,
       contentItemId,
-      publicationValues: connectedAccountIds.map((connectedAccountId) => ({
+      publicationValues: newConnectedAccountIds.map((connectedAccountId) => ({
         variantId: savedVariant.id,
         connectedAccountId,
         titleSnapshot: null,
@@ -2751,7 +2770,7 @@ export async function scheduleVariantPublication(formData: FormData) {
   revalidateContentPaths(contentItemId);
   revalidatePath("/");
 
-  const accountLabels = connectedAccountIds
+  const accountLabels = newConnectedAccountIds
     .map((id) => accountRows.find((account) => account.id === id)?.accountLabel)
     .filter(Boolean) as string[];
   const scheduleSummary =
@@ -2762,7 +2781,9 @@ export async function scheduleVariantPublication(formData: FormData) {
   redirect(
     buildContentPath(contentItemId, {
       feedback: "success",
-      message: `Saved and scheduled your ${savedVariant.platform} post ${scheduleSummary}.`,
+      message: `Saved and scheduled your ${savedVariant.platform} post ${scheduleSummary}.${
+        duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
+      }`,
       platform,
     }),
   );
@@ -2865,7 +2886,7 @@ export async function scheduleAllPublications(formData: FormData) {
     .where(
       and(
         eq(connectedAccounts.workspaceId, workspace.id),
-        ne(connectedAccounts.status, "disconnected"),
+        eq(connectedAccounts.status, "active"),
       ),
     )
     .orderBy(asc(connectedAccounts.platform), asc(connectedAccounts.userLabel));
@@ -2995,7 +3016,7 @@ export async function scheduleAllPublications(formData: FormData) {
       and(
         eq(connectedAccounts.id, variantPreferredAccounts.connectedAccountId),
         eq(connectedAccounts.workspaceId, workspace.id),
-        ne(connectedAccounts.status, "disconnected"),
+        eq(connectedAccounts.status, "active"),
       ),
     )
     .where(eq(variants.contentItemId, contentItemId))
@@ -3201,31 +3222,21 @@ export async function scheduleAllPublications(formData: FormData) {
     );
   }
 
-  const existingPublicationRows = await db
-    .select({
-      variantId: publications.variantId,
-      connectedAccountId: publications.connectedAccountId,
-    })
-    .from(publications)
-    .where(
-      and(
-        inArray(
-          publications.variantId,
-          Array.from(new Set(publicationValues.map((value) => value.variantId))),
-        ),
-        inArray(
-          publications.connectedAccountId,
-          Array.from(new Set(publicationValues.map((value) => value.connectedAccountId))),
-        ),
-        eq(publications.scheduledFor, scheduledFor),
-      ),
-    );
-
-  const existingPublicationKeys = new Set(
-    existingPublicationRows.map((row) => `${row.variantId}:${row.connectedAccountId}`),
-  );
+  const existingPublicationKeys = await findExistingExactDuplicatePublicationKeys({
+    candidates: publicationValues.map((value) => ({
+      variantId: value.variantId,
+      connectedAccountId: value.connectedAccountId,
+    })),
+    scheduledFor,
+  });
   const newPublicationValues = publicationValues.filter(
-    (value) => !existingPublicationKeys.has(`${value.variantId}:${value.connectedAccountId}`),
+    (value) =>
+      !existingPublicationKeys.has(
+        getExactDuplicatePublicationKey({
+          variantId: value.variantId,
+          connectedAccountId: value.connectedAccountId,
+        }),
+      ),
   );
   const duplicateCount = publicationValues.length - newPublicationValues.length;
 

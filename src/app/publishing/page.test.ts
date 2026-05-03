@@ -5,6 +5,8 @@ import {
   formatPublicationEventReasonCode,
   getPublicationDisplayTitle,
   getPublicationEventTransitionLabel,
+  getPublicationHistoryStatusDetail,
+  getPublishingQueueHealthHint,
 } from "./page";
 
 test("prefers a saved variant title when present", () => {
@@ -76,5 +78,100 @@ test("formats publication event transitions without a from status for created ro
       toStatus: "scheduled",
     }),
     "scheduled",
+  );
+});
+
+test("history detail explains reconnect-needed publications inline", () => {
+  assert.equal(
+    getPublicationHistoryStatusDetail({
+      status: "reconnect_needed",
+      connectionLabel: "Acme LinkedIn",
+      lastErrorMessage: null,
+    }),
+    "Acme LinkedIn needs to be reconnected before this post can continue.",
+  );
+});
+
+test("history detail prefers the last failure message for failed publications", () => {
+  assert.equal(
+    getPublicationHistoryStatusDetail({
+      status: "failed",
+      connectionLabel: "Acme X",
+      lastErrorMessage: "X rejected this post because the media upload timed out.",
+      latestAttempt: { errorMessage: "Attempt error" },
+    }),
+    "X rejected this post because the media upload timed out.",
+  );
+});
+
+test("history detail falls back to the pause event reason for canceled publications", () => {
+  assert.equal(
+    getPublicationHistoryStatusDetail({
+      status: "canceled",
+      connectionLabel: "Acme Instagram",
+      lastErrorMessage: null,
+      recentEvents: [{ reasonMessage: "A user paused this publication from the Publishing dashboard." }],
+    }),
+    "A user paused this publication from the Publishing dashboard.",
+  );
+});
+
+test("queue health hint escalates stuck sends when items are stale", () => {
+  assert.deepEqual(
+    getPublishingQueueHealthHint({
+      overdueScheduled: 0,
+      stalePublishing: 2,
+      activeWorkerCount: 1,
+      staleWorkerCount: 0,
+    }),
+    {
+      title: "Sending looks stuck",
+      copy:
+        "2 posts have been sending for too long. Open Publishing History and review the stuck items before they pile up.",
+    },
+  );
+});
+
+test("queue health hint escalates overdue scheduled posts when no worker is active", () => {
+  assert.deepEqual(
+    getPublishingQueueHealthHint({
+      overdueScheduled: 1,
+      stalePublishing: 0,
+      activeWorkerCount: 0,
+      staleWorkerCount: 1,
+    }),
+    {
+      title: "Scheduled posts are waiting",
+      copy:
+        "1 scheduled post is overdue right now. Review the queue and get delivery moving again so these posts can go out.",
+    },
+  );
+});
+
+test("queue health hint stays quiet when queue health looks normal", () => {
+  assert.equal(
+    getPublishingQueueHealthHint({
+      overdueScheduled: 0,
+      stalePublishing: 0,
+      activeWorkerCount: 1,
+      staleWorkerCount: 0,
+    }),
+    null,
+  );
+});
+
+test("queue health hint keeps stale-heartbeat wording user-facing", () => {
+  assert.deepEqual(
+    getPublishingQueueHealthHint({
+      overdueScheduled: 0,
+      stalePublishing: 0,
+      activeWorkerCount: 0,
+      staleWorkerCount: 1,
+    }),
+    {
+      title: "Delivery looks paused",
+      copy:
+        "Publishing is quiet right now, but new scheduled posts may not move until delivery is active again. Check the queue before the next post is due.",
+    },
   );
 });
