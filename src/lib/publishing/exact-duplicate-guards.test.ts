@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import {
+  EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT,
   getExactDuplicatePublicationKey,
   getIntraBatchExactDuplicateKeys,
+  isExactDuplicatePublicationConstraintError,
 } from "./exact-duplicate-guards";
 
 test("exact duplicate keys stay stable per variant and account pair", () => {
@@ -26,4 +30,45 @@ test("intra-batch duplicate detection finds repeated variant-account pairs", () 
   ]);
 
   assert.deepEqual(Array.from(duplicates).sort(), ["11:3", "12:3"]);
+});
+
+test("exact-duplicate constraint detector recognizes Postgres unique-violation shape", () => {
+  assert.equal(
+    isExactDuplicatePublicationConstraintError({
+      code: "23505",
+      constraint: EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT,
+    }),
+    true,
+  );
+
+  assert.equal(
+    isExactDuplicatePublicationConstraintError({
+      code: "23505",
+      constraint: "some_other_unique_index",
+    }),
+    false,
+  );
+
+  assert.equal(isExactDuplicatePublicationConstraintError(null), false);
+  assert.equal(isExactDuplicatePublicationConstraintError("not an error"), false);
+});
+
+test("exact-duplicate constraint name matches the migration that creates it", () => {
+  const migrationsDir = path.join(process.cwd(), "drizzle");
+  const migrationFile = readdirSync(migrationsDir).find(
+    (entry) => entry.endsWith("_publications_exact_duplicate_unique.sql"),
+  );
+
+  assert.ok(
+    migrationFile,
+    "Expected a drizzle migration that creates the publications exact-duplicate unique index.",
+  );
+
+  const migrationSql = readFileSync(path.join(migrationsDir, migrationFile!), "utf8");
+
+  assert.match(
+    migrationSql,
+    new RegExp(`CREATE\\s+UNIQUE\\s+INDEX[^"]*"${EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT}"`, "i"),
+    "Migration must create the exact unique index name the catch handlers detect.",
+  );
 });
