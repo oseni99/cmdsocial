@@ -303,6 +303,55 @@ Potential:
 
 This is useful, but not more important than workspace operations right now.
 
+## After This Phase
+
+Once the current workspace-and-operations work is considered done enough, the next product direction should likely be one of these three tracks.
+
+### 1. Personal Account / User Settings
+
+This is the cleanest foundation-finishing move.
+
+Potential:
+
+- personal profile and display name controls
+- notification preferences
+- session and security controls
+- timezone and user-level defaults
+
+Why it matters:
+
+The workspace side of CMD Social is now much stronger than the individual-user side. This track would round out the product by giving users a clear `my account` layer next to workspace-level settings.
+
+### 2. Approval / Collaboration V2
+
+This is the strongest team-workflow expansion.
+
+Potential:
+
+- review comments and change requests
+- clearer reviewer workflow and handoff states
+- richer approval context than status-only signoff
+- more explicit collaboration history around review decisions
+
+Why it matters:
+
+Review / approval V1 now exists, but it is still intentionally lightweight. This track would deepen CMD Social's team value by making collaboration feel more complete, not just safer.
+
+### 3. Content Operations V2
+
+This is the strongest execution-ops expansion.
+
+Potential:
+
+- richer publishing recovery flows
+- smarter queue actions and bulk operations
+- better rollout controls across scheduled posts
+- stronger post-level operational tooling once content is already in flight
+
+Why it matters:
+
+The current publishing-safeguards pass made delivery safer. This track would build on that by making it faster and clearer to manage live publishing operations at scale.
+
 ## Non-Goals For This Phase
 
 Do not get distracted by:
@@ -382,5 +431,8 @@ If not, it is probably not the next most important thing in this phase.
 ### Up Next
 
 - decide whether `F. Deeper Publishing Safeguards` is done enough for this phase or still needs one last targeted pass
-- sharpen what actually belongs next after safeguards: likely `G. Personal Account` or a new post-epic collaboration area
+- choose the next post-phase product track:
+  `1. Personal Account / User Settings`
+  `2. Approval / Collaboration V2`
+  `3. Content Operations V2`
 - identify any genuinely high-value publishing-risk gaps that remain instead of continuing generic polish by inertia
