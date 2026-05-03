@@ -694,6 +694,13 @@ export const publications = pgTable(
       table.status,
       table.nextRetryAt,
     ),
+    activeQueueExactDuplicateUnique: uniqueIndex(
+      "publications_variant_connected_account_scheduled_for_unique",
+    )
+      .on(table.variantId, table.connectedAccountId, table.scheduledFor)
+      .where(
+        sql`${table.status} in ('scheduled', 'publishing', 'reconnect_needed', 'failed')`,
+      ),
   }),
 );
 
