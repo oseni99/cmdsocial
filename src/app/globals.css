@@ -4584,6 +4584,34 @@ main {
   text-transform: uppercase;
 }
 
+.content-library-review-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  border-radius: 9999px;
+  padding: 0.34rem 0.72rem;
+  font-family: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.content-library-review-pill--needs-review {
+  background: rgba(214, 124, 57, 0.14);
+  color: #9a551f;
+}
+
+.content-library-review-pill--approved {
+  background: rgba(13, 118, 110, 0.14);
+  color: var(--accent-strong);
+}
+
+.content-library-review-pill--draft {
+  background: rgba(30, 28, 25, 0.08);
+  color: #544d44;
+}
+
 .content-library-card__body {
   display: grid;
   gap: 0.7rem;

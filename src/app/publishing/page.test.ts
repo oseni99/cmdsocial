@@ -132,6 +132,22 @@ test("queue health hint escalates stuck sends when items are stale", () => {
   );
 });
 
+test("queue health hint uses singular stale-send grammar", () => {
+  assert.deepEqual(
+    getPublishingQueueHealthHint({
+      overdueScheduled: 0,
+      stalePublishing: 1,
+      activeWorkerCount: 1,
+      staleWorkerCount: 0,
+    }),
+    {
+      title: "Sending looks stuck",
+      copy:
+        "1 post has been sending for too long. Open Publishing History and review the stuck items before they pile up.",
+    },
+  );
+});
+
 test("queue health hint escalates overdue scheduled posts when no worker is active", () => {
   assert.deepEqual(
     getPublishingQueueHealthHint({

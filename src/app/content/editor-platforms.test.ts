@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildAvailableConnectedAccountIdsByPlatform,
   buildScheduleAllPreflightChecks,
   EDITOR_PLATFORMS,
   getMediaCapabilitySummary,
+  getScheduleAllEligiblePublicationCount,
 } from "./[id]/page";
 import { getSchedulingAccountGuidance } from "./[id]/platform-editor-autosave-form";
 
@@ -90,6 +92,22 @@ test("preflight checks pass when rules and accounts are ready", () => {
   assert.match(checks[0]?.detail ?? "", /Pass\./);
 });
 
+test("schedule-all availability only includes active connected accounts", () => {
+  const availableIdsByPlatform = buildAvailableConnectedAccountIdsByPlatform([
+    { id: 1, platform: "x", status: "active" },
+    { id: 2, platform: "x", status: "reconnect_needed" },
+    { id: 3, platform: "linkedin", status: "error" },
+    { id: 4, platform: "instagram", status: "disconnected" },
+    { id: 5, platform: "youtube", status: "active" },
+    { id: 6, platform: "mastodon", status: "active" },
+  ]);
+
+  assert.deepEqual(availableIdsByPlatform.get("x"), [1]);
+  assert.equal(availableIdsByPlatform.has("linkedin"), false);
+  assert.equal(availableIdsByPlatform.has("instagram"), false);
+  assert.deepEqual(availableIdsByPlatform.get("youtube"), [5]);
+});
+
 test("preflight checks fail when platform has validation issues", () => {
   const checks = buildScheduleAllPreflightChecks({
     platform: "linkedin",
@@ -129,12 +147,19 @@ test("preflight checks fail when no account is selected or auto-resolved", () =>
 });
 
 test("preflight checks fail early when X tries to schedule one version to multiple accounts", () => {
+  const eligiblePublicationCount = getScheduleAllEligiblePublicationCount({
+    platform: "x",
+    ready: true,
+    approvalSatisfied: true,
+    rememberedAccountCount: 2,
+    liveQueueConflictLabels: [],
+  });
   const checks = buildScheduleAllPreflightChecks({
     platform: "x",
     platformLabel: "X",
     validationIssues: [],
     effectiveAccountCount: 2,
-    eligiblePublicationCount: 2,
+    eligiblePublicationCount,
     mediaCapabilitySummary:
       "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.",
     approvalSatisfied: true,
@@ -148,6 +173,20 @@ test("preflight checks fail early when X tries to schedule one version to multip
   assert.equal(safeguardCheck?.passed, false);
   assert.match(safeguardCheck?.detail ?? "", /X can only schedule one account per version/);
   assert.equal(scopeCheck?.passed, false);
+  assert.equal(eligiblePublicationCount, 0);
+});
+
+test("schedule-all eligible publication count keeps non-X multi-account rows eligible", () => {
+  assert.equal(
+    getScheduleAllEligiblePublicationCount({
+      platform: "linkedin",
+      ready: true,
+      approvalSatisfied: true,
+      rememberedAccountCount: 2,
+      liveQueueConflictLabels: [],
+    }),
+    2,
+  );
 });
 
 test("preflight checks fail early when approval-required workspaces still need signoff", () => {

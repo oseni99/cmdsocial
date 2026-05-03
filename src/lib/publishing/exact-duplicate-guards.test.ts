@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   getExactDuplicatePublicationKey,
   getIntraBatchExactDuplicateKeys,
+  isPublicationExactDuplicateConstraintError,
 } from "./exact-duplicate-guards";
 
 test("exact duplicate keys stay stable per variant and account pair", () => {
@@ -26,4 +27,25 @@ test("intra-batch duplicate detection finds repeated variant-account pairs", () 
   ]);
 
   assert.deepEqual(Array.from(duplicates).sort(), ["11:3", "12:3"]);
+});
+
+test("exact duplicate constraint detection matches the publication unique index", () => {
+  assert.equal(
+    isPublicationExactDuplicateConstraintError({
+      code: "23505",
+      constraint: "publications_variant_connected_account_scheduled_for_unique",
+    }),
+    true,
+  );
+
+  assert.equal(
+    isPublicationExactDuplicateConstraintError({
+      code: "23505",
+      constraint: "other_unique_constraint",
+    }),
+    false,
+  );
+
+  assert.equal(isPublicationExactDuplicateConstraintError(new Error("duplicate")), false);
+  assert.equal(isPublicationExactDuplicateConstraintError(null), false);
 });
