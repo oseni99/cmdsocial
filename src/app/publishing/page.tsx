@@ -339,6 +339,11 @@ function getPublishingTitle(attentionCount: number) {
   return "Your publishing queue is healthy.";
 }
 
+function getWorkspaceDisplayName(name: string | null | undefined) {
+  const normalized = name?.trim().replace(/\s+/g, " ");
+  return normalized || "this workspace";
+}
+
 export function getPublishingQueueHealthHint(params: {
   overdueScheduled: number;
   stalePublishing: number;
@@ -1062,6 +1067,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     ? { href: "/notifications", label: "Review open issues" }
     : { href: "/content", label: "Browse content" };
   const readOnlyHeroSecondaryAction = { href: "/dashboard", label: "Back to dashboard" };
+  const workspaceName =
+    state.status === "ready" ? getWorkspaceDisplayName(state.workspace.name) : "this workspace";
 
   return (
     <main>
@@ -1071,6 +1078,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
             <div className="product-hero__copy publishing-mission-control__copy">
               <div className="publishing-mission-control__pills">
                 <span className="soft-pill soft-pill--active">• Publishing</span>
+                <span className="soft-pill">{workspaceName}</span>
               </div>
               <div className="publishing-mission-control__title-wrap">
                 <h1 className="product-title publishing-mission-control__title">
@@ -1127,7 +1135,9 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 <p className="metric-card__value publishing-summary-card__value">
                   {state.status === "ready" ? state.summary.scheduled : 0}
                 </p>
-                <p className="metric-card__subtext publishing-summary-card__subtext">Queued across the workspace</p>
+                <p className="metric-card__subtext publishing-summary-card__subtext">
+                  Queued in {workspaceName}
+                </p>
               </article>
               <article className="metric-card publishing-summary-card">
                 <div className="metric-card__top publishing-summary-card__top">
@@ -1185,7 +1195,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           <section className="panel feedback-banner">
             <p className="feedback-banner__title">Viewer access</p>
             <p className="feedback-banner__copy">
-              You can review publishing status and history in this workspace, but only admins and
+              You can review publishing status and history in {workspaceName}, but only admins and
               members can send, retry, reschedule, pause, or delete queued posts.
             </p>
           </section>
@@ -1209,7 +1219,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
               </h2>
               <p className="table__copy">
                 {isReadOnly
-                  ? "Nothing is in the publishing queue for this workspace yet. You can still review saved posts and any follow-up alerts from the team."
+                  ? `Nothing is in the publishing queue for ${workspaceName} yet. You can still review saved posts and any follow-up alerts from the team.`
                   : firstRunGuidance?.copy ??
                   "Schedule a post from Content to start building your publishing queue."}
               </p>
@@ -1275,6 +1285,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                             ? ""
                             : "s"}
                         </span>
+                        <span className="chip">Workspace: {workspaceName}</span>
                       </div>
                       <div className="publishing-up-next__actions">
                         <Link className="button--ghost" href={`/content/${nextUp.contentItemId}`}>
@@ -1344,7 +1355,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                       Nothing is queued yet
                     </h2>
                     <p className="section-header__subtitle publishing-up-next__copy">
-                      Your next queued post will appear here as soon as one is scheduled.
+                      Your next queued post for {workspaceName} will appear here as soon as one is scheduled.
                     </p>
                     {isReadOnly ? (
                       <Link className="button publishing-up-next__empty-action" href="/content">
@@ -1389,7 +1400,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                       </span>
                       <p className="publishing-alert-card__title">All clear</p>
                       <p className="publishing-alert-card__copy">
-                        No items are blocking delivery right now.
+                        No items are blocking delivery for {workspaceName} right now.
                       </p>
                     </article>
                   ) : (
@@ -1411,8 +1422,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                               <p className="publishing-alert-card__copy">
                                 {publication.status === "failed"
                                   ? publication.lastErrorMessage ??
-                                    "This post did not finish sending the first time."
-                                  : `${publication.connectionLabel} needs to be reconnected before this post can continue.`}
+                                    `This post in ${workspaceName} did not finish sending the first time.`
+                                  : `${publication.connectionLabel} needs to be reconnected before this post in ${workspaceName} can continue.`}
                               </p>
                             </div>
                           </div>
@@ -1472,6 +1483,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 query={query}
                 readOnly={isReadOnly}
                 rows={historyRows}
+                workspaceName={workspaceName}
                 tabs={PUBLISHING_HISTORY_TABS.map((tab) => ({
                   ...tab,
                   count: historyCounts[tab.id],

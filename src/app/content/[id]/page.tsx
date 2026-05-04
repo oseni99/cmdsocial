@@ -486,6 +486,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
   const workspace = await requireCurrentUserWorkspaceAccess();
   const isReadOnly = workspace.role === "viewer";
+  const workspaceName = workspace.name.trim().replace(/\s+/g, " ") || "this workspace";
   const db = getDb();
   const activityActorUsers = aliasedTable(users, "content_detail_review_activity_actor_users");
 
@@ -1370,6 +1371,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   initialYouTubePlaylistConnectedAccountId={
                     activeYouTubePlaylistSelection?.connectedAccountId ?? null
                   }
+                  workspaceName={workspaceName}
                   platformOptions={EDITOR_PLATFORMS.map((platform) => ({
                     platform,
                     label: getPlatformLabel(platform),

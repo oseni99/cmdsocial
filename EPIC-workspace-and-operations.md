@@ -125,10 +125,11 @@ What is now in place:
 - workspace avatar or logo
 - workspace color / accent identity
 - stronger workspace context in shell and settings
+- name-based workspace context in publishing, scheduling, publishing-history, and publication-detail flows
 
-What can still improve:
+Future polish:
 
-- stronger workspace context in publishing flows
+- visual workspace identity in publishing flows using logo, accent, and compact workspace badges where they improve confidence without adding clutter
 
 Why it matters:
 
@@ -365,6 +366,7 @@ If not, it is probably not the next most important thing in this phase.
 - workspace identity first slice
 - workspace identity logo upload and normalization
 - workspace identity cross-shell rendering
+- workspace identity in publishing flows
 - workspace activity-event foundation
 - invite-management expansion
 - invite resend / fresh-link regeneration
@@ -381,6 +383,7 @@ If not, it is probably not the next most important thing in this phase.
 
 ### Up Next
 
+- keep visual workspace identity in publishing flows as optional future polish, especially logo/accent treatment around high-risk actions
 - decide whether `F. Deeper Publishing Safeguards` is done enough for this phase or still needs one last targeted pass
 - sharpen what actually belongs next after safeguards: likely `G. Personal Account` or a new post-epic collaboration area
 - identify any genuinely high-value publishing-risk gaps that remain instead of continuing generic polish by inertia
