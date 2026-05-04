@@ -121,7 +121,7 @@ export async function retryPublicationNow(formData: FormData) {
   redirect(
     buildPublishingPath(
       "success",
-      "Retry queued. The worker will pick it up on its next pass.",
+      "Retry queued. Delivery will start shortly.",
       returnStatus,
     ),
   );
@@ -402,7 +402,7 @@ export async function reschedulePublication(formData: FormData) {
   redirect(
     buildPublishingPath(
       "success",
-      "Publication rescheduled. The worker will wait for the new publish time.",
+      "Publication rescheduled.",
       returnStatus,
     ),
   );

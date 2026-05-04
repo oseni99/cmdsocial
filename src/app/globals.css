@@ -3077,12 +3077,16 @@ main {
 .feedback-banner--success {
   border-color: rgba(13, 118, 110, 0.24);
   background: rgba(13, 118, 110, 0.08);
-  animation: feedback-banner-success-dismiss 15s ease forwards;
 }
 
 .feedback-banner--error {
   border-color: rgba(168, 79, 36, 0.2);
   background: rgba(168, 79, 36, 0.08);
+}
+
+.feedback-banner--info {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(15, 23, 42, 0.04);
 }
 
 .feedback-banner__title,
@@ -3104,28 +3108,6 @@ main {
 
 .form-feedback--error {
   color: #8a471b;
-}
-
-@keyframes feedback-banner-success-dismiss {
-  0%,
-  88% {
-    opacity: 1;
-    max-height: 8rem;
-    margin-bottom: 0;
-    padding-top: 1rem;
-    padding-bottom: 1rem;
-    border-width: 1px;
-  }
-
-  100% {
-    opacity: 0;
-    max-height: 0;
-    margin-bottom: -0.75rem;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-width: 0;
-    pointer-events: none;
-  }
 }
 
 .autosave-status {

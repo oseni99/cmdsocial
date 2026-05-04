@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { requestMagicLink, signup } from "@/app/auth/actions";
+import { FeedbackBanner } from "@/components/feedback-banner";
 import { getGoogleSignInStartUrl } from "@/lib/auth/google-oauth";
 import { getCurrentSession } from "@/lib/auth/session";
 
@@ -71,16 +72,12 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           </div>
 
           {message ? (
-            <section
-              className={`panel feedback-banner ${
-                feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-              }`}
+            <FeedbackBanner
+              title={feedback === "error" ? "Something needs attention" : "Ready"}
+              tone={feedback === "error" ? "error" : "success"}
             >
-              <p className="feedback-banner__title">
-                {feedback === "error" ? "Something needs attention" : "Ready"}
-              </p>
-              <p className="feedback-banner__copy">{message}</p>
-            </section>
+              {message}
+            </FeedbackBanner>
           ) : null}
 
           <div className="auth-primary-actions">

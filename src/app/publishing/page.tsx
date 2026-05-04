@@ -12,6 +12,8 @@ import {
   PublishingHistoryTable,
   PublishingTimezoneToggle,
 } from "@/app/publishing/publishing-dashboard-client";
+import { FeedbackBanner } from "@/components/feedback-banner";
+import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getDb } from "@/lib/db/client";
@@ -1171,34 +1173,24 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           </div>
         </section>
 
-        {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
-          >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Publishing needs attention" : "Publishing updated"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
-        ) : null}
+        <RouteFeedbackToast
+          message={message}
+          scope="publishing"
+          title={feedback === "error" ? "Publishing needs attention" : "Publishing updated"}
+          tone={feedback === "error" ? "error" : "success"}
+        />
 
         {queueHealthHint ? (
-          <section className="panel feedback-banner feedback-banner--error">
-            <p className="feedback-banner__title">{queueHealthHint.title}</p>
-            <p className="feedback-banner__copy">{queueHealthHint.copy}</p>
-          </section>
+          <FeedbackBanner title={queueHealthHint.title} tone="error">
+            {queueHealthHint.copy}
+          </FeedbackBanner>
         ) : null}
 
         {isReadOnly ? (
-          <section className="panel feedback-banner">
-            <p className="feedback-banner__title">Viewer access</p>
-            <p className="feedback-banner__copy">
-              You can review publishing status and history in {workspaceName}, but only admins and
-              members can send, retry, reschedule, pause, or delete queued posts.
-            </p>
-          </section>
+          <FeedbackBanner title="Viewer access">
+            You can review publishing status and history in {workspaceName}, but only admins and
+            members can send, retry, reschedule, pause, or delete queued posts.
+          </FeedbackBanner>
         ) : null}
 
         {state.status !== "ready" ? (

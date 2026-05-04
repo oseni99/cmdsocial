@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { createIdea, convertIdeaToDraft, setIdeaStatus, updateIdea } from "./actions";
+import { FeedbackBanner } from "@/components/feedback-banner";
+import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import { getIdeasWorkspaceState } from "@/lib/db/workspace";
 
 export const dynamic = "force-dynamic";
@@ -102,27 +104,18 @@ export default async function IdeasPage({ searchParams }: IdeasPageProps) {
           </nav>
         </section>
 
-        {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
-          >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Something needs attention" : "Update saved"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
-        ) : null}
+        <RouteFeedbackToast
+          message={message}
+          scope="ideas"
+          title={feedback === "error" ? "Something needs attention" : "Update saved"}
+          tone={feedback === "error" ? "error" : "success"}
+        />
 
         {isReadOnly ? (
-          <section className="panel feedback-banner">
-            <p className="feedback-banner__title">Viewer access</p>
-            <p className="feedback-banner__copy">
-              You can review ideas in this workspace, but only admins and members can create, edit,
-              archive, or convert them into content.
-            </p>
-          </section>
+          <FeedbackBanner title="Viewer access">
+            You can review ideas in this workspace, but only admins and members can create, edit,
+            archive, or convert them into content.
+          </FeedbackBanner>
         ) : null}
 
         <section className="panel section split-layout">
