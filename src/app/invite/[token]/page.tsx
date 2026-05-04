@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { acceptInvitationAction } from "./actions";
+import { FeedbackBanner } from "@/components/feedback-banner";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getWorkspaceInvitationByToken } from "@/lib/workspaces/invitations";
 import { getWorkspaceRoleLabel } from "@/lib/workspaces/settings";
@@ -51,16 +52,12 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
         </section>
 
         {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
+          <FeedbackBanner
+            title={feedback === "error" ? "Something needs attention" : "Invitation updated"}
+            tone={feedback === "error" ? "error" : "success"}
           >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Something needs attention" : "Invitation updated"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
+            {message}
+          </FeedbackBanner>
         ) : null}
 
         <section className="panel section split-layout">

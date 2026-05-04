@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
 
 import { PendingInviteActions } from "./copy-invite-button";
+import { FeedbackBanner } from "@/components/feedback-banner";
+import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
   clearWorkspaceLogo,
   createWorkspaceInvitation,
@@ -168,26 +170,18 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </div>
         </header>
 
-        {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
-          >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Something needs attention" : "Settings updated"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
-        ) : null}
+        <RouteFeedbackToast
+          message={message}
+          scope="settings"
+          title={feedback === "error" ? "Something needs attention" : "Settings updated"}
+          tone={feedback === "error" ? "error" : "success"}
+        />
 
         {isReadOnlySettings ? (
-          <section className="panel feedback-banner">
-            <p className="feedback-banner__title">Admin access</p>
-            <p className="feedback-banner__copy">
-              You can review workspace identity, members, and invite history here, but only workspace admins can update settings, manage teammates, or change connected-account access.
-            </p>
-          </section>
+          <FeedbackBanner title="Admin access">
+            You can review workspace identity, members, and invite history here, but only workspace
+            admins can update settings, manage teammates, or change connected-account access.
+          </FeedbackBanner>
         ) : null}
 
         <section className="settings-card">

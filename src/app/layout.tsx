@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 
 import { listCurrentUserWorkspaces, getCurrentSession } from "@/lib/auth/session";
+import { AppToaster } from "@/components/app-toaster";
 import { ShellVisibility } from "@/components/shell-visibility";
 import { getWorkspaceNotificationsState } from "@/lib/notifications";
 import "./globals.css";
@@ -45,6 +46,7 @@ export default async function RootLayout({
         >
           {children}
         </ShellVisibility>
+        <AppToaster />
       </body>
     </html>
   );

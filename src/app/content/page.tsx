@@ -6,6 +6,8 @@ import {
   deleteContent,
   setContentStatus,
 } from "./actions";
+import { FeedbackBanner } from "@/components/feedback-banner";
+import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
@@ -503,27 +505,18 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           </div>
         </section>
 
-        {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
-          >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Something needs attention" : "Update saved"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
-        ) : null}
+        <RouteFeedbackToast
+          message={message}
+          scope="content-list"
+          title={feedback === "error" ? "Something needs attention" : "Update saved"}
+          tone={feedback === "error" ? "error" : "success"}
+        />
 
         {isReadOnly ? (
-          <section className="panel feedback-banner">
-            <p className="feedback-banner__title">Viewer access</p>
-            <p className="feedback-banner__copy">
-              You can review posts in this workspace, but only admins and members can create,
-              edit, retarget, archive, or delete them.
-            </p>
-          </section>
+          <FeedbackBanner title="Viewer access">
+            You can review posts in this workspace, but only admins and members can create, edit,
+            retarget, archive, or delete them.
+          </FeedbackBanner>
         ) : (
           <section className="product-surface content-inline-composer">
             <form action={createContent} className="content-inline-composer__form">

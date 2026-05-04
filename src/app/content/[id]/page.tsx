@@ -9,6 +9,8 @@ import { BaseContentAutosaveForm } from "./base-content-autosave-form";
 import { ContentMediaDropzone } from "./content-media-dropzone";
 import { MediaLightboxTrigger } from "./media-lightbox-trigger";
 import { PlatformEditorAutosaveForm } from "./platform-editor-autosave-form";
+import { FeedbackBanner } from "@/components/feedback-banner";
+import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
   addSourceImageToVariantSelection,
   moveVariantImage,
@@ -1158,27 +1160,18 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           </div>
         </section>
 
-        {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
-          >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Editor needs attention" : "Editor updated"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
-        ) : null}
+        <RouteFeedbackToast
+          message={message}
+          scope={`content-detail:${contentItem.id}`}
+          title={feedback === "error" ? "Editor needs attention" : "Editor updated"}
+          tone={feedback === "error" ? "error" : "success"}
+        />
 
         {isReadOnly ? (
-          <section className="panel feedback-banner">
-            <p className="feedback-banner__title">Viewer access</p>
-            <p className="feedback-banner__copy">
-              You can review this post, its channel versions, media, and publishing history, but
-              only admins and members can edit content, manage media, archive it, or schedule posts.
-            </p>
-          </section>
+          <FeedbackBanner title="Viewer access">
+            You can review this post, its channel versions, media, and publishing history, but only
+            admins and members can edit content, manage media, archive it, or schedule posts.
+          </FeedbackBanner>
         ) : null}
 
         <section className="content-detail-shell">

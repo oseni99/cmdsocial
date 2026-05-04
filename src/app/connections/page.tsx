@@ -7,6 +7,8 @@ import {
   getConnectionPlatformStartPath,
   type ConnectablePlatform,
 } from "@/lib/connections/platform-config";
+import { FeedbackBanner } from "@/components/feedback-banner";
+import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getDb } from "@/lib/db/client";
 import { publications, variantPreferredAccounts } from "@/lib/db/schema";
@@ -283,46 +285,42 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           </p>
         </header>
 
-        {message ? (
-          <section
-            className={`panel feedback-banner ${
-              feedback === "error" ? "feedback-banner--error" : "feedback-banner--success"
-            }`}
-          >
-            <p className="feedback-banner__title">
-              {feedback === "error" ? "Connection needs attention" : "Connection updated"}
-            </p>
-            <p className="feedback-banner__copy">{message}</p>
-          </section>
-        ) : null}
+        <RouteFeedbackToast
+          message={message}
+          scope="connections"
+          title={feedback === "error" ? "Connection needs attention" : "Connection updated"}
+          tone={feedback === "error" ? "error" : "success"}
+        />
 
         {focusedAccount ? (
-          <section className="panel feedback-banner feedback-banner--error">
-            <p className="feedback-banner__title">
-              {canManageConnections ? "Reconnect this account" : "Account needs admin attention"}
-            </p>
-            <p className="feedback-banner__copy">
-              {getReconnectGuidance({
-                platform: focusedAccount.platform,
-                accountLabel: focusedAccount.accountLabel,
-                accountStatus: focusedAccount.status,
-                authorizationStatus: focusedAccount.authorizationStatus,
-              })}
-            </p>
-            <div className="action-row">
-              {canManageConnections ? (
-                <Link
-                  className="button"
-                  href={getResolvedConnectHref(focusedAccount.platform, connectStartUrls)}
-                >
-                  Reconnect {focusedAccount.accountLabel}
+          <FeedbackBanner
+            actions={
+              <div className="action-row">
+                {canManageConnections ? (
+                  <Link
+                    className="button"
+                    href={getResolvedConnectHref(focusedAccount.platform, connectStartUrls)}
+                  >
+                    Reconnect {focusedAccount.accountLabel}
+                  </Link>
+                ) : null}
+                <Link className="button--ghost" href="/publishing?status=reconnect_needed">
+                  {canManageConnections
+                    ? "Back to reconnect-needed posts"
+                    : "Open reconnect-needed posts"}
                 </Link>
-              ) : null}
-              <Link className="button--ghost" href="/publishing?status=reconnect_needed">
-                {canManageConnections ? "Back to reconnect-needed posts" : "Open reconnect-needed posts"}
-              </Link>
-            </div>
-          </section>
+              </div>
+            }
+            title={canManageConnections ? "Reconnect this account" : "Account needs admin attention"}
+            tone="error"
+          >
+            {getReconnectGuidance({
+              platform: focusedAccount.platform,
+              accountLabel: focusedAccount.accountLabel,
+              accountStatus: focusedAccount.status,
+              authorizationStatus: focusedAccount.authorizationStatus,
+            })}
+          </FeedbackBanner>
         ) : null}
 
         <section className="connections-platforms-section">
