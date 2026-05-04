@@ -3,6 +3,24 @@ import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { publications } from "@/lib/db/schema";
 
+export const EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT =
+  "publications_variant_connected_account_scheduled_for_unique";
+
+export function isExactDuplicatePublicationConstraintError(error: unknown) {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const candidate = error as { code?: string; constraint?: string; constraint_name?: string };
+  return (
+    candidate.code === "23505"
+    && (
+      candidate.constraint === EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT
+      || candidate.constraint_name === EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT
+    )
+  );
+}
+
 export type ExactDuplicatePublicationCandidate = {
   connectedAccountId: number;
   variantId: number;
@@ -34,18 +52,6 @@ export function getIntraBatchExactDuplicateKeys(
   }
 
   return duplicates;
-}
-
-export function isPublicationExactDuplicateConstraintError(error: unknown) {
-  if (!error || typeof error !== "object") {
-    return false;
-  }
-
-  const candidate = error as { code?: string; constraint?: string };
-  return (
-    candidate.code === "23505"
-    && candidate.constraint === "publications_variant_connected_account_scheduled_for_unique"
-  );
 }
 
 export async function findExistingExactDuplicatePublicationKeys(params: {

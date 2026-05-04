@@ -10,7 +10,7 @@ import { connectedAccounts, contentItems, publicationMedia, publications, varian
 import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
-  isPublicationExactDuplicateConstraintError,
+  isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
 import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
@@ -382,7 +382,7 @@ export async function reschedulePublication(formData: FormData) {
       },
     });
   } catch (error) {
-    if (isPublicationExactDuplicateConstraintError(error)) {
+    if (isExactDuplicatePublicationConstraintError(error)) {
       redirect(
         buildPublishingPath(
           "error",

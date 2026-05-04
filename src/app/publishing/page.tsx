@@ -30,7 +30,7 @@ import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
   getIntraBatchExactDuplicateKeys,
-  isPublicationExactDuplicateConstraintError,
+  isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import {
@@ -679,7 +679,7 @@ async function bulkReschedulePublications(formData: FormData) {
       ),
     );
   } catch (error) {
-    if (isPublicationExactDuplicateConstraintError(error)) {
+    if (isExactDuplicatePublicationConstraintError(error)) {
       redirect(
         buildPublishingPath(
           "error",
