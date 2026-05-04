@@ -346,12 +346,15 @@ export function getPublishingQueueHealthHint(params: {
   staleWorkerCount: number;
 }) {
   if (params.stalePublishing > 0) {
+    const postLabel = `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"}`;
+    const verb = params.stalePublishing === 1 ? "has" : "have";
+
     return {
       title: "Sending looks stuck",
       copy:
         params.activeWorkerCount > 0
-          ? `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"} have been sending for too long. Open Publishing History and review the stuck items before they pile up.`
-          : `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"} look stuck right now. Review the queue and get delivery moving again before more posts stall.`,
+          ? `${postLabel} ${verb} been sending for too long. Open Publishing History and review the stuck items before they pile up.`
+          : `${postLabel} look stuck right now. Review the queue and get delivery moving again before more posts stall.`,
     };
   }
 

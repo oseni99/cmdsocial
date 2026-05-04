@@ -246,19 +246,19 @@ function getReviewSummaryLabel(params: {
   return "No approvals yet";
 }
 
-function getReviewSummaryTone(params: {
+export function getReviewSummaryTone(params: {
   approvedCount: number;
   readyForReviewCount: number;
 }) {
   if (params.readyForReviewCount > 0) {
-    return "content-library-draft-pill";
+    return "content-library-review-pill content-library-review-pill--needs-review";
   }
 
   if (params.approvedCount > 0) {
-    return "content-library-draft-pill";
+    return "content-library-review-pill content-library-review-pill--approved";
   }
 
-  return "content-library-draft-pill";
+  return "content-library-review-pill content-library-review-pill--draft";
 }
 
 function getReviewAttributionLabel(params: {
