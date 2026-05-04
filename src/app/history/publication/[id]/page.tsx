@@ -49,6 +49,11 @@ function getPublicationDisplayTitle(params: {
   );
 }
 
+function getWorkspaceDisplayName(name: string | null | undefined) {
+  const normalized = name?.trim().replace(/\s+/g, " ");
+  return normalized || "this workspace";
+}
+
 function formatDate(date: Date | null) {
   if (!date) {
     return "Not set";
@@ -255,7 +260,8 @@ export default async function PublicationDetailPage({
   if (state.status === "not_found") {
     notFound();
   }
-  const { publication, media: mediaRows } = state;
+  const { publication, media: mediaRows, workspace } = state;
+  const workspaceName = getWorkspaceDisplayName(workspace.name);
 
   const displayTitle = getPublicationDisplayTitle({
     variantTitle: publication.titleSnapshot,
@@ -292,7 +298,7 @@ export default async function PublicationDetailPage({
                   <span className="publication-detail-header__status">{stageLabel}</span>
                 </div>
                 <p className="publication-detail-header__context">
-                  {publication.accountLabel} on {publication.variantPlatform}
+                  {publication.accountLabel} on {publication.variantPlatform} in {workspaceName}
                 </p>
               </div>
             </div>
@@ -322,7 +328,7 @@ export default async function PublicationDetailPage({
             <div className="publication-detail-preview__header">
               <h2 className="publication-detail-preview__title">Post preview</h2>
               <p className="publication-detail-preview__subtitle">
-                Published {publishedAtLabel}
+                Published {publishedAtLabel} from {workspaceName}
               </p>
             </div>
             <PublicationSocialMockup
@@ -342,6 +348,10 @@ export default async function PublicationDetailPage({
                 <h2 className="publication-detail-sidebar__title">Delivery status</h2>
               </div>
               <dl className="publication-detail-sidebar__rows">
+                <div className="publication-detail-sidebar__row">
+                  <dt>Workspace</dt>
+                  <dd>{workspaceName}</dd>
+                </div>
                 <div className="publication-detail-sidebar__row">
                   <dt>Account</dt>
                   <dd>{publication.accountLabel}</dd>

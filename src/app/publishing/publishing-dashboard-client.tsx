@@ -232,6 +232,7 @@ export function PublishingHistoryTable({
   rows,
   sortHref,
   tabs,
+  workspaceName,
 }: {
   bulkDeleteAction?: (formData: FormData) => Promise<void>;
   bulkPauseAction?: (formData: FormData) => Promise<void>;
@@ -243,6 +244,7 @@ export function PublishingHistoryTable({
   rows: PublishingHistoryRow[];
   sortHref: string;
   tabs: PublishingTabDefinition[];
+  workspaceName: string;
 }) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const visibleIds = rows.map((row) => row.id);
@@ -424,7 +426,9 @@ export function PublishingHistoryTable({
         {!readOnly && bulkPauseAction && bulkRescheduleAction && bulkDeleteAction ? (
           <>
             <div className="publishing-bulk-bar__summary">
-              <span>{selectedIds.length} selected</span>
+              <span>
+                {selectedIds.length} selected in {workspaceName}
+              </span>
             </div>
             <form action={bulkPauseAction} className="publishing-bulk-bar__form">
               {selectedIds.map((id) => (

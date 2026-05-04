@@ -45,6 +45,7 @@ type AvailableAccount = {
 
 type PlatformEditorAutosaveFormProps = {
   contentItemId: number;
+  workspaceName: string;
   activePlatform: EditorPlatform;
   activePlatformLabel: string;
   activeVariantId: number | null;
@@ -704,6 +705,7 @@ function readScheduleAllOverrides(
 
 export function PlatformEditorAutosaveForm({
   contentItemId,
+  workspaceName,
   activePlatform,
   activePlatformLabel,
   activeVariantId,
@@ -987,7 +989,7 @@ export function PlatformEditorAutosaveForm({
             <span className="schedule-all-panel__summary-copy">
               <span className="schedule-all-panel__summary-title">Bulk schedule</span>
               <span className="schedule-all-panel__summary-meta">
-                Pick one time and fan this post out across the channels that are ready.
+                Pick one time and fan this post out across the ready channels in {workspaceName}.
               </span>
             </span>
             <span className="schedule-all-panel__summary-side">
@@ -1023,7 +1025,8 @@ export function PlatformEditorAutosaveForm({
           <div className="schedule-all-panel__body">
           <p className="schedule-all-helper">
             {activePlatformLabel} uses the live editor state below. Other channels use their saved
-            versions when they exist, or the main post when validation and account choices are clear.
+            versions when they exist, or the main post when validation and account choices are clear
+            in {workspaceName}.
           </p>
           <div className="schedule-all-list">
             {scheduleAllRows.map((row) => (
@@ -1109,7 +1112,8 @@ export function PlatformEditorAutosaveForm({
               <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
             </div>
             <p className="schedule-all-footer__note">
-              Matching schedules are skipped automatically. Click Bulk Schedule Ready Channels when you're ready.
+              Matching schedules are skipped automatically. Click Bulk Schedule Ready Channels when
+              you're ready to schedule in {workspaceName}.
             </p>
           </div>
           {showScheduleAllError ? (
@@ -1371,6 +1375,9 @@ export function PlatformEditorAutosaveForm({
 
         <section className="schedule-panel">
           <p className="editor-section-title">Schedule post</p>
+          <p className="table__subcopy">
+            This {activePlatformLabel} post will be scheduled inside {workspaceName}.
+          </p>
           <div className="field">
             <span className="field__label">Connected accounts</span>
             <div className="account-checklist">
@@ -1474,8 +1481,8 @@ export function PlatformEditorAutosaveForm({
           ) : null}
           <p className="table__subcopy">
             {requireReviewApproval
-              ? "Scheduling stays locked until an admin marks this channel version approved."
-              : "Scheduling follows content readiness here. Approval can still be used for handoff, but it is not required."}
+              ? `Scheduling in ${workspaceName} stays locked until an admin marks this channel version approved.`
+              : `Scheduling in ${workspaceName} follows content readiness here. Approval can still be used for handoff, but it is not required.`}
           </p>
           <button
             className="button"
