@@ -11,10 +11,13 @@ export function isExactDuplicatePublicationConstraintError(error: unknown) {
     return false;
   }
 
-  const candidate = error as { code?: string; constraint?: string };
+  const candidate = error as { code?: string; constraint?: string; constraint_name?: string };
   return (
     candidate.code === "23505"
-    && candidate.constraint === EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT
+    && (
+      candidate.constraint === EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT
+      || candidate.constraint_name === EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT
+    )
   );
 }
 

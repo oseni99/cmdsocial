@@ -37,6 +37,16 @@ test("exact-duplicate constraint detector recognizes Postgres unique-violation s
     isExactDuplicatePublicationConstraintError({
       code: "23505",
       constraint: EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT,
+      message: "duplicate key value violates unique constraint",
+    }),
+    true,
+  );
+
+  assert.equal(
+    isExactDuplicatePublicationConstraintError({
+      code: "23505",
+      constraint_name: EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT,
+      message: "duplicate key value violates unique constraint",
     }),
     true,
   );
@@ -45,6 +55,8 @@ test("exact-duplicate constraint detector recognizes Postgres unique-violation s
     isExactDuplicatePublicationConstraintError({
       code: "23505",
       constraint: "some_other_unique_index",
+      constraint_name: "some_other_unique_index",
+      message: "duplicate key value violates unique constraint",
     }),
     false,
   );
