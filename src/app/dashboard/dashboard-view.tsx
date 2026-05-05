@@ -164,58 +164,84 @@ function DashboardChart({ days }: { days: DashboardChartDay[] }) {
 
   const chartData = useMemo(() => {
     const width = 640;
-    const height = 280;
-    const padding = { top: 18, right: 18, bottom: 30, left: 18 };
+    const height = 200;
+    const padding = { top: 16, right: 32, bottom: 32, left: 32 };
     const innerWidth = width - padding.left - padding.right;
     const innerHeight = height - padding.top - padding.bottom;
-    const maxValue = Math.max(
-      1,
+    const rawMax = Math.max(
       ...days.map((day) => Math.max(day.published, day.scheduled)),
     );
+    const maxValue = Math.max(4, rawMax + 1);
 
-    const linePoint = (
-      index: number,
-      value: number,
-    ) => {
-      const x =
-        padding.left +
-        (days.length === 1 ? innerWidth / 2 : (innerWidth / (days.length - 1)) * index);
-      const y = padding.top + innerHeight - (value / maxValue) * innerHeight;
+    const groupWidth = innerWidth / days.length;
+    const barWidth = Math.min(18, groupWidth * 0.22);
+    const barGap = 3;
+    const pairWidth = barWidth * 2 + barGap;
+    const barRadius = 3;
+    const baseline = padding.top + innerHeight;
 
-      return { x, y };
-    };
+    const gridLines: number[] = [];
+    const step = maxValue <= 5 ? 1 : Math.ceil(maxValue / 4);
+    for (let v = step; v < maxValue; v += step) {
+      gridLines.push(baseline - (v / maxValue) * innerHeight);
+    }
 
-    const publishedPoints = days.map((day, index) => linePoint(index, day.published));
-    const scheduledPoints = days.map((day, index) => linePoint(index, day.scheduled));
+    const bars = days.map((day, index) => {
+      const groupCenter = padding.left + groupWidth * index + groupWidth / 2;
+      const publishedX = groupCenter - pairWidth / 2;
+      const scheduledX = publishedX + barWidth + barGap;
 
-    const lineToPath = (points: Array<{ x: number; y: number }>) =>
-      points
-        .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-        .join(" ");
+      const publishedHeight = (day.published / maxValue) * innerHeight;
+      const scheduledHeight = (day.scheduled / maxValue) * innerHeight;
 
-    const areaPath = `${lineToPath(scheduledPoints)} L ${scheduledPoints[scheduledPoints.length - 1].x} ${
-      height - padding.bottom
-    } L ${scheduledPoints[0].x} ${height - padding.bottom} Z`;
+      return {
+        groupCenter,
+        published: {
+          x: publishedX,
+          y: baseline - publishedHeight,
+          width: barWidth,
+          height: publishedHeight,
+        },
+        scheduled: {
+          x: scheduledX,
+          y: baseline - scheduledHeight,
+          width: barWidth,
+          height: scheduledHeight,
+        },
+      };
+    });
 
-    return {
-      areaPath,
-      height,
-      publishedPath: lineToPath(publishedPoints),
-      publishedPoints,
-      scheduledPath: lineToPath(scheduledPoints),
-      scheduledPoints,
-      width,
-    };
+    return { bars, barRadius, baseline, gridLines, height, width };
   }, [days]);
 
-  const activeDay = activeIndex === null ? null : days[activeIndex];
-  const activePoint =
-    activeIndex === null
-      ? null
-      : {
-          published: chartData.publishedPoints[activeIndex],
-          scheduled: chartData.scheduledPoints[activeIndex],
-        };
+  const activeDay = activeIndex !== null ? days[activeIndex] : null;
+  const totalActivity = days.reduce((sum, day) => sum + day.published + day.scheduled, 0);
+
+  if (totalActivity === 0) {
+    return (
+      <div className="dashboard-chart">
+        <div className="dashboard-chart__header">
+          <div>
+            <p className="section__eyebrow">Last 7 days</p>
+            <h2 className="section__title dashboard-chart__title">Publishing activity</h2>
+          </div>
+        </div>
+        <div className="dashboard-chart__empty">
+          <span className="dashboard-chart__empty-icon" aria-hidden="true">
+            <svg fill="none" viewBox="0 0 20 20">
+              <rect height="5" rx="1.5" width="3" x="4" y="11" stroke="currentColor" strokeWidth="1.4" />
+              <rect height="9" rx="1.5" width="3" x="8.5" y="7" stroke="currentColor" strokeWidth="1.4" />
+              <rect height="12" rx="1.5" width="3" x="13" y="4" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+          </span>
+          <p className="dashboard-chart__empty-title">No publishing activity yet</p>
+          <p className="dashboard-chart__empty-copy">
+            Published and scheduled posts will appear here as your week builds up.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="dashboard-chart">
@@ -248,57 +274,79 @@ function DashboardChart({ days }: { days: DashboardChartDay[] }) {
           className="dashboard-chart__svg"
           viewBox={`0 0 ${chartData.width} ${chartData.height}`}
         >
-          <defs>
-            <linearGradient id="dashboard-scheduled-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="rgba(13,118,110,0.18)" />
-              <stop offset="100%" stopColor="rgba(13,118,110,0)" />
-            </linearGradient>
-          </defs>
-
-          <path d={chartData.areaPath} fill="url(#dashboard-scheduled-fill)" />
-          <path
-            d={chartData.publishedPath}
-            fill="none"
-            stroke="#111827"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="3"
-          />
-          <path
-            d={chartData.scheduledPath}
-            fill="none"
-            stroke="#0d766e"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="3"
-          />
+          {chartData.gridLines.map((y) => (
+            <line
+              key={y}
+              x1={32}
+              x2={chartData.width - 32}
+              y1={y}
+              y2={y}
+              stroke="rgba(0,0,0,0.05)"
+              strokeWidth="1"
+            />
+          ))}
 
           {days.map((day, index) => {
-            const point = chartData.scheduledPoints[index];
-            const publishedPoint = chartData.publishedPoints[index];
+            const bar = chartData.bars[index];
 
             return (
-              <g key={day.fullLabel}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  fill="#0d766e"
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseLeave={() => setActiveIndex((current) => (current === index ? null : current))}
-                  r="5"
+              <g
+                key={day.fullLabel}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseLeave={() => setActiveIndex((current) => (current === index ? null : current))}
+              >
+                <rect
+                  fill="transparent"
+                  height={chartData.height}
+                  width={chartData.width / days.length}
+                  x={bar.groupCenter - chartData.width / days.length / 2}
+                  y={0}
                 />
-                <circle
-                  cx={publishedPoint.x}
-                  cy={publishedPoint.y}
-                  fill="#111827"
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseLeave={() => setActiveIndex((current) => (current === index ? null : current))}
-                  r="5"
-                />
+
+                {bar.published.height > 0 ? (
+                  <rect
+                    fill="#0d0d0d"
+                    height={bar.published.height}
+                    rx={chartData.barRadius}
+                    width={bar.published.width}
+                    x={bar.published.x}
+                    y={bar.published.y}
+                  />
+                ) : (
+                  <rect
+                    fill="rgba(13, 13, 13, 0.06)"
+                    height={3}
+                    rx={1.5}
+                    width={bar.published.width}
+                    x={bar.published.x}
+                    y={chartData.baseline - 3}
+                  />
+                )}
+
+                {bar.scheduled.height > 0 ? (
+                  <rect
+                    fill="#0d766e"
+                    height={bar.scheduled.height}
+                    rx={chartData.barRadius}
+                    width={bar.scheduled.width}
+                    x={bar.scheduled.x}
+                    y={bar.scheduled.y}
+                  />
+                ) : (
+                  <rect
+                    fill="rgba(13, 118, 110, 0.08)"
+                    height={3}
+                    rx={1.5}
+                    width={bar.scheduled.width}
+                    x={bar.scheduled.x}
+                    y={chartData.baseline - 3}
+                  />
+                )}
+
                 <text
                   className="dashboard-chart__axis-label"
                   textAnchor="middle"
-                  x={point.x}
+                  x={bar.groupCenter}
                   y={chartData.height - 6}
                 >
                   {day.label}
@@ -308,12 +356,15 @@ function DashboardChart({ days }: { days: DashboardChartDay[] }) {
           })}
         </svg>
 
-        {activeDay && activePoint ? (
+        {activeDay && activeIndex !== null ? (
           <div
             className="dashboard-chart__tooltip"
             style={{
-              left: `${((activePoint.scheduled.x / chartData.width) * 100).toFixed(2)}%`,
-              top: `${((Math.min(activePoint.published.y, activePoint.scheduled.y) / chartData.height) * 100).toFixed(2)}%`,
+              left: `${((chartData.bars[activeIndex].groupCenter / chartData.width) * 100).toFixed(2)}%`,
+              top: `${((Math.min(
+                chartData.bars[activeIndex].published.y,
+                chartData.bars[activeIndex].scheduled.y,
+              ) / chartData.height) * 100).toFixed(2)}%`,
             }}
           >
             <p className="dashboard-chart__tooltip-title">{activeDay.fullLabel}</p>
@@ -356,6 +407,113 @@ function ActivityIcon({ kind }: { kind: DashboardActivityItem["kind"] }) {
     <svg fill="none" viewBox="0 0 20 20">
       <path d="M10 4L15.2 14H4.8L10 4Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.6" />
     </svg>
+  );
+}
+
+function DashboardPlatformHealthWidget({
+  platformHealth,
+}: {
+  platformHealth: DashboardPlatformHealth[];
+}) {
+  const [showAll, setShowAll] = useState(false);
+
+  const activePlatforms = platformHealth.filter(
+    (p) => p.status === "connected" || p.status === "needs_attention",
+  );
+  const disconnectedCount = platformHealth.length - activePlatforms.length;
+  const visiblePlatforms = showAll ? platformHealth : activePlatforms;
+
+  return (
+    <section className="panel dashboard-widget">
+      <div className="section-header dashboard-widget__header">
+        <div className="section-header__copy">
+          <p className="section-header__eyebrow">Platform health</p>
+          <h2 className="section-header__title dashboard-widget__title">Connected channels</h2>
+        </div>
+        {activePlatforms.length > 0 ? (
+          <Link className="dashboard-widget__header-link" href="/connections">
+            Manage
+          </Link>
+        ) : null}
+      </div>
+      <div className="dashboard-widget__list">
+        {visiblePlatforms.length > 0 ? (
+          visiblePlatforms.map((platform) => {
+            const content = (
+              <article className="dashboard-platform-row">
+                <span className="dashboard-platform-row__logo" aria-hidden="true">
+                  <DashboardPlatformIcon platform={platform.platform} />
+                </span>
+                <div className="dashboard-platform-row__body">
+                  <p className="dashboard-platform-row__title">{platform.label}</p>
+                  <p className="dashboard-platform-row__copy">{platform.subtitle}</p>
+                </div>
+                <span
+                  className={`status-pill ${
+                    platform.status === "connected"
+                      ? "status-pill--connected"
+                      : platform.status === "needs_attention"
+                        ? "status-pill--needs_attention"
+                        : "status-pill--not_connected"
+                  }`}
+                >
+                  {platform.status === "connected"
+                    ? "Connected"
+                    : platform.status === "needs_attention"
+                      ? "Needs attention"
+                      : "Not connected"}
+                </span>
+              </article>
+            );
+
+            return platform.status === "needs_attention" ? (
+              <Link href="/connections" key={platform.platform}>
+                {content}
+              </Link>
+            ) : (
+              <div key={platform.platform}>{content}</div>
+            );
+          })
+        ) : (
+          <div className="dashboard-widget__empty">
+            <span className="dashboard-widget__empty-icon" aria-hidden="true">
+              <svg fill="none" viewBox="0 0 20 20">
+                <path
+                  d="M5 10H15M10 5V15"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </span>
+            <p className="dashboard-widget__empty-copy">No platforms connected yet.</p>
+            <Link className="button--ghost dashboard-widget__empty-button" href="/connections">
+              Connect a channel
+            </Link>
+          </div>
+        )}
+
+        {!showAll && disconnectedCount > 0 ? (
+          <button
+            className="dashboard-platform-health__toggle"
+            onClick={() => setShowAll(true)}
+            type="button"
+          >
+            {disconnectedCount} more channel{disconnectedCount === 1 ? "" : "s"} available
+          </button>
+        ) : null}
+
+        {showAll && disconnectedCount > 0 ? (
+          <button
+            className="dashboard-platform-health__toggle"
+            onClick={() => setShowAll(false)}
+            type="button"
+          >
+            Show less
+          </button>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -410,6 +568,130 @@ export function DashboardView({
 }) {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
+  const showOnboarding =
+    !onboardingDismissed &&
+    onboarding.items.length > 0 &&
+    onboarding.completionPercent < 100;
+
+  const onboardingSection = showOnboarding ? (
+    <section className="product-surface dashboard-onboarding">
+      <div className="dashboard-onboarding__top">
+        <div className="dashboard-onboarding__progress">
+          <div
+            aria-label={`${onboarding.completionPercent}% complete`}
+            className="dashboard-onboarding__ring"
+            style={{
+              background: `conic-gradient(#4ade80 ${onboarding.completionPercent}%, rgba(255,255,255,0.12) ${onboarding.completionPercent}% 100%)`,
+            }}
+          >
+            <span>{onboarding.completionPercent}%</span>
+          </div>
+          <div className="section-header__copy dashboard-onboarding__copy">
+            <p className="section-header__eyebrow">Getting started</p>
+            <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
+            <p className="section-header__subtitle dashboard-onboarding__subtitle">
+              {onboarding.subtitle}
+            </p>
+          </div>
+        </div>
+        <div className="dashboard-onboarding__actions">
+          <Link className="dashboard-onboarding__button" href={onboarding.primaryAction.href}>
+            {onboarding.primaryAction.label} →
+          </Link>
+          {onboarding.canDismiss ? (
+            <button
+              aria-label="Dismiss onboarding"
+              className="dashboard-onboarding__dismiss"
+              onClick={() => setOnboardingDismissed(true)}
+              type="button"
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="dashboard-onboarding__steps">
+        {onboarding.items.map((item, index) => (
+          <Link className="dashboard-onboarding__step" href={item.href} key={item.id}>
+            <span
+              className={`dashboard-onboarding__step-check ${
+                item.complete ? "dashboard-onboarding__step-check--complete" : ""
+              }`}
+            >
+              {item.complete ? "✓" : index + 1}
+            </span>
+            <span className="dashboard-onboarding__step-label">{item.label}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  ) : null;
+
+  if (showOnboarding) {
+    return (
+      <main>
+        <div className="shell workspace-page dashboard-shell">
+          <section className="product-hero dashboard-executive">
+            <div className="product-hero__content dashboard-executive__content dashboard-executive__content--onboarding">
+              <div className="product-hero__copy dashboard-executive__copy">
+                <div className="dashboard-executive__topline">
+                  <span className="soft-pill soft-pill--active dashboard-executive__pill">• Dashboard</span>
+                  <span className="dashboard-executive__date">{currentDate}</span>
+                </div>
+                <h1 className="product-title dashboard-executive__title">
+                  {greeting}, {queueSummary.userName}
+                </h1>
+                <p className="product-subtitle dashboard-executive__subtitle">
+                  Let&#39;s get your workspace ready to publish.
+                </p>
+                <div className="product-actions dashboard-executive__actions">
+                  <Link className="button" href={onboarding.primaryAction.href}>
+                    {onboarding.primaryAction.label}
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {onboardingSection}
+
+          {actionRequired.length > 0 ? (
+            <section className="panel dashboard-widget">
+              <div className="section-header dashboard-widget__header">
+                <div className="section-header__copy">
+                  <p className="section-header__eyebrow">Action required</p>
+                  <h2 className="section-header__title dashboard-widget__title">
+                    What needs attention now
+                  </h2>
+                </div>
+                <Link className="dashboard-widget__header-link" href="/notifications">
+                  Open {actionRequired.length} open item{actionRequired.length === 1 ? "" : "s"}
+                </Link>
+              </div>
+              <div className="dashboard-widget__list">
+                {actionRequired.map((item) => (
+                  <Link className="dashboard-action-item" href={item.href} key={item.id}>
+                    <span
+                      aria-hidden="true"
+                      className="dashboard-feed__icon dashboard-feed__icon--attention"
+                    >
+                      <ActivityIcon kind="attention" />
+                    </span>
+                    <div className="dashboard-feed__body">
+                      <p className="dashboard-feed__item-title">{item.title}</p>
+                      <p className="dashboard-feed__item-copy">{item.copy}</p>
+                    </div>
+                    <span className="dashboard-action-item__cta">{item.ctaLabel}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main>
       <div className="shell workspace-page dashboard-shell">
@@ -442,62 +724,6 @@ export function DashboardView({
             </div>
           </div>
         </section>
-
-        {!onboardingDismissed &&
-        onboarding.items.length > 0 &&
-        onboarding.completionPercent < 100 ? (
-          <section className="product-surface dashboard-onboarding">
-            <div className="dashboard-onboarding__top">
-              <div className="dashboard-onboarding__progress">
-                <div
-                  aria-label={`${onboarding.completionPercent}% complete`}
-                  className="dashboard-onboarding__ring"
-                  style={{
-                    background: `conic-gradient(#4ade80 ${onboarding.completionPercent}%, rgba(255,255,255,0.12) ${onboarding.completionPercent}% 100%)`,
-                  }}
-                >
-                  <span>{onboarding.completionPercent}%</span>
-                </div>
-                <div className="section-header__copy dashboard-onboarding__copy">
-                  <p className="section-header__eyebrow">Getting started</p>
-                  <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
-                  <p className="section-header__subtitle dashboard-onboarding__subtitle">
-                    {onboarding.subtitle}
-                  </p>
-                </div>
-              </div>
-              <div className="dashboard-onboarding__actions">
-                <Link className="dashboard-onboarding__button" href={onboarding.primaryAction.href}>
-                  {onboarding.primaryAction.label} →
-                </Link>
-                {onboarding.canDismiss ? (
-                  <button
-                    aria-label="Dismiss onboarding"
-                    className="dashboard-onboarding__dismiss"
-                    onClick={() => setOnboardingDismissed(true)}
-                    type="button"
-                  >
-                    ×
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            <div className="dashboard-onboarding__steps">
-              {onboarding.items.map((item, index) => (
-                <Link className="dashboard-onboarding__step" href={item.href} key={item.id}>
-                  <span
-                    className={`dashboard-onboarding__step-check ${
-                      item.complete ? "dashboard-onboarding__step-check--complete" : ""
-                    }`}
-                  >
-                    {item.complete ? "✓" : index + 1}
-                  </span>
-                  <span className="dashboard-onboarding__step-label">{item.label}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ) : null}
 
         <section className="dashboard-grid">
           <div className="dashboard-grid__primary">
@@ -637,52 +863,7 @@ export function DashboardView({
               </div>
             </section>
 
-            <section className="panel dashboard-widget">
-              <div className="section-header dashboard-widget__header">
-                <div className="section-header__copy">
-                  <p className="section-header__eyebrow">Platform health</p>
-                  <h2 className="section-header__title dashboard-widget__title">Connected channels</h2>
-                </div>
-              </div>
-              <div className="dashboard-widget__list">
-                {platformHealth.map((platform) => {
-                  const content = (
-                    <article className="dashboard-platform-row">
-                      <span className="dashboard-platform-row__logo" aria-hidden="true">
-                        <DashboardPlatformIcon platform={platform.platform} />
-                      </span>
-                      <div className="dashboard-platform-row__body">
-                        <p className="dashboard-platform-row__title">{platform.label}</p>
-                        <p className="dashboard-platform-row__copy">{platform.subtitle}</p>
-                      </div>
-                      <span
-                        className={`status-pill ${
-                          platform.status === "connected"
-                            ? "status-pill--connected"
-                            : platform.status === "needs_attention"
-                              ? "status-pill--needs_attention"
-                              : "status-pill--not_connected"
-                        }`}
-                      >
-                        {platform.status === "connected"
-                          ? "Connected"
-                          : platform.status === "needs_attention"
-                            ? "Needs attention"
-                            : "Not connected"}
-                      </span>
-                    </article>
-                  );
-
-                  return platform.status === "needs_attention" ? (
-                    <Link href="/connections" key={platform.platform}>
-                      {content}
-                    </Link>
-                  ) : (
-                    <div key={platform.platform}>{content}</div>
-                  );
-                })}
-              </div>
-            </section>
+            <DashboardPlatformHealthWidget platformHealth={platformHealth} />
           </aside>
         </section>
       </div>
