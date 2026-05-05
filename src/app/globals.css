@@ -1591,8 +1591,8 @@ main {
 .notifications-card__count,
 .notifications-card__cta,
 .dashboard-widget__header-link {
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 .notifications-card__tone {
@@ -1671,7 +1671,7 @@ main {
 
 .notifications-card__cta,
 .dashboard-widget__header-link {
-  color: #0d766e;
+  color: var(--accent-strong);
   text-decoration: none;
 }
 
@@ -2064,7 +2064,7 @@ main {
 .dashboard-surface {
   background:
     radial-gradient(circle at top left, rgba(24, 226, 153, 0.05), transparent 28%),
-    #ffffff;
+    var(--bg);
 }
 
 .dashboard-surface--setup .section__copy {
@@ -2100,7 +2100,7 @@ main {
 
 .dashboard-executive__date {
   color: var(--muted-soft);
-  font-size: 0.93rem;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 
@@ -2439,8 +2439,8 @@ main {
   border-radius: var(--radius-pill);
   background: var(--bg);
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
-  font-size: 0.9rem;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -2494,7 +2494,7 @@ main {
   height: 2.25rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--bg);
   color: var(--muted-soft);
   font: inherit;
   font-size: 1.2rem;
@@ -2511,10 +2511,10 @@ main {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.75rem;
   align-items: center;
-  padding: 0.85rem 0.9rem;
+  padding: 0.85rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--bg);
   color: var(--ink);
   text-decoration: none;
 }
@@ -2523,13 +2523,13 @@ main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.7rem;
-  height: 1.7rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  border: 1px solid var(--line-strong);
   color: var(--muted-ink);
-  background: rgba(255, 255, 255, 0.9);
-  font-size: 0.8rem;
+  background: var(--bg);
+  font-size: 0.75rem;
   font-weight: 600;
   flex: 0 0 auto;
 }
@@ -2541,7 +2541,8 @@ main {
 }
 
 .dashboard-onboarding__step-label {
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.50;
 }
 
 .dashboard-grid {
@@ -2560,6 +2561,11 @@ main {
   .dashboard-executive__title {
     font-size: 3rem;
     line-height: 1.05;
+    letter-spacing: var(--tracking-display);
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) 380px;
   }
 }
 
@@ -2577,9 +2583,9 @@ main {
 .dashboard-widget {
   border-radius: var(--radius-xl);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--bg);
   box-shadow: var(--shadow);
-  padding: 1.35rem;
+  padding: 1.5rem;
 }
 
 .dashboard-chart__header,
@@ -2597,6 +2603,7 @@ main {
   font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.2px;
+  line-height: 1.30;
 }
 
 .dashboard-widget__empty {
@@ -2658,18 +2665,18 @@ main {
 }
 
 .dashboard-chart__metric-label {
-  margin: 0.45rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--muted-ink);
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 .dashboard-chart__metric-value {
-  margin: 0.2rem 0 0;
-  font-size: 1.9rem;
+  margin: 0.25rem 0 0;
+  font-size: 1.875rem;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-title);
 }
 
 .dashboard-chart__frame {
@@ -2683,20 +2690,20 @@ main {
 }
 
 .dashboard-chart__axis-label {
-  fill: #98a2b3;
-  font-size: 0.78rem;
-  font-family: Inter, "Inter Fallback", system-ui, sans-serif;
+  fill: var(--muted-faint);
+  font-size: 0.75rem;
+  font-family: var(--font-sans), Inter, "Inter Fallback", system-ui, sans-serif;
 }
 
 .dashboard-chart__tooltip {
   position: absolute;
   transform: translate(-50%, -115%);
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  background: rgba(17, 24, 39, 0.94);
-  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: rgba(13, 13, 13, 0.94);
+  padding: 0.75rem 1rem;
   color: var(--bg);
-  font-size: 0.84rem;
+  font-size: 0.8125rem;
   box-shadow: var(--shadow);
   pointer-events: none;
   white-space: nowrap;
@@ -2777,8 +2784,8 @@ main {
 }
 
 .dashboard-feed__time {
-  color: #98a2b3;
-  font-size: 0.84rem;
+  color: var(--muted-faint);
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -2787,9 +2794,9 @@ main {
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--bg);
 }
 
 .dashboard-action-item {
@@ -2798,22 +2805,22 @@ main {
   gap: 0.85rem;
   align-items: center;
   padding: 1rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.74);
+  background: var(--bg);
   text-decoration: none;
   transition: border-color 180ms ease, background-color 180ms ease;
 }
 
 .dashboard-action-item:hover {
-  border-color: rgba(15, 23, 42, 0.12);
-  background: rgba(255, 255, 255, 0.9);
+  border-color: var(--ink);
+  background: var(--panel-muted);
 }
 
 .dashboard-action-item__cta {
   color: var(--ink);
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -2837,10 +2844,10 @@ main {
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.88);
-  color: #475467;
+  background: var(--bg);
+  color: var(--muted-ink);
 }
 
 .dashboard-platform-token svg {
