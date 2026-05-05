@@ -2087,6 +2087,10 @@ main {
   flex: 1 1 auto;
 }
 
+.dashboard-executive__content--onboarding {
+  display: block;
+}
+
 .dashboard-executive__topline {
   display: flex;
   flex-wrap: wrap;
@@ -2651,13 +2655,13 @@ main {
 
 .dashboard-chart__legend {
   display: inline-flex;
-  width: 1.5rem;
-  height: 0.25rem;
-  border-radius: var(--radius-pill);
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-sm);
 }
 
 .dashboard-chart__legend--published {
-  background: #111827;
+  background: var(--ink);
 }
 
 .dashboard-chart__legend--scheduled {
@@ -2687,6 +2691,47 @@ main {
   width: 100%;
   height: auto;
   overflow: visible;
+}
+
+.dashboard-chart__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+}
+
+.dashboard-chart__empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--panel-muted);
+  color: var(--muted-faint);
+}
+
+.dashboard-chart__empty-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.dashboard-chart__empty-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.dashboard-chart__empty-copy {
+  margin: 0;
+  max-width: 32ch;
+  color: var(--muted-faint);
+  font-size: 0.8125rem;
+  line-height: 1.50;
 }
 
 .dashboard-chart__axis-label {
