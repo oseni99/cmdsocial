@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { and, asc, eq } from "drizzle-orm";
 
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
@@ -129,6 +130,7 @@ export async function createWorkspace(formData: FormData) {
     });
 
     await setCurrentUserActiveWorkspace(workspaceId);
+    revalidatePath("/", "layout");
     redirect(redirectTo);
   } catch (error) {
     console.error("[create-workspace-failed]", {
@@ -884,6 +886,7 @@ export async function leaveWorkspace() {
   });
 
   await setCurrentUserActiveWorkspace(nextWorkspace.workspaceId);
+  revalidatePath("/", "layout");
 
   redirect(buildWorkspacePath({
     feedback: "success",
@@ -1063,6 +1066,7 @@ export async function deleteWorkspace(formData: FormData) {
   });
 
   await setCurrentUserActiveWorkspace(nextWorkspace.workspaceId);
+  revalidatePath("/", "layout");
 
   redirect(buildWorkspacePath({
     feedback: "success",
@@ -1081,5 +1085,6 @@ export async function switchWorkspace(formData: FormData) {
   }
 
   await setCurrentUserActiveWorkspace(workspaceId);
+  revalidatePath("/", "layout");
   redirect("/content");
 }
