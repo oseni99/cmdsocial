@@ -438,6 +438,7 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
   const requireReviewApproval =
     state.status === "ready" ? state.workspace.requireReviewApproval : false;
   const publishedThisWeekCount = 0;
+  const hasActivity = totalCount > 0 || publishedThisWeekCount > 0;
   const firstRunGuidance =
     state.status === "ready" && connectionsState?.status === "ready"
       ? getFirstRunGuidance({
@@ -480,28 +481,30 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                   : "Build the core message once, then open any post when you want to adapt the wording, media, and publishing setup for each channel."}
               </p>
             </div>
-            <div className="product-hero__metrics content-library-metrics">
-              {contentMetricCards.map((metric) => {
-                const value =
-                  metric.key === "total"
-                    ? totalCount
-                    : metric.key === "drafts"
-                      ? draftCount
-                      : metric.key === "ready"
-                        ? readyCount
-                        : publishedThisWeekCount;
+            {hasActivity ? (
+              <div className="product-hero__metrics content-library-metrics">
+                {contentMetricCards.map((metric) => {
+                  const value =
+                    metric.key === "total"
+                      ? totalCount
+                      : metric.key === "drafts"
+                        ? draftCount
+                        : metric.key === "ready"
+                          ? readyCount
+                          : publishedThisWeekCount;
 
-                return (
-                  <article className="metric-card content-library-metric-card" key={metric.key}>
-                    <span className="content-library-metric-card__icon" aria-hidden="true">
-                      <MetricIcon kind={metric.icon} />
-                    </span>
-                    <p className="metric-card__label content-library-metric-card__label">{metric.label}</p>
-                    <p className="metric-card__value content-library-metric-card__value">{value}</p>
-                  </article>
-                );
-              })}
-            </div>
+                  return (
+                    <article className="metric-card content-library-metric-card" key={metric.key}>
+                      <span className="content-library-metric-card__icon" aria-hidden="true">
+                        <MetricIcon kind={metric.icon} />
+                      </span>
+                      <p className="metric-card__label content-library-metric-card__label">{metric.label}</p>
+                      <p className="metric-card__value content-library-metric-card__value">{value}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         </section>
 
@@ -682,17 +685,10 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
             <div className="section-header__copy">
               <p className="section-header__eyebrow">Your posts</p>
               <h2 className="section-header__title content-library-posts__title">
-                Everything your workspace is working on
+                {totalCount > 0
+                  ? `${totalCount} post${totalCount === 1 ? "" : "s"} — ${draftCount} draft${draftCount === 1 ? "" : "s"}, ${readyCount} ready`
+                  : "No posts yet"}
               </h2>
-              <p className="section-header__subtitle content-library__summary-copy">
-                {totalCount} post{totalCount === 1 ? "" : "s"} total. {draftCount} draft
-                {draftCount === 1 ? "" : "s"} - {readyCount} ready to publish.
-              </p>
-              <p className="table__subcopy">
-                {requireReviewApproval
-                  ? "This workspace requires admin approval before channel versions can be scheduled."
-                  : "This workspace keeps approval optional, so ready channel versions can be scheduled without admin signoff."}
-              </p>
             </div>
           </div>
 
