@@ -336,7 +336,7 @@ export default async function DashboardPage() {
         : []),
     ]
       .sort((left, right) => right.timestamp.localeCompare(left.timestamp))
-      .slice(0, 6);
+      .slice(0, 10);
 
   const roleAwareOnboardingItems =
     workspaceAccess.role === "owner"

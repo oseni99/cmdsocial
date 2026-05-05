@@ -410,6 +410,113 @@ function ActivityIcon({ kind }: { kind: DashboardActivityItem["kind"] }) {
   );
 }
 
+function DashboardPlatformHealthWidget({
+  platformHealth,
+}: {
+  platformHealth: DashboardPlatformHealth[];
+}) {
+  const [showAll, setShowAll] = useState(false);
+
+  const activePlatforms = platformHealth.filter(
+    (p) => p.status === "connected" || p.status === "needs_attention",
+  );
+  const disconnectedCount = platformHealth.length - activePlatforms.length;
+  const visiblePlatforms = showAll ? platformHealth : activePlatforms;
+
+  return (
+    <section className="panel dashboard-widget">
+      <div className="section-header dashboard-widget__header">
+        <div className="section-header__copy">
+          <p className="section-header__eyebrow">Platform health</p>
+          <h2 className="section-header__title dashboard-widget__title">Connected channels</h2>
+        </div>
+        {activePlatforms.length > 0 ? (
+          <Link className="dashboard-widget__header-link" href="/connections">
+            Manage
+          </Link>
+        ) : null}
+      </div>
+      <div className="dashboard-widget__list">
+        {visiblePlatforms.length > 0 ? (
+          visiblePlatforms.map((platform) => {
+            const content = (
+              <article className="dashboard-platform-row">
+                <span className="dashboard-platform-row__logo" aria-hidden="true">
+                  <DashboardPlatformIcon platform={platform.platform} />
+                </span>
+                <div className="dashboard-platform-row__body">
+                  <p className="dashboard-platform-row__title">{platform.label}</p>
+                  <p className="dashboard-platform-row__copy">{platform.subtitle}</p>
+                </div>
+                <span
+                  className={`status-pill ${
+                    platform.status === "connected"
+                      ? "status-pill--connected"
+                      : platform.status === "needs_attention"
+                        ? "status-pill--needs_attention"
+                        : "status-pill--not_connected"
+                  }`}
+                >
+                  {platform.status === "connected"
+                    ? "Connected"
+                    : platform.status === "needs_attention"
+                      ? "Needs attention"
+                      : "Not connected"}
+                </span>
+              </article>
+            );
+
+            return platform.status === "needs_attention" ? (
+              <Link href="/connections" key={platform.platform}>
+                {content}
+              </Link>
+            ) : (
+              <div key={platform.platform}>{content}</div>
+            );
+          })
+        ) : (
+          <div className="dashboard-widget__empty">
+            <span className="dashboard-widget__empty-icon" aria-hidden="true">
+              <svg fill="none" viewBox="0 0 20 20">
+                <path
+                  d="M5 10H15M10 5V15"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </span>
+            <p className="dashboard-widget__empty-copy">No platforms connected yet.</p>
+            <Link className="button--ghost dashboard-widget__empty-button" href="/connections">
+              Connect a channel
+            </Link>
+          </div>
+        )}
+
+        {!showAll && disconnectedCount > 0 ? (
+          <button
+            className="dashboard-platform-health__toggle"
+            onClick={() => setShowAll(true)}
+            type="button"
+          >
+            {disconnectedCount} more channel{disconnectedCount === 1 ? "" : "s"} available
+          </button>
+        ) : null}
+
+        {showAll && disconnectedCount > 0 ? (
+          <button
+            className="dashboard-platform-health__toggle"
+            onClick={() => setShowAll(false)}
+            type="button"
+          >
+            Show less
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function DashboardView({
   actionRequired,
   chartDays,
@@ -756,52 +863,7 @@ export function DashboardView({
               </div>
             </section>
 
-            <section className="panel dashboard-widget">
-              <div className="section-header dashboard-widget__header">
-                <div className="section-header__copy">
-                  <p className="section-header__eyebrow">Platform health</p>
-                  <h2 className="section-header__title dashboard-widget__title">Connected channels</h2>
-                </div>
-              </div>
-              <div className="dashboard-widget__list">
-                {platformHealth.map((platform) => {
-                  const content = (
-                    <article className="dashboard-platform-row">
-                      <span className="dashboard-platform-row__logo" aria-hidden="true">
-                        <DashboardPlatformIcon platform={platform.platform} />
-                      </span>
-                      <div className="dashboard-platform-row__body">
-                        <p className="dashboard-platform-row__title">{platform.label}</p>
-                        <p className="dashboard-platform-row__copy">{platform.subtitle}</p>
-                      </div>
-                      <span
-                        className={`status-pill ${
-                          platform.status === "connected"
-                            ? "status-pill--connected"
-                            : platform.status === "needs_attention"
-                              ? "status-pill--needs_attention"
-                              : "status-pill--not_connected"
-                        }`}
-                      >
-                        {platform.status === "connected"
-                          ? "Connected"
-                          : platform.status === "needs_attention"
-                            ? "Needs attention"
-                            : "Not connected"}
-                      </span>
-                    </article>
-                  );
-
-                  return platform.status === "needs_attention" ? (
-                    <Link href="/connections" key={platform.platform}>
-                      {content}
-                    </Link>
-                  ) : (
-                    <div key={platform.platform}>{content}</div>
-                  );
-                })}
-              </div>
-            </section>
+            <DashboardPlatformHealthWidget platformHealth={platformHealth} />
           </aside>
         </section>
       </div>
