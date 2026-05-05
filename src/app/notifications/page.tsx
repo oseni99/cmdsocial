@@ -33,8 +33,27 @@ const FILTER_ITEMS = [
   { id: "review", label: "Review" },
 ] as const;
 
+const GROUP_PAGE_SIZE = 5;
+
 function buildNotificationsHref(filter: (typeof FILTER_ITEMS)[number]["id"]) {
   return filter === "all" ? "/notifications" : `/notifications?filter=${filter}`;
+}
+
+function buildExpandHref(
+  filter: string,
+  currentExpanded: Set<string>,
+  groupId: string,
+) {
+  const expanded = new Set(currentExpanded);
+  expanded.add(groupId);
+  const params = new URLSearchParams();
+
+  if (filter !== "all") {
+    params.set("filter", filter);
+  }
+
+  params.set("expand", Array.from(expanded).join(","));
+  return `/notifications?${params.toString()}`;
 }
 
 function getResolvedLabel(resolvedAt: Date | null, now: Date) {
@@ -57,6 +76,9 @@ export default async function NotificationsPage({
   const resolvedSearchParams = (await searchParams) ?? {};
   const activeFilter = getNotificationFilter(
     getSingleSearchParam(resolvedSearchParams, "filter"),
+  );
+  const expandedGroups = new Set(
+    (getSingleSearchParam(resolvedSearchParams, "expand") ?? "").split(",").filter(Boolean),
   );
   const notificationsState = await getWorkspaceNotificationsState();
   const now = new Date();
@@ -171,7 +193,14 @@ export default async function NotificationsPage({
           </section>
         ) : (
           <div className="notifications-groups">
-            {visibleGroups.map((group) => (
+            {visibleGroups.map((group) => {
+              const isExpanded = expandedGroups.has(group.id);
+              const displayItems = isExpanded
+                ? group.items
+                : group.items.slice(0, GROUP_PAGE_SIZE);
+              const hiddenCount = group.items.length - displayItems.length;
+
+              return (
               <section className="panel notifications-group" key={group.id}>
                 <div className="section-header notifications-group__header">
                   <div className="section-header__copy">
@@ -189,7 +218,7 @@ export default async function NotificationsPage({
                 </div>
 
                 <div className="notifications-group__list">
-                  {group.items.map((item) => (
+                  {displayItems.map((item) => (
                     <article
                       className={`notifications-card ${item.isRead ? "notifications-card--read" : ""}`}
                       key={item.id}
@@ -252,15 +281,33 @@ export default async function NotificationsPage({
                     </article>
                   ))}
                 </div>
+
+                {hiddenCount > 0 ? (
+                  <Link
+                    className="notifications-group__show-more"
+                    href={buildExpandHref(activeFilter, expandedGroups, group.id)}
+                  >
+                    Show {hiddenCount} more notification{hiddenCount === 1 ? "" : "s"}
+                  </Link>
+                ) : null}
               </section>
-            ))}
+              );
+            })}
           </div>
         )}
 
         {visibleResolvedGroups.length > 0 ? (
           <div className="notifications-groups">
-            {visibleResolvedGroups.map((group) => (
-              <section className="panel notifications-group" key={`${group.id}-resolved`}>
+            {visibleResolvedGroups.map((group) => {
+              const resolvedKey = `${group.id}-resolved`;
+              const isResolvedExpanded = expandedGroups.has(resolvedKey);
+              const resolvedDisplayItems = isResolvedExpanded
+                ? group.items
+                : group.items.slice(0, GROUP_PAGE_SIZE);
+              const resolvedHiddenCount = group.items.length - resolvedDisplayItems.length;
+
+              return (
+              <section className="panel notifications-group" key={resolvedKey}>
                 <div className="section-header notifications-group__header">
                   <div className="section-header__copy">
                     <p className="section-header__eyebrow">Resolved</p>
@@ -274,7 +321,7 @@ export default async function NotificationsPage({
                   <span className="notifications-group__count">{group.items.length} saved</span>
                 </div>
                 <div className="notifications-group__list">
-                  {group.items.map((item) => (
+                  {resolvedDisplayItems.map((item) => (
                     <article className="notifications-card notifications-card--read" key={item.id}>
                       <div className="notifications-card__top">
                         <span className="notifications-card__tone notifications-card__tone--warning">
@@ -313,8 +360,18 @@ export default async function NotificationsPage({
                     </article>
                   ))}
                 </div>
+
+                {resolvedHiddenCount > 0 ? (
+                  <Link
+                    className="notifications-group__show-more"
+                    href={buildExpandHref(activeFilter, expandedGroups, resolvedKey)}
+                  >
+                    Show {resolvedHiddenCount} more resolved notification{resolvedHiddenCount === 1 ? "" : "s"}
+                  </Link>
+                ) : null}
               </section>
-            ))}
+              );
+            })}
           </div>
         ) : null}
       </div>
