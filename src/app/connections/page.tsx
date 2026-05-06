@@ -280,10 +280,16 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
                 : "Review the social profiles linked to your workspace."}
             </p>
           </div>
-          <p className="soft-pill soft-pill--neutral connections-platforms__counter">
-            {connectedPlatformCount} / {state.status === "ready" ? visiblePlatformCards.length : 7} channels connected
-          </p>
         </header>
+
+        <div className="connections-stat-strip">
+          <span className="connections-stat-strip__item">
+            <span className="connections-stat-strip__value">{connectedPlatformCount}</span> connected
+          </span>
+          <span className="connections-stat-strip__item">
+            <span className="connections-stat-strip__value">{(state.status === "ready" ? visiblePlatformCards.length : 7) - connectedPlatformCount}</span> available
+          </span>
+        </div>
 
         <RouteFeedbackToast
           message={message}
