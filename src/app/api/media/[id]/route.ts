@@ -5,6 +5,7 @@ import { getUserAccessibleMediaAssetFile } from "@/lib/media/assets";
 import { getMediaStorage } from "@/lib/media/storage";
 
 export const dynamic = "force-dynamic";
+export const AUTHENTICATED_MEDIA_CACHE_CONTROL = "private, max-age=86400";
 
 type MediaRouteProps = {
   params: Promise<{ id: string }>;
@@ -45,7 +46,7 @@ export async function GET(_request: Request, { params }: MediaRouteProps) {
       headers: {
         "content-type": asset.mimeType,
         "content-length": String(bytes.byteLength),
-        "cache-control": "no-store",
+        "cache-control": AUTHENTICATED_MEDIA_CACHE_CONTROL,
         "content-disposition": `inline; filename="${asset.originalFilename ?? `asset-${asset.assetId}`}"`,
       },
     });
