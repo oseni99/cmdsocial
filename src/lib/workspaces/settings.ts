@@ -84,6 +84,10 @@ export function normalizeWorkspaceName(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
 
+export function getWorkspaceNameKey(name: string) {
+  return normalizeWorkspaceName(name).toLocaleLowerCase("en-US");
+}
+
 export function isValidWorkspaceName(name: string) {
   const normalized = normalizeWorkspaceName(name);
   return (
@@ -176,5 +180,5 @@ export function getWorkspaceRoleDescription(role: WorkspaceRole) {
 }
 
 export function isStarterWorkspaceName(name: string) {
-  return normalizeWorkspaceName(name).toLowerCase() === "default-cmd";
+  return getWorkspaceNameKey(name) === "default-cmd";
 }

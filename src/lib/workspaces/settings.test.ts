@@ -6,6 +6,7 @@ import {
   canManageWorkspaceConnections,
   getWorkspaceAccentLabel,
   getWorkspaceInitials,
+  getWorkspaceNameKey,
   canWriteWorkspace,
   isStarterWorkspaceName,
   isValidWorkspaceLogoSize,
@@ -20,6 +21,11 @@ import {
 
 test("normalizeWorkspaceName trims and collapses whitespace", () => {
   assert.equal(normalizeWorkspaceName("  CMD   Social   Team  "), "CMD Social Team");
+});
+
+test("getWorkspaceNameKey treats case and whitespace differences as the same name", () => {
+  assert.equal(getWorkspaceNameKey("  CMD   Social   Team  "), "cmd social team");
+  assert.equal(getWorkspaceNameKey("cmd social team"), "cmd social team");
 });
 
 test("isValidWorkspaceName enforces a reasonable name length", () => {
