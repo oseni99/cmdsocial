@@ -298,38 +298,6 @@ function getVisibleTargets(
   };
 }
 
-function MetricIcon({ kind }: { kind: "posts" | "drafts" | "ready" | "published" }) {
-  switch (kind) {
-    case "posts":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <rect height="12" rx="2.5" stroke="currentColor" strokeWidth="1.6" width="10" x="5" y="4" />
-          <path d="M7.8 8H12.2M7.8 11H11.2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-        </svg>
-      );
-    case "drafts":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <path d="M5.5 14.5L7.7 14.1L14.8 7L13 5.2L5.9 12.3L5.5 14.5Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.6" />
-          <path d="M12.3 5.9L14.1 7.7" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-        </svg>
-      );
-    case "ready":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <circle cx="10" cy="10" r="6.2" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M7.3 10.1L9.1 11.9L12.9 8.1" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-        </svg>
-      );
-    case "published":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <path d="M10 3.8V16.2M10 3.8L6.8 7M10 3.8L13.2 7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-        </svg>
-      );
-  }
-}
-
 function TargetIcon({ platform }: { platform: TargetPlatform }) {
   switch (platform) {
     case "x":
@@ -393,13 +361,6 @@ function TargetIcon({ platform }: { platform: TargetPlatform }) {
   }
 }
 
-const contentMetricCards = [
-  { key: "total", label: "Total posts", icon: "posts" as const },
-  { key: "drafts", label: "Drafts", icon: "drafts" as const },
-  { key: "ready", label: "Ready to publish", icon: "ready" as const },
-  { key: "published", label: "Published this week", icon: "published" as const },
-];
-
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const activeStatus = normalizeContentListStatus(getSingleSearchParam(resolvedSearchParams, "status"));
@@ -456,57 +417,37 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           <span>Content</span>
         </nav>
 
-        <section className="product-hero content-library-hero">
-          <div className="product-hero__content content-library-hero__content">
-            <div className="product-hero__copy content-library-hero__copy">
-              <p className="soft-pill soft-pill--active content-library-hero__pill">
-                • {isReadOnly ? "Content review" : "Content library"}
-              </p>
-              <h1 className="product-title content-library-hero__title">
-                {isReadOnly ? (
-                  <>
-                    <span className="content-library-hero__title-strong">Review once.</span>{" "}
-                    <span className="content-library-hero__title-soft">Track everywhere.</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="content-library-hero__title-strong">Write once.</span>{" "}
-                    <span className="content-library-hero__title-soft">Tailor everywhere.</span>
-                  </>
-                )}
-              </h1>
-              <p className="product-subtitle content-library-hero__subtitle">
-                {isReadOnly
-                  ? "Review the core message, media, and publishing setup for each channel without changing the saved posts."
-                  : "Build the core message once, then open any post when you want to adapt the wording, media, and publishing setup for each channel."}
-              </p>
-            </div>
-            {hasActivity ? (
-              <div className="product-hero__metrics content-library-metrics">
-                {contentMetricCards.map((metric) => {
-                  const value =
-                    metric.key === "total"
-                      ? totalCount
-                      : metric.key === "drafts"
-                        ? draftCount
-                        : metric.key === "ready"
-                          ? readyCount
-                          : publishedThisWeekCount;
+        <header className="content-library-header">
+          <div className="content-library-header__copy">
+            <h1 className="content-library-header__title">
+              {isReadOnly ? "Content review" : "Content"}
+            </h1>
+            <p className="content-library-header__subtitle">
+              {isReadOnly
+                ? "Review posts and publishing setup without changing saved content."
+                : "Write the core message once, then adapt it for each channel."}
+            </p>
+          </div>
+        </header>
 
-                  return (
-                    <article className="metric-card content-library-metric-card" key={metric.key}>
-                      <span className="content-library-metric-card__icon" aria-hidden="true">
-                        <MetricIcon kind={metric.icon} />
-                      </span>
-                      <p className="metric-card__label content-library-metric-card__label">{metric.label}</p>
-                      <p className="metric-card__value content-library-metric-card__value">{value}</p>
-                    </article>
-                  );
-                })}
-              </div>
+        {hasActivity ? (
+          <div className="content-library-stat-strip">
+            <span className="content-library-stat-strip__item">
+              <span className="content-library-stat-strip__value">{totalCount}</span> total posts
+            </span>
+            <span className="content-library-stat-strip__item">
+              <span className="content-library-stat-strip__value">{draftCount}</span> drafts
+            </span>
+            <span className="content-library-stat-strip__item">
+              <span className="content-library-stat-strip__value">{readyCount}</span> ready to publish
+            </span>
+            {publishedThisWeekCount > 0 ? (
+              <span className="content-library-stat-strip__item">
+                <span className="content-library-stat-strip__value">{publishedThisWeekCount}</span> published this week
+              </span>
             ) : null}
           </div>
-        </section>
+        ) : null}
 
         <RouteFeedbackToast
           message={message}

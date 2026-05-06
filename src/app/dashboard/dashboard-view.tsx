@@ -573,30 +573,24 @@ export function DashboardView({
     onboarding.items.length > 0 &&
     onboarding.completionPercent < 100;
 
+  const completedCount = onboarding.items.filter((item) => item.complete).length;
+
   const onboardingSection = showOnboarding ? (
-    <section className="product-surface dashboard-onboarding">
+    <section className="panel dashboard-onboarding">
       <div className="dashboard-onboarding__top">
-        <div className="dashboard-onboarding__progress">
-          <div
-            aria-label={`${onboarding.completionPercent}% complete`}
-            className="dashboard-onboarding__ring"
-            style={{
-              background: `conic-gradient(#4ade80 ${onboarding.completionPercent}%, rgba(255,255,255,0.12) ${onboarding.completionPercent}% 100%)`,
-            }}
-          >
-            <span>{onboarding.completionPercent}%</span>
-          </div>
-          <div className="section-header__copy dashboard-onboarding__copy">
-            <p className="section-header__eyebrow">Getting started</p>
-            <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
-            <p className="section-header__subtitle dashboard-onboarding__subtitle">
-              {onboarding.subtitle}
-            </p>
-          </div>
+        <div className="section-header__copy dashboard-onboarding__copy">
+          <p className="section-header__eyebrow">Getting started</p>
+          <h2 className="section-header__title dashboard-onboarding__title">{onboarding.title}</h2>
+          <p className="section-header__subtitle dashboard-onboarding__subtitle">
+            {onboarding.subtitle}
+          </p>
         </div>
         <div className="dashboard-onboarding__actions">
-          <Link className="dashboard-onboarding__button" href={onboarding.primaryAction.href}>
-            {onboarding.primaryAction.label} →
+          <span className="dashboard-onboarding__counter">
+            {completedCount} of {onboarding.items.length} complete
+          </span>
+          <Link className="button" href={onboarding.primaryAction.href}>
+            {onboarding.primaryAction.label}
           </Link>
           {onboarding.canDismiss ? (
             <button
@@ -631,27 +625,14 @@ export function DashboardView({
     return (
       <main>
         <div className="shell workspace-page dashboard-shell">
-          <section className="product-hero dashboard-executive">
-            <div className="product-hero__content dashboard-executive__content dashboard-executive__content--onboarding">
-              <div className="product-hero__copy dashboard-executive__copy">
-                <div className="dashboard-executive__topline">
-                  <span className="soft-pill soft-pill--active dashboard-executive__pill">• Dashboard</span>
-                  <span className="dashboard-executive__date">{currentDate}</span>
-                </div>
-                <h1 className="product-title dashboard-executive__title">
-                  {greeting}, {queueSummary.userName}
-                </h1>
-                <p className="product-subtitle dashboard-executive__subtitle">
-                  Let&#39;s get your workspace ready to publish.
-                </p>
-                <div className="product-actions dashboard-executive__actions">
-                  <Link className="button" href={onboarding.primaryAction.href}>
-                    {onboarding.primaryAction.label}
-                  </Link>
-                </div>
-              </div>
+          <header className="dashboard-welcome">
+            <div className="dashboard-welcome__copy">
+              <span className="dashboard-welcome__date">{currentDate}</span>
+              <h1 className="dashboard-welcome__title">
+                {greeting}, {queueSummary.userName}
+              </h1>
             </div>
-          </section>
+          </header>
 
           {onboardingSection}
 
@@ -695,35 +676,30 @@ export function DashboardView({
   return (
     <main>
       <div className="shell workspace-page dashboard-shell">
-        <section className="product-hero dashboard-executive">
-          <div className="product-hero__content dashboard-executive__content">
-            <div className="product-hero__copy dashboard-executive__copy">
-              <div className="dashboard-executive__topline">
-                <span className="soft-pill soft-pill--active dashboard-executive__pill">• Dashboard</span>
-                <span className="dashboard-executive__date">{currentDate}</span>
-              </div>
-              <h1 className="product-title dashboard-executive__title">
-                {greeting}, {queueSummary.userName}
-              </h1>
-              <p className="product-subtitle dashboard-executive__subtitle">
-                {hero.subtitle}
-              </p>
-              <div className="product-actions dashboard-executive__actions">
-                <Link className="button" href={hero.primaryAction.href}>
-                  {hero.primaryAction.label}
-                </Link>
-                <Link className="button--ghost" href={hero.secondaryAction.href}>
-                  {hero.secondaryAction.label}
-                </Link>
-              </div>
-            </div>
-            <div className="product-hero__metrics dashboard-executive__metrics">
-              {metricCards.map((card) => (
-                <MetricCard key={card.label} {...card} />
-              ))}
-            </div>
+        <header className="dashboard-welcome">
+          <div className="dashboard-welcome__copy">
+            <span className="dashboard-welcome__date">{currentDate}</span>
+            <h1 className="dashboard-welcome__title">
+              {greeting}, {queueSummary.userName}
+            </h1>
           </div>
-        </section>
+          <div className="dashboard-welcome__actions">
+            <Link className="button" href={hero.primaryAction.href}>
+              {hero.primaryAction.label}
+            </Link>
+            <Link className="button--ghost" href={hero.secondaryAction.href}>
+              {hero.secondaryAction.label}
+            </Link>
+          </div>
+        </header>
+
+        <div className="dashboard-stat-strip">
+          {metricCards.map((card) => (
+            <span className="dashboard-stat-strip__item" key={card.label}>
+              <span className="dashboard-stat-strip__value">{card.value}</span> {card.label.toLowerCase()}
+            </span>
+          ))}
+        </div>
 
         <section className="dashboard-grid">
           <div className="dashboard-grid__primary">
