@@ -961,6 +961,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const attentionCount = workerHealth
     ? workerHealth.failed + workerHealth.reconnectNeeded + workerHealth.stalePublishing
     : 0;
+  const scheduledCount = state.status === "ready" ? state.summary.scheduled : 0;
+  const hasQueueActivity = publications.length > 0 || publishedToday > 0 || attentionCount > 0 || scheduledCount > 0;
   const nextUp = [...publications]
     .filter(
       (publication) =>
@@ -1075,104 +1077,6 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   return (
     <main>
       <div className="shell workspace-page publishing-dashboard">
-        <section className="product-hero publishing-mission-control">
-          <div className="product-hero__content publishing-mission-control__content">
-            <div className="product-hero__copy publishing-mission-control__copy">
-              <div className="publishing-mission-control__pills">
-                <span className="soft-pill soft-pill--active">• Publishing</span>
-                <span className="soft-pill">{workspaceName}</span>
-              </div>
-              <div className="publishing-mission-control__title-wrap">
-                <h1 className="product-title publishing-mission-control__title">
-                  {getPublishingTitle(attentionCount)}
-                </h1>
-                <p className="product-subtitle publishing-mission-control__copy-text">{headerSubtitle}</p>
-              </div>
-              <div className="product-actions publishing-mission-control__actions">
-                {isReadOnly ? (
-                  <>
-                    <Link className="button" href={readOnlyHeroPrimaryAction.href}>
-                      {readOnlyHeroPrimaryAction.label}
-                    </Link>
-                    <Link className="button--ghost" href={readOnlyHeroSecondaryAction.href}>
-                      {readOnlyHeroSecondaryAction.label}
-                    </Link>
-                  </>
-                ) : nextUp ? (
-                  <form action={reschedulePublication}>
-                    <input name="publicationId" type="hidden" value={nextUp.id} />
-                    <input name="returnStatus" type="hidden" value="all" />
-                    <input
-                      name="scheduledFor"
-                      type="hidden"
-                      value={new Date().toISOString()}
-                    />
-                    <button className="button" type="submit">
-                      Send next now
-                    </button>
-                  </form>
-                ) : (
-                  <Link className="button" href="/content">
-                    Create a post
-                  </Link>
-                )}
-              </div>
-            </div>
-            <div className="product-hero__metrics publishing-mission-control__metrics">
-              <article className="metric-card publishing-summary-card">
-                <div className="metric-card__top publishing-summary-card__top">
-                  <p className="metric-card__label publishing-summary-card__label">Up next</p>
-                  <span className="publishing-summary-card__dot publishing-summary-card__dot--green" />
-                </div>
-                <p className="metric-card__value publishing-summary-card__value">{nextUp ? 1 : 0}</p>
-                <p className="metric-card__subtext publishing-summary-card__subtext">
-                  {nextUp ? formatFutureOffset(nextUp.scheduledFor, now) : "No post queued"}
-                </p>
-              </article>
-              <article className="metric-card publishing-summary-card">
-                <div className="metric-card__top publishing-summary-card__top">
-                  <p className="metric-card__label publishing-summary-card__label">Scheduled</p>
-                  <span className="publishing-summary-card__dot publishing-summary-card__dot--neutral" />
-                </div>
-                <p className="metric-card__value publishing-summary-card__value">
-                  {state.status === "ready" ? state.summary.scheduled : 0}
-                </p>
-                <p className="metric-card__subtext publishing-summary-card__subtext">
-                  Queued in {workspaceName}
-                </p>
-              </article>
-              <article className="metric-card publishing-summary-card">
-                <div className="metric-card__top publishing-summary-card__top">
-                  <p className="metric-card__label publishing-summary-card__label">Published today</p>
-                  <span className="publishing-summary-card__dot publishing-summary-card__dot--green" />
-                </div>
-                <p className="metric-card__value publishing-summary-card__value">{publishedToday}</p>
-                <p className="metric-card__subtext publishing-summary-card__subtext">Posts already out today</p>
-              </article>
-              <article
-                className={`metric-card publishing-summary-card ${
-                  attentionCount > 0 ? "publishing-summary-card--alert" : ""
-                }`}
-              >
-                <div className="metric-card__top publishing-summary-card__top">
-                  <p className="metric-card__label publishing-summary-card__label">Needs attention</p>
-                  <span
-                    className={`publishing-summary-card__dot ${
-                      attentionCount > 0
-                        ? "publishing-summary-card__dot--red"
-                        : "publishing-summary-card__dot--neutral"
-                    }`}
-                  />
-                </div>
-                <p className="metric-card__value publishing-summary-card__value">{attentionCount}</p>
-                <p className="metric-card__subtext publishing-summary-card__subtext">
-                  {attentionCount > 0 ? "Blocking items to clear" : "Nothing blocking delivery"}
-                </p>
-              </article>
-            </div>
-          </div>
-        </section>
-
         <RouteFeedbackToast
           message={message}
           scope="publishing"
@@ -1194,58 +1098,110 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
         ) : null}
 
         {state.status !== "ready" ? (
-          <section className="panel section trust-surface">
-            <div className="empty-state">
-              <h2 className="section__title form-card__title">Publishing queue unavailable</h2>
-              <p className="table__copy">{state.message}</p>
-            </div>
+          <section className="panel publishing-empty">
+            <p className="publishing-empty__eyebrow">Publishing</p>
+            <h2 className="publishing-empty__title">Publishing queue unavailable</h2>
+            <p className="publishing-empty__copy">{state.message}</p>
           </section>
         ) : publications.length === 0 ? (
-          <section className="panel section trust-surface">
-            <div className="empty-state">
-              <p className="section__eyebrow">
-                {firstRunGuidance?.eyebrow ?? "First publish"}
-              </p>
-              <h2 className="section__title form-card__title">
-                {firstRunGuidance?.title ?? "Nothing is in the queue yet"}
-              </h2>
-              <p className="table__copy">
-                {isReadOnly
-                  ? `Nothing is in the publishing queue for ${workspaceName} yet. You can still review saved posts and any follow-up alerts from the team.`
-                  : firstRunGuidance?.copy ??
-                  "Schedule a post from Content to start building your publishing queue."}
-              </p>
+          <section className="panel publishing-empty">
+            <p className="publishing-empty__eyebrow">
+              {firstRunGuidance?.eyebrow ?? "Publishing"}
+            </p>
+            <h1 className="publishing-empty__title">
+              {firstRunGuidance?.title ?? "Your publishing queue is empty"}
+            </h1>
+            <p className="publishing-empty__copy">
+              {isReadOnly
+                ? `Nothing is in the publishing queue for ${workspaceName} yet. You can still review saved posts and any follow-up alerts from the team.`
+                : firstRunGuidance?.copy ??
+                "Nothing is queued right now. Your next scheduled post will appear here once it's ready."}
+            </p>
+            <div className="publishing-empty__actions">
               {isReadOnly ? (
-                <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                <>
                   <Link className="button" href="/content">
                     Browse content
                   </Link>
                   <Link className="button--ghost" href="/notifications">
                     Open notifications
                   </Link>
-                </div>
+                </>
               ) : (
-                <div className="content-card__actions" style={{ marginTop: "1rem" }}>
+                <>
                   <Link
                     className="button"
                     href={firstRunGuidance?.primaryAction.href ?? "/content"}
                   >
-                    {firstRunGuidance?.primaryAction.label ?? "Create or schedule a post"}
+                    {firstRunGuidance?.primaryAction.label ?? "Create a post"}
                   </Link>
                   {firstRunGuidance?.secondaryAction ? (
                     <Link className="button--ghost" href={firstRunGuidance.secondaryAction.href}>
                       {firstRunGuidance.secondaryAction.label}
                     </Link>
                   ) : null}
-                </div>
+                </>
               )}
             </div>
           </section>
         ) : (
           <>
-            <section className="publishing-action-grid">
-              <article className="panel publishing-up-next">
-                {nextUp ? (
+            <header className="publishing-active-header">
+              <div className="publishing-active-header__copy">
+                <h1 className="publishing-active-header__title">
+                  {getPublishingTitle(attentionCount)}
+                </h1>
+                <p className="publishing-active-header__subtitle">{headerSubtitle}</p>
+              </div>
+              <div className="publishing-active-header__actions">
+                {isReadOnly ? (
+                  <Link className="button--ghost" href={readOnlyHeroPrimaryAction.href}>
+                    {readOnlyHeroPrimaryAction.label}
+                  </Link>
+                ) : nextUp ? (
+                  <form action={reschedulePublication}>
+                    <input name="publicationId" type="hidden" value={nextUp.id} />
+                    <input name="returnStatus" type="hidden" value="all" />
+                    <input
+                      name="scheduledFor"
+                      type="hidden"
+                      value={new Date().toISOString()}
+                    />
+                    <button className="button" type="submit">
+                      Send next now
+                    </button>
+                  </form>
+                ) : (
+                  <Link className="button" href="/content">
+                    Create a post
+                  </Link>
+                )}
+              </div>
+            </header>
+
+            {scheduledCount > 0 || publishedToday > 0 || attentionCount > 0 ? (
+              <div className="publishing-stat-strip">
+                {scheduledCount > 0 ? (
+                  <span className="publishing-stat-strip__item">
+                    <span className="publishing-stat-strip__value">{scheduledCount}</span> scheduled
+                  </span>
+                ) : null}
+                {publishedToday > 0 ? (
+                  <span className="publishing-stat-strip__item">
+                    <span className="publishing-stat-strip__value">{publishedToday}</span> published today
+                  </span>
+                ) : null}
+                {attentionCount > 0 ? (
+                  <span className="publishing-stat-strip__item publishing-stat-strip__item--alert">
+                    <span className="publishing-stat-strip__value">{attentionCount}</span> needs attention
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+
+            {nextUp ? (
+              <section className="publishing-action-grid">
+                <article className="panel publishing-up-next">
                   <div className="publishing-up-next__main">
                     <div className="publishing-up-next__content">
                       <div className="section-header publishing-up-next__eyebrow-row">
@@ -1340,130 +1296,93 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                       </div>
                     </div>
                   </div>
-                ) : (
-                  <div className="publishing-up-next__empty">
-                    <p className="section-header__eyebrow">Up next</p>
-                    <h2 className="section-header__title publishing-up-next__title">
-                      Nothing is queued yet
-                    </h2>
-                    <p className="section-header__subtitle publishing-up-next__copy">
-                      Your next queued post for {workspaceName} will appear here as soon as one is scheduled.
-                    </p>
-                    {isReadOnly ? (
-                      <Link className="button publishing-up-next__empty-action" href="/content">
-                        Browse content
-                      </Link>
-                    ) : (
-                      <Link className="button publishing-up-next__empty-action" href="/content">
-                        Create a post
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </article>
+                </article>
+              </section>
+            ) : null}
 
-              <aside
-                className={`panel publishing-alerts ${
-                  attentionItems.length === 0 ? "publishing-alerts--calm" : ""
-                }`}
-              >
+            {attentionItems.length > 0 ? (
+              <aside className="panel publishing-alerts">
                 <div className="section-header publishing-alerts__header">
                   <div className="section-header__copy">
                     <p className="section-header__eyebrow publishing-alerts__eyebrow">Needs attention</p>
                     <h2 className="section-header__title publishing-alerts__title">
-                      {attentionItems.length === 0
-                        ? "All clear"
-                        : `${attentionItems.length} item${
-                            attentionItems.length === 1 ? "" : "s"
-                          } are blocking delivery`}
+                      {`${attentionItems.length} item${
+                        attentionItems.length === 1 ? "" : "s"
+                      } blocking delivery`}
                     </h2>
                   </div>
-                  {attentionItems.length > 0 ? (
-                    <a className="publishing-inline-link" href="#publishing-history">
-                      Resolve all
-                    </a>
-                  ) : null}
+                  <a className="publishing-inline-link" href="#publishing-history">
+                    Resolve all
+                  </a>
                 </div>
                 <div className="publishing-alerts__list">
-                  {attentionItems.length === 0 ? (
-                    <article className="publishing-alerts__empty">
-                      <span className="publishing-alerts__empty-icon">
-                        <PublishingCheckIcon />
-                      </span>
-                      <p className="publishing-alert-card__title">All clear</p>
-                      <p className="publishing-alert-card__copy">
-                        No items are blocking delivery for {workspaceName} right now.
-                      </p>
-                    </article>
-                  ) : (
-                    attentionItems.slice(0, 2).map((publication) => (
-                      <article className="publishing-alert-card" key={publication.id}>
-                        <div className="publishing-alert-card__top">
-                          <div className="publishing-alert-card__identity">
-                            <span
-                              className={`publishing-platform-badge publishing-platform-badge--${publication.variantPlatform}`}
-                            >
-                              <PublishingPlatformIcon platform={publication.variantPlatform} />
-                            </span>
-                            <div>
-                              <p className="publishing-alert-card__title">
-                                {publication.status === "failed"
-                                  ? "Delivery needs another try"
-                                  : "Account needs a reconnect"}
-                              </p>
-                              <p className="publishing-alert-card__copy">
-                                {publication.status === "failed"
-                                  ? publication.lastErrorMessage ??
-                                    `This post in ${workspaceName} did not finish sending the first time.`
-                                  : `${publication.connectionLabel} needs to be reconnected before this post in ${workspaceName} can continue.`}
-                              </p>
-                            </div>
-                          </div>
+                  {attentionItems.slice(0, 2).map((publication) => (
+                    <article className="publishing-alert-card" key={publication.id}>
+                      <div className="publishing-alert-card__top">
+                        <div className="publishing-alert-card__identity">
                           <span
-                            className={`publishing-table-status publishing-table-status--${publication.status}`}
+                            className={`publishing-platform-badge publishing-platform-badge--${publication.variantPlatform}`}
                           >
-                            {publication.status === "failed" ? "Failed" : "Reconnect"}
+                            <PublishingPlatformIcon platform={publication.variantPlatform} />
                           </span>
+                          <div>
+                            <p className="publishing-alert-card__title">
+                              {publication.status === "failed"
+                                ? "Delivery needs another try"
+                                : "Account needs a reconnect"}
+                            </p>
+                            <p className="publishing-alert-card__copy">
+                              {publication.status === "failed"
+                                ? publication.lastErrorMessage ??
+                                  `This post in ${workspaceName} did not finish sending the first time.`
+                                : `${publication.connectionLabel} needs to be reconnected before this post in ${workspaceName} can continue.`}
+                            </p>
+                          </div>
                         </div>
-                        <div className="publishing-alert-card__actions">
-                          {isReadOnly ? (
-                            <Link className="button--ghost" href={getPublicationHistoryOpenHref(publication)}>
-                              Open details
-                            </Link>
-                          ) : (
-                            <>
-                              {publication.status === "failed" ? (
-                                <form action={retryPublicationNow}>
-                                  <input name="publicationId" type="hidden" value={publication.id} />
-                                  <input name="returnStatus" type="hidden" value="all" />
-                                  <button className="button" type="submit">
-                                    Retry
-                                  </button>
-                                </form>
-                              ) : (
-                                <Link
-                                  className="button"
-                                  href={`/connections?focusAccountId=${publication.connectedAccountId}`}
-                                >
-                                  Reconnect
-                                </Link>
-                              )}
-                              <form action={cancelPublication}>
+                        <span
+                          className={`publishing-table-status publishing-table-status--${publication.status}`}
+                        >
+                          {publication.status === "failed" ? "Failed" : "Reconnect"}
+                        </span>
+                      </div>
+                      <div className="publishing-alert-card__actions">
+                        {isReadOnly ? (
+                          <Link className="button--ghost" href={getPublicationHistoryOpenHref(publication)}>
+                            Open details
+                          </Link>
+                        ) : (
+                          <>
+                            {publication.status === "failed" ? (
+                              <form action={retryPublicationNow}>
                                 <input name="publicationId" type="hidden" value={publication.id} />
                                 <input name="returnStatus" type="hidden" value="all" />
-                                <button className="button--ghost" type="submit">
-                                  Skip
+                                <button className="button" type="submit">
+                                  Retry
                                 </button>
                               </form>
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    ))
-                  )}
+                            ) : (
+                              <Link
+                                className="button"
+                                href={`/connections?focusAccountId=${publication.connectedAccountId}`}
+                              >
+                                Reconnect
+                              </Link>
+                            )}
+                            <form action={cancelPublication}>
+                              <input name="publicationId" type="hidden" value={publication.id} />
+                              <input name="returnStatus" type="hidden" value="all" />
+                              <button className="button--ghost" type="submit">
+                                Skip
+                              </button>
+                            </form>
+                          </>
+                        )}
+                      </div>
+                    </article>
+                  ))}
                 </div>
               </aside>
-            </section>
+            ) : null}
 
             <div id="publishing-history">
               <PublishingHistoryTable

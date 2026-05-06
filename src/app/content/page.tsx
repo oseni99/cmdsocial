@@ -197,18 +197,6 @@ function getStatusLabel(status: "draft" | "ready" | "archived") {
   return "Draft";
 }
 
-function getStatusCardClassName(status: "draft" | "ready" | "archived") {
-  if (status === "ready") {
-    return "content-library-card content-library-card--ready";
-  }
-
-  if (status === "archived") {
-    return "content-library-card content-library-card--archived";
-  }
-
-  return "content-library-card content-library-card--draft";
-}
-
 function getReviewSummaryLabel(params: {
   approvedCount: number;
   readyForReviewCount: number;
@@ -298,38 +286,6 @@ function getVisibleTargets(
   };
 }
 
-function MetricIcon({ kind }: { kind: "posts" | "drafts" | "ready" | "published" }) {
-  switch (kind) {
-    case "posts":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <rect height="12" rx="2.5" stroke="currentColor" strokeWidth="1.6" width="10" x="5" y="4" />
-          <path d="M7.8 8H12.2M7.8 11H11.2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-        </svg>
-      );
-    case "drafts":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <path d="M5.5 14.5L7.7 14.1L14.8 7L13 5.2L5.9 12.3L5.5 14.5Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.6" />
-          <path d="M12.3 5.9L14.1 7.7" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-        </svg>
-      );
-    case "ready":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <circle cx="10" cy="10" r="6.2" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M7.3 10.1L9.1 11.9L12.9 8.1" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-        </svg>
-      );
-    case "published":
-      return (
-        <svg fill="none" viewBox="0 0 20 20">
-          <path d="M10 3.8V16.2M10 3.8L6.8 7M10 3.8L13.2 7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-        </svg>
-      );
-  }
-}
-
 function TargetIcon({ platform }: { platform: TargetPlatform }) {
   switch (platform) {
     case "x":
@@ -393,13 +349,6 @@ function TargetIcon({ platform }: { platform: TargetPlatform }) {
   }
 }
 
-const contentMetricCards = [
-  { key: "total", label: "Total posts", icon: "posts" as const },
-  { key: "drafts", label: "Drafts", icon: "drafts" as const },
-  { key: "ready", label: "Ready to publish", icon: "ready" as const },
-  { key: "published", label: "Published this week", icon: "published" as const },
-];
-
 export default async function ContentListPage({ searchParams }: ContentListPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const activeStatus = normalizeContentListStatus(getSingleSearchParam(resolvedSearchParams, "status"));
@@ -456,57 +405,37 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
           <span>Content</span>
         </nav>
 
-        <section className="product-hero content-library-hero">
-          <div className="product-hero__content content-library-hero__content">
-            <div className="product-hero__copy content-library-hero__copy">
-              <p className="soft-pill soft-pill--active content-library-hero__pill">
-                • {isReadOnly ? "Content review" : "Content library"}
-              </p>
-              <h1 className="product-title content-library-hero__title">
-                {isReadOnly ? (
-                  <>
-                    <span className="content-library-hero__title-strong">Review once.</span>{" "}
-                    <span className="content-library-hero__title-soft">Track everywhere.</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="content-library-hero__title-strong">Write once.</span>{" "}
-                    <span className="content-library-hero__title-soft">Tailor everywhere.</span>
-                  </>
-                )}
-              </h1>
-              <p className="product-subtitle content-library-hero__subtitle">
-                {isReadOnly
-                  ? "Review the core message, media, and publishing setup for each channel without changing the saved posts."
-                  : "Build the core message once, then open any post when you want to adapt the wording, media, and publishing setup for each channel."}
-              </p>
-            </div>
-            {hasActivity ? (
-              <div className="product-hero__metrics content-library-metrics">
-                {contentMetricCards.map((metric) => {
-                  const value =
-                    metric.key === "total"
-                      ? totalCount
-                      : metric.key === "drafts"
-                        ? draftCount
-                        : metric.key === "ready"
-                          ? readyCount
-                          : publishedThisWeekCount;
+        <header className="content-library-header">
+          <div className="content-library-header__copy">
+            <h1 className="content-library-header__title">
+              {isReadOnly ? "Content review" : "Content"}
+            </h1>
+            <p className="content-library-header__subtitle">
+              {isReadOnly
+                ? "Review posts and publishing setup without changing saved content."
+                : "Write the core message once, then adapt it for each channel."}
+            </p>
+          </div>
+        </header>
 
-                  return (
-                    <article className="metric-card content-library-metric-card" key={metric.key}>
-                      <span className="content-library-metric-card__icon" aria-hidden="true">
-                        <MetricIcon kind={metric.icon} />
-                      </span>
-                      <p className="metric-card__label content-library-metric-card__label">{metric.label}</p>
-                      <p className="metric-card__value content-library-metric-card__value">{value}</p>
-                    </article>
-                  );
-                })}
-              </div>
+        {hasActivity ? (
+          <div className="content-library-stat-strip">
+            <span className="content-library-stat-strip__item">
+              <span className="content-library-stat-strip__value">{totalCount}</span> total posts
+            </span>
+            <span className="content-library-stat-strip__item">
+              <span className="content-library-stat-strip__value">{draftCount}</span> drafts
+            </span>
+            <span className="content-library-stat-strip__item">
+              <span className="content-library-stat-strip__value">{readyCount}</span> ready to publish
+            </span>
+            {publishedThisWeekCount > 0 ? (
+              <span className="content-library-stat-strip__item">
+                <span className="content-library-stat-strip__value">{publishedThisWeekCount}</span> published this week
+              </span>
             ) : null}
           </div>
-        </section>
+        ) : null}
 
         <RouteFeedbackToast
           message={message}
@@ -703,137 +632,71 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                 const hiddenTargetsLabel = hiddenHandles.join(", ");
 
                 return (
-                <article className={getStatusCardClassName(contentItem.status)} key={contentItem.id}>
+                <article className="content-library-card" key={contentItem.id}>
                   <div className="content-library-card__top">
-                    <div>
-                      <h3 className="content-library-card__title">
+                    <h3 className="content-library-card__title">
+                      <Link className="content-library-card__title-link" href={`/content/${contentItem.id}`}>
                         {getContentLabel(contentItem.title, contentItem.body)}
-                      </h3>
-                      <p className="content-library-card__meta" style={{ marginTop: "0.35rem" }}>
-                        {getReviewSummaryLabel(contentItem.reviewSummary)}
-                      </p>
-                    </div>
-                    <div style={{ display: "grid", gap: "0.45rem", justifyItems: "end" }}>
-                      <span className="content-library-draft-pill">
-                        {getStatusLabel(contentItem.status)}
-                      </span>
-                      <span className={getReviewSummaryTone(contentItem.reviewSummary)}>
-                        {contentItem.reviewSummary.readyForReviewCount > 0
-                          ? "Needs review"
-                          : contentItem.reviewSummary.approvedCount > 0
-                            ? "Approved"
-                            : "Draft workflow"}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="content-library-card__body">
-                    <p className="content-library-card__snippet">{getContentPreview(contentItem.body)}</p>
-                    <p className="content-library-card__meta">
-                      Edited {formatTimestamp(contentItem.updatedAt)} • {contentItem.variantCount} variant
-                      {contentItem.variantCount === 1 ? "" : "s"}
-                    </p>
-                    {getReviewAttributionLabel(contentItem.reviewSummary) ? (
-                      <p className="content-library-card__meta">
-                        {getReviewAttributionLabel(contentItem.reviewSummary)}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="content-library-card__targets">
-                    <div className="content-library-card__targets-row">
-                      <span className="content-library-card__targets-label">Publishing to</span>
-                      {!isReadOnly ? (
-                        <Link className="content-library-card__targets-manage" href={`/content/${contentItem.id}`}>
-                          Manage targets
-                        </Link>
-                      ) : null}
-                    </div>
-                    <div className="content-library-card__target-list">
-                      {visibleTargets.length > 0 ? (
-                        visibleTargets.map((target) => (
-                          <span className="content-library-card__target-pill" key={target.id}>
-                            <span
-                              className={`content-library-card__target-icon content-library-card__target-icon--${target.platform}`}
-                              aria-hidden="true"
-                            >
-                              <TargetIcon platform={target.platform} />
-                            </span>
-                            <span className="content-library-card__target-handle">{target.handle}</span>
-                          </span>
-                        ))
-                      ) : (
-                        <span className="content-library-card__target-empty">No targets selected</span>
-                      )}
-                      {hiddenHandles.length > 0 ? (
-                        <span
-                          className="content-library-card__target-pill content-library-card__target-pill--more"
-                          title={hiddenTargetsLabel}
-                        >
-                          +{hiddenHandles.length} more
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className="content-library-card__footer">
-                    <div className="content-library-card__actions">
-                      <Link className="button content-library-card__open" href={`/content/${contentItem.id}`}>
-                        Open
                       </Link>
-                      {!isReadOnly ? (
-                        <>
-                          <Link className="content-library-card__edit-button" href={`/content/${contentItem.id}`}>
-                            Edit
-                          </Link>
-                          {canApproveFromList && contentItem.reviewSummary.readyForReviewCount > 0 ? (
-                            <form action={approveContentReviewItems}>
-                              <input name="contentId" type="hidden" value={contentItem.id} />
-                              <button className="content-library-card__ready-button" type="submit">
-                                Approve waiting
-                              </button>
-                            </form>
-                          ) : null}
-                          {contentItem.status !== "ready" ? (
-                            <form action={setContentStatus}>
-                              <input name="contentId" type="hidden" value={contentItem.id} />
-                              <input name="status" type="hidden" value="ready" />
-                              <button className="content-library-card__ready-button" type="submit">
-                                Mark ready
-                              </button>
-                            </form>
-                          ) : (
-                            <form action={setContentStatus}>
-                              <input name="contentId" type="hidden" value={contentItem.id} />
-                              <input name="status" type="hidden" value="draft" />
-                              <button className="content-library-card__ready-button" type="submit">
-                                Move to draft
-                              </button>
-                            </form>
-                          )}
-                        </>
-                      ) : null}
-                    </div>
+                    </h3>
+                    <span className={`content-library-status-pill content-library-status-pill--${contentItem.status}`}>
+                      {getStatusLabel(contentItem.status)}
+                    </span>
+                  </div>
+
+                  <p className="content-library-card__meta">
+                    Edited {formatTimestamp(contentItem.updatedAt)} · {contentItem.variantCount} variant{contentItem.variantCount === 1 ? "" : "s"}
+                    {visibleTargets.length > 0 ? (
+                      <> · {visibleTargets.map((t) => t.platform).join(", ")}</>
+                    ) : null}
+                  </p>
+
+                  <div className="content-library-card__actions">
+                    <Link className="button content-library-card__open" href={`/content/${contentItem.id}`}>
+                      Open
+                    </Link>
                     {!isReadOnly ? (
-                      <details className="content-library-card__delete">
-                        <summary className="content-library-card__delete-link">
-                          Delete
-                        </summary>
-                        <div className="content-library-card__delete-panel">
-                          <p className="content-library-card__delete-copy">
-                            Delete permanently. If this post already has publishing history, the app will block deletion and ask you to archive it instead.
-                          </p>
-                          <form action={deleteContent}>
+                      <>
+                        {canApproveFromList && contentItem.reviewSummary.readyForReviewCount > 0 ? (
+                          <form action={approveContentReviewItems}>
                             <input name="contentId" type="hidden" value={contentItem.id} />
-                            <button
-                              className="content-library-card__menu-action content-library-card__menu-action--danger"
-                              type="submit"
-                            >
-                              Confirm delete
+                            <button className="button--ghost" type="submit">
+                              Approve
                             </button>
                           </form>
-                        </div>
-                      </details>
+                        ) : null}
+                        {contentItem.status !== "ready" ? (
+                          <form action={setContentStatus}>
+                            <input name="contentId" type="hidden" value={contentItem.id} />
+                            <input name="status" type="hidden" value="ready" />
+                            <button className="button--ghost" type="submit">
+                              Mark ready
+                            </button>
+                          </form>
+                        ) : (
+                          <form action={setContentStatus}>
+                            <input name="contentId" type="hidden" value={contentItem.id} />
+                            <input name="status" type="hidden" value="draft" />
+                            <button className="button--ghost" type="submit">
+                              Move to draft
+                            </button>
+                          </form>
+                        )}
+                        <details className="content-library-card__delete">
+                          <summary className="content-library-card__delete-trigger">Delete</summary>
+                          <div className="content-library-card__delete-panel">
+                            <p className="content-library-card__delete-copy">
+                              Delete permanently?
+                            </p>
+                            <form action={deleteContent}>
+                              <input name="contentId" type="hidden" value={contentItem.id} />
+                              <button className="content-library-card__delete-confirm" type="submit">
+                                Confirm
+                              </button>
+                            </form>
+                          </div>
+                        </details>
+                      </>
                     ) : null}
                   </div>
                 </article>
