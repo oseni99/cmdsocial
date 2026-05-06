@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { requireCurrentUser, setCurrentUserActiveWorkspace } from "@/lib/auth/session";
@@ -26,6 +26,7 @@ import {
   refreshWorkspaceInvitationLink,
 } from "@/lib/workspaces/invitations";
 import {
+  getWorkspaceNameKey,
   parseWorkspaceAccentToken,
   pickWorkspaceAccentToken,
   getWorkspaceRoleLabel,
@@ -35,6 +36,9 @@ import {
   WORKSPACE_NAME_MIN_LENGTH,
 } from "@/lib/workspaces/settings";
 import { getActionErrorMessage } from "@/lib/navigation/action-redirects";
+
+const DUPLICATE_WORKSPACE_NAME_MESSAGE =
+  "You already created a workspace with this name. Choose a unique workspace name.";
 
 function buildWorkspacePath(params: {
   feedback: "error" | "success";
@@ -68,6 +72,16 @@ function getLocalRedirectTarget(formData: FormData) {
   return "/content";
 }
 
+function hasWorkspaceNameConflict(
+  workspaceName: string,
+  ownedWorkspaces: Array<{ workspaceName: string }>,
+) {
+  const nextNameKey = getWorkspaceNameKey(workspaceName);
+  return ownedWorkspaces.some(
+    (workspace) => getWorkspaceNameKey(workspace.workspaceName) === nextNameKey,
+  );
+}
+
 export async function createWorkspace(formData: FormData) {
   const db = getDb();
   const currentUser = await requireCurrentUser();
@@ -79,6 +93,20 @@ export async function createWorkspace(formData: FormData) {
     redirect(buildWorkspacePath({
       feedback: "error",
       message: `Use a workspace name between ${WORKSPACE_NAME_MIN_LENGTH} and ${WORKSPACE_NAME_MAX_LENGTH} characters.`,
+    }));
+  }
+
+  const ownedWorkspaces = await db
+    .select({
+      workspaceName: workspaces.name,
+    })
+    .from(workspaces)
+    .where(eq(workspaces.userId, currentUser.userId));
+
+  if (hasWorkspaceNameConflict(workspaceName, ownedWorkspaces)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: DUPLICATE_WORKSPACE_NAME_MESSAGE,
     }));
   }
 
@@ -167,6 +195,25 @@ export async function renameWorkspace(formData: FormData) {
       feedback: "success",
       message: "Workspace identity is already up to date.",
     }));
+  }
+
+  if (getWorkspaceNameKey(previousName) !== getWorkspaceNameKey(nextName)) {
+    const ownedWorkspaces = await db
+      .select({
+        workspaceName: workspaces.name,
+      })
+      .from(workspaces)
+      .where(and(
+        eq(workspaces.userId, workspace.currentUserId),
+        ne(workspaces.id, workspace.id),
+      ));
+
+    if (hasWorkspaceNameConflict(nextName, ownedWorkspaces)) {
+      redirect(buildWorkspacePath({
+        feedback: "error",
+        message: DUPLICATE_WORKSPACE_NAME_MESSAGE,
+      }));
+    }
   }
 
   await db
