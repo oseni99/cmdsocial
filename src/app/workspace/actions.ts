@@ -27,7 +27,6 @@ import {
 } from "@/lib/workspaces/invitations";
 import {
   getWorkspaceNameKey,
-  parseWorkspaceAccentToken,
   pickWorkspaceAccentToken,
   getWorkspaceRoleLabel,
   isValidWorkspaceName,
@@ -179,9 +178,6 @@ export async function renameWorkspace(formData: FormData) {
   const workspace = await requireWorkspaceOwner();
   const nextName = normalizeWorkspaceName(getTrimmedFormValue(formData, "name"));
   const previousName = workspace.name;
-  const nextAccentToken = parseWorkspaceAccentToken(
-    getTrimmedFormValue(formData, "accentToken"),
-  );
 
   if (!isValidWorkspaceName(nextName)) {
     redirect(buildWorkspacePath({
@@ -190,10 +186,10 @@ export async function renameWorkspace(formData: FormData) {
     }));
   }
 
-  if (previousName === nextName && workspace.accentToken === nextAccentToken) {
+  if (previousName === nextName) {
     redirect(buildWorkspacePath({
       feedback: "success",
-      message: "Workspace identity is already up to date.",
+      message: "Workspace name is already up to date.",
     }));
   }
 
@@ -220,7 +216,6 @@ export async function renameWorkspace(formData: FormData) {
     .update(workspaces)
     .set({
       name: nextName,
-      accentToken: nextAccentToken,
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspace.id));

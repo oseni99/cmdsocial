@@ -1,10 +1,11 @@
-import type { CSSProperties } from "react";
-
 import { PendingInviteActions } from "./copy-invite-button";
+import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
+import { LogoUpload } from "./logo-upload";
+import { MemberRoleSelect } from "./member-role-select";
+import { ReviewPolicySelect } from "./review-policy-select";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
-  clearWorkspaceLogo,
   createWorkspaceInvitation,
   deleteWorkspace,
   leaveWorkspace,
@@ -18,15 +19,10 @@ import {
 } from "../workspace/actions";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
-import { formatNotificationRelativeTime } from "@/lib/notifications";
 import {
-  getWorkspaceAccentLabel,
-  getWorkspaceAccentTheme,
   getWorkspaceInitials,
-  getWorkspaceRoleDescription,
   getWorkspaceRoleLabel,
   isStarterWorkspaceName,
-  WORKSPACE_ACCENT_TOKENS,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@/lib/workspaces/settings";
 
@@ -47,71 +43,6 @@ function formatDate(date: Date | null) {
   }).format(date);
 }
 
-function getInvitationStatusTone(status: "pending" | "accepted" | "revoked" | "expired") {
-  switch (status) {
-    case "accepted":
-      return "ready";
-    case "expired":
-      return "expired";
-    case "revoked":
-      return "revoked";
-    case "pending":
-    default:
-      return "draft";
-  }
-}
-
-function getInvitationStatusDescription(status: "pending" | "accepted" | "revoked" | "expired") {
-  switch (status) {
-    case "accepted":
-      return "Teammate joined this workspace.";
-    case "revoked":
-      return "Invite access was removed before it could be used.";
-    case "expired":
-      return "Invite expired before it was accepted.";
-    case "pending":
-    default:
-      return "Waiting for the teammate to accept the invite.";
-  }
-}
-
-function getInvitationSenderLabel(displayName: string | null | undefined, email: string | undefined) {
-  return displayName?.trim() || email || "Unknown sender";
-}
-
-function getInvitationStatusSummary(params: {
-  status: "pending" | "accepted" | "revoked" | "expired";
-  createdAt: Date;
-  expiresAt: Date;
-  acceptedAt: Date | null;
-  revokedAt: Date | null;
-}) {
-  const details = [`Created ${formatDate(params.createdAt)}`];
-
-  if (params.status === "accepted" && params.acceptedAt) {
-    details.push(`Accepted ${formatDate(params.acceptedAt)}`);
-  } else if (params.status === "revoked" && params.revokedAt) {
-    details.push(`Revoked ${formatDate(params.revokedAt)}`);
-  } else if (params.status === "expired") {
-    details.push(`Expired ${formatDate(params.expiresAt)}`);
-  } else {
-    details.push(`Expires ${formatDate(params.expiresAt)}`);
-  }
-
-  return details.join(" · ");
-}
-
-function getInvitationHistorySummary(params: {
-  invitedByDisplayName: string | null | undefined;
-  invitedByEmail: string | undefined;
-  createdAt: Date;
-  now: Date;
-}) {
-  return `Sent by ${getInvitationSenderLabel(
-    params.invitedByDisplayName,
-    params.invitedByEmail,
-  )} ${formatNotificationRelativeTime(params.now, params.createdAt)}.`;
-}
 
 function getSingleParam(
   searchParams: Record<string, string | string[] | undefined>,
@@ -126,18 +57,6 @@ function getSingleParam(
   return value;
 }
 
-function getWorkspaceIdentityStyle(accentToken: (typeof WORKSPACE_ACCENT_TOKENS)[number]) {
-  const theme = getWorkspaceAccentTheme(accentToken);
-
-  return {
-    "--workspace-accent-badge-background": theme.badgeBackground,
-    "--workspace-accent-badge-border": theme.badgeBorder,
-    "--workspace-accent-badge-foreground": theme.badgeForeground,
-    "--workspace-accent-surface-background": theme.surfaceBackground,
-    "--workspace-accent-surface-border": theme.surfaceBorder,
-  } as CSSProperties;
-}
-
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const state = await getWorkspaceMembersState();
   const invitations = await getWorkspaceInvitationsState();
@@ -148,13 +67,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const isOwner = state.workspace.role === "owner";
   const isReadOnlySettings = !isOwner;
   const isStarterName = isStarterWorkspaceName(state.workspace.name);
-  const now = new Date();
   const pendingInvitations = invitations.filter((invitation) => invitation.status === "pending");
-  const pastInvitations = invitations.filter((invitation) => invitation.status !== "pending");
   const ownershipCandidates = state.members.filter(
     (member) => member.userId !== state.workspace.currentUserId,
   );
-  const workspaceInitials = getWorkspaceInitials(state.workspace.name);
+  const isLastAdmin = isOwner && state.ownerCount <= 1;
 
   return (
     <main>
@@ -189,38 +106,22 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <div>
               <h2 className="settings-card__title">Workspace Identity</h2>
               <p className="settings-card__description">
-                Set the visible workspace name and accent so switching stays immediate and safe.
+                Set the visible workspace name and logo so switching stays immediate and safe.
               </p>
             </div>
           </div>
           {isOwner ? (
-            <>
-              <form action={renameWorkspace} className="settings-identity-form">
-              <div
-                className="settings-workspace-preview"
-                style={getWorkspaceIdentityStyle(state.workspace.accentToken)}
-              >
-                {state.workspace.logoMediaAssetId ? (
-                  <img
-                    alt=""
-                    aria-hidden="true"
-                    className="settings-workspace-preview__logo"
-                    src={`/api/media/${state.workspace.logoMediaAssetId}`}
-                  />
-                ) : (
-                  <span aria-hidden="true" className="settings-workspace-preview__badge">
-                    {workspaceInitials}
-                  </span>
-                )}
-                <div className="settings-workspace-preview__copy">
-                  <p className="settings-workspace-preview__name">{state.workspace.name}</p>
-                  <p className="settings-workspace-preview__meta">
-                    {getWorkspaceAccentLabel(state.workspace.accentToken)} accent
-                  </p>
-                </div>
-              </div>
-
-              <div className="settings-inline-form">
+            <div className="settings-identity-row">
+              <LogoUpload
+                currentLogoUrl={
+                  state.workspace.logoMediaAssetId
+                    ? `/api/media/${state.workspace.logoMediaAssetId}`
+                    : null
+                }
+                initials={getWorkspaceInitials(state.workspace.name)}
+                uploadAction={updateWorkspaceLogo}
+              />
+              <form action={renameWorkspace} className="settings-inline-form">
                 <label className="field settings-inline-form__field">
                   <span className="field__label">Name</span>
                   <input
@@ -234,74 +135,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   />
                 </label>
                 <button className="button settings-inline-form__button" type="submit">
-                  Save identity
+                  Save name
                 </button>
-              </div>
-
-              <div className="settings-accent-field">
-                <span className="field__label">Accent</span>
-                <div className="settings-accent-grid">
-                  {WORKSPACE_ACCENT_TOKENS.map((accentToken) => {
-                    const accentTheme = getWorkspaceAccentTheme(accentToken);
-
-                    return (
-                      <label
-                        className="settings-accent-option"
-                        key={accentToken}
-                        style={getWorkspaceIdentityStyle(accentToken)}
-                      >
-                        <input
-                          className="settings-accent-option__input"
-                          defaultChecked={state.workspace.accentToken === accentToken}
-                          name="accentToken"
-                          type="radio"
-                          value={accentToken}
-                        />
-                        <span aria-hidden="true" className="settings-accent-option__swatch">
-                          <span
-                            className="settings-accent-option__dot"
-                            style={{ background: accentTheme.badgeForeground }}
-                          />
-                        </span>
-                        <span className="settings-accent-option__label">
-                          {accentTheme.label}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
               </form>
-
-              <form action={updateWorkspaceLogo} className="settings-logo-form">
-                <label className="field settings-logo-form__field">
-                  <span className="field__label">Workspace logo</span>
-                  <input
-                    accept="image/*"
-                    className="field__input"
-                    name="logo"
-                    required
-                    type="file"
-                  />
-                </label>
-                <div className="settings-logo-form__actions">
-                  <button className="button--ghost" type="submit">
-                    Upload logo
-                  </button>
-                </div>
-                <p className="table__copy">
-                  Use PNG, JPG, or WebP up to 5 MB. We automatically normalize uploads into a square logo, and when no logo is set the workspace falls back to accent-backed initials.
-                </p>
-              </form>
-
-              {state.workspace.logoMediaAssetId ? (
-                <form action={clearWorkspaceLogo} className="settings-logo-remove-form">
-                  <button className="button--ghost" type="submit">
-                    Remove logo
-                  </button>
-                </form>
-              ) : null}
-            </>
+            </div>
           ) : (
             <div className="settings-note-row">
               <p className="table__copy">
@@ -323,27 +160,12 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             </div>
           </div>
           {isOwner ? (
-            <form action={updateWorkspaceReviewPolicy} className="settings-note-row">
-              <label className="field" style={{ maxWidth: "28rem", width: "100%" }}>
-                <span className="field__label">Approval policy</span>
-                <select
-                  className="field__input"
-                  defaultValue={state.workspace.requireReviewApproval ? "required" : "optional"}
-                  name="reviewPolicy"
-                >
-                  <option value="optional">Approval optional</option>
-                  <option value="required">Require approval before scheduling</option>
-                </select>
-              </label>
-              <p className="table__copy">
-                Optional workspaces can schedule ready channel versions without approval. Required workspaces keep review as a firm checkpoint before anything gets queued.
-              </p>
-              <div>
-                <button className="button" type="submit">
-                  Save workflow
-                </button>
-              </div>
-            </form>
+            <div className="settings-note-row">
+              <ReviewPolicySelect
+                action={updateWorkspaceReviewPolicy}
+                currentValue={state.workspace.requireReviewApproval ? "required" : "optional"}
+              />
+            </div>
           ) : (
             <div className="settings-note-row">
               <p className="table__copy">
@@ -382,11 +204,6 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   Invite
                 </button>
               </form>
-              <div className="settings-note-row">
-                <p className="table__copy">
-                  Admins manage the workspace. Members can create, edit, schedule, and publish. Viewers can review only.
-                </p>
-              </div>
             </>
           ) : (
             <div className="settings-note-row">
@@ -419,160 +236,79 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                         {isSelf ? " · You" : ""}
                       </p>
                     </div>
-                    <div className="settings-row__meta">
-                      <span
-                        className={`status-pill status-pill--${
-                          member.role === "owner" ? "ready" : "draft"
-                        }`}
-                      >
-                        {getWorkspaceRoleLabel(member.role)}
-                      </span>
-                      <p className="table__copy">
-                        {getWorkspaceRoleDescription(member.role)}
-                      </p>
+                    <div className="settings-row__actions">
+                      {isOwner ? (
+                        <>
+                          <MemberRoleSelect
+                            action={updateWorkspaceMemberRole}
+                            currentRole={member.role}
+                            membershipId={member.membershipId}
+                          />
+                          {!isSelf ? (
+                            <form action={removeWorkspaceMember}>
+                              <input name="membershipId" type="hidden" value={member.membershipId} />
+                              <button className="button--ghost" type="submit">
+                                Remove
+                              </button>
+                            </form>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span
+                          className={`status-pill status-pill--${
+                            member.role === "owner" ? "ready" : "draft"
+                          }`}
+                        >
+                          {getWorkspaceRoleLabel(member.role)}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  {isOwner ? (
-                    <div className="settings-row__actions">
-                      <form action={updateWorkspaceMemberRole}>
-                        <input name="membershipId" type="hidden" value={member.membershipId} />
-                        <select className="field__input" defaultValue={member.role} name="role">
-                          <option value="owner">Admin</option>
-                          <option value="member">Member</option>
-                          <option value="viewer">Viewer</option>
-                        </select>
-                        <button className="button--ghost" type="submit">Save role</button>
-                      </form>
-                      {!isSelf ? (
-                        <form action={removeWorkspaceMember}>
-                          <input name="membershipId" type="hidden" value={member.membershipId} />
-                          <button className="button--ghost" type="submit">
-                            Remove
-                          </button>
-                        </form>
-                      ) : null}
-                    </div>
-                  ) : null}
                 </article>
               );
             })}
           </div>
 
+          {pendingInvitations.length > 0 ? (
           <div className="settings-list">
             <div className="settings-list__header">
               <h3 className="settings-list__title">Pending invites</h3>
             </div>
-            {pendingInvitations.length === 0 ? (
-              <p className="table__copy settings-list__empty">No pending invites.</p>
-            ) : (
-              pendingInvitations.map((invitation) => (
+              {pendingInvitations.map((invitation) => (
                 <article className="settings-row" key={invitation.id}>
                   <div className="settings-row__main">
                     <div className="settings-row__copy">
                       <h4 className="card__title">{invitation.invitedEmail}</h4>
                       <p className="table__copy">
-                        {getInvitationHistorySummary({
-                          invitedByDisplayName: invitation.invitedByDisplayName,
-                          invitedByEmail: invitation.invitedByEmail,
-                          createdAt: invitation.createdAt,
-                          now,
-                        })}
-                      </p>
-                      <p className="table__copy">
-                        {getInvitationStatusSummary({
-                          status: invitation.status,
-                          createdAt: invitation.createdAt,
-                          expiresAt: invitation.expiresAt,
-                          acceptedAt: invitation.acceptedAt,
-                          revokedAt: invitation.revokedAt,
-                        })}
+                        {getWorkspaceRoleLabel(invitation.role)} · Expires {formatDate(invitation.expiresAt)}
                       </p>
                     </div>
-                    <div className="settings-row__meta">
-                      <span
-                        className={`status-pill status-pill--${getInvitationStatusTone(invitation.status)}`}
-                      >
-                        {invitation.status}
-                      </span>
-                      <p className="table__copy">
-                        {getWorkspaceRoleLabel(invitation.role)} · {getInvitationStatusDescription(invitation.status)}
-                      </p>
-                    </div>
-                  </div>
-                  {isOwner ? (
                     <div className="settings-row__actions">
-                      <PendingInviteActions invitationId={invitation.id} />
-                      <form action={revokeWorkspaceInvitation}>
-                        <input name="invitationId" type="hidden" value={invitation.id} />
-                        <button className="button--ghost" type="submit">
-                          Revoke
-                        </button>
-                      </form>
-                    </div>
-                  ) : null}
-                </article>
-              ))
-            )}
-          </div>
-
-          <div className="settings-list">
-            <div className="settings-list__header">
-              <h3 className="settings-list__title">Invite history</h3>
-            </div>
-            {pastInvitations.length === 0 ? (
-              <p className="table__copy settings-list__empty">No completed invites yet.</p>
-            ) : (
-              pastInvitations.map((invitation) => (
-                <article className="settings-row" key={invitation.id}>
-                  <div className="settings-row__main">
-                    <div className="settings-row__copy">
-                      <h4 className="card__title">{invitation.invitedEmail}</h4>
-                      <p className="table__copy">
-                        {getInvitationHistorySummary({
-                          invitedByDisplayName: invitation.invitedByDisplayName,
-                          invitedByEmail: invitation.invitedByEmail,
-                          createdAt: invitation.createdAt,
-                          now,
-                        })}
-                      </p>
-                      <p className="table__copy">
-                        {getInvitationStatusSummary({
-                          status: invitation.status,
-                          createdAt: invitation.createdAt,
-                          expiresAt: invitation.expiresAt,
-                          acceptedAt: invitation.acceptedAt,
-                          revokedAt: invitation.revokedAt,
-                        })}
-                      </p>
-                    </div>
-                    <div className="settings-row__meta">
-                      <span
-                        className={`status-pill status-pill--${getInvitationStatusTone(invitation.status)}`}
-                      >
-                        {invitation.status}
-                      </span>
-                      <p className="table__copy">
-                        {getWorkspaceRoleLabel(invitation.role)} · {getInvitationStatusDescription(invitation.status)}
-                      </p>
+                      {isOwner ? (
+                        <>
+                          <PendingInviteActions invitationId={invitation.id} />
+                          <form action={revokeWorkspaceInvitation}>
+                            <input name="invitationId" type="hidden" value={invitation.id} />
+                            <button className="button--ghost" type="submit">
+                              Revoke
+                            </button>
+                          </form>
+                        </>
+                      ) : (
+                        <span className="status-pill status-pill--draft">Pending</span>
+                      )}
                     </div>
                   </div>
                 </article>
-              ))
-            )}
+              ))}
           </div>
-        </section>
+          ) : null}
 
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <h2 className="settings-card__title">Workspace Ownership</h2>
-              <p className="settings-card__description">
-                Transfer ownership to another teammate before stepping away.
-              </p>
-            </div>
-          </div>
-          {isOwner ? (
-            ownershipCandidates.length > 0 ? (
+          {isOwner && ownershipCandidates.length > 0 ? (
+            <div className="settings-list">
+              <div className="settings-list__header">
+                <h3 className="settings-list__title">Transfer ownership</h3>
+              </div>
               <form action={transferWorkspaceOwnership} className="settings-inline-form">
                 <label className="field settings-inline-form__field">
                   <span className="field__label">New owner</span>
@@ -588,83 +324,55 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   </select>
                 </label>
                 <button className="button settings-inline-form__button" type="submit">
-                  Transfer ownership
+                  Transfer
                 </button>
               </form>
-            ) : (
-              <div className="settings-note-row">
-                <p className="table__copy">
-                  Add another teammate before you can transfer workspace ownership.
-                </p>
-              </div>
-            )
-          ) : (
-            <div className="settings-note-row">
-              <p className="table__copy">Only workspace admins can transfer ownership.</p>
             </div>
-          )}
+          ) : null}
         </section>
 
-        <section className="settings-card">
+        <section className="settings-card settings-card--danger">
           <div className="settings-card__header">
             <div>
-              <h2 className="settings-card__title">Workspace Access</h2>
+              <h2 className="settings-card__title">Danger Zone</h2>
               <p className="settings-card__description">
-                Leave this workspace and switch to another one you already belong to.
+                Irreversible actions for this workspace.
               </p>
             </div>
           </div>
-          <div className="settings-note-row">
-            <p className="table__copy">
-              {isOwner
-                ? "Owners can leave after another owner remains on the workspace."
-                : "You can leave this workspace at any time as long as you still have another workspace to switch into."}
-            </p>
-          </div>
-          <form action={leaveWorkspace} className="settings-inline-form">
-            <button className="button--ghost settings-inline-form__button" type="submit">
-              Leave workspace
-            </button>
-          </form>
-        </section>
-
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <h2 className="settings-card__title">Delete Workspace</h2>
-              <p className="settings-card__description">
-                Permanently remove this workspace and all of its content, connections, and history.
-              </p>
-            </div>
-          </div>
-          {isOwner ? (
-            <>
-              <div className="settings-note-row">
+          <div className="settings-danger-actions">
+            <div className="settings-danger-action">
+              <div className="settings-danger-action__copy">
+                <h3 className="settings-danger-action__title">Leave workspace</h3>
                 <p className="table__copy">
-                  Enter <strong>{state.workspace.name}</strong> exactly to confirm deletion. You also need another workspace to switch into after this one is removed.
+                  {isLastAdmin
+                    ? "Add or promote another admin before leaving this workspace."
+                    : "Switch to another workspace you belong to."}
                 </p>
               </div>
-              <form action={deleteWorkspace} className="settings-inline-form">
-                <label className="field settings-inline-form__field">
-                  <span className="field__label">Confirm workspace name</span>
-                  <input
-                    className="field__input"
-                    name="confirmationName"
-                    placeholder={state.workspace.name}
-                    required
-                    type="text"
-                  />
-                </label>
-                <button className="button--ghost settings-inline-form__button" type="submit">
-                  Delete workspace
+              <form action={leaveWorkspace}>
+                <button
+                  className="button--ghost settings-danger-action__btn"
+                  disabled={isLastAdmin}
+                  type="submit"
+                >
+                  Leave
                 </button>
               </form>
-            </>
-          ) : (
-            <div className="settings-note-row">
-              <p className="table__copy">Only workspace admins can delete this workspace.</p>
             </div>
-          )}
+            {isOwner ? (
+              <div className="settings-danger-action">
+                <div className="settings-danger-action__copy">
+                  <h3 className="settings-danger-action__title">Delete workspace</h3>
+                  <p className="table__copy">Permanently remove all content, connections, and history.</p>
+                </div>
+                <DeleteWorkspaceDialog
+                  action={deleteWorkspace}
+                  workspaceName={state.workspace.name}
+                />
+              </div>
+            ) : null}
+          </div>
         </section>
       </div>
     </main>
