@@ -8581,6 +8581,248 @@ main.auth-page {
   color: #0d0d0d;
 }
 
+/* ── Legal pages (terms, privacy) ── */
+
+.legal-page {
+  min-height: 100dvh;
+  background: #ffffff;
+  display: flex;
+  justify-content: center;
+}
+
+.legal-shell {
+  width: min(800px, calc(100vw - 2rem));
+  padding: 3rem 0 6rem;
+  display: grid;
+  gap: 2.5rem;
+}
+
+.legal-hero {
+  position: relative;
+  text-align: center;
+  padding: 4rem 1rem 2.5rem;
+}
+
+.legal-hero__glow {
+  position: absolute;
+  top: -80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 600px;
+  height: 400px;
+  background: radial-gradient(circle, rgba(24, 226, 153, 0.18), transparent 65%);
+  filter: blur(40px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.legal-hero__brand {
+  position: relative;
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #0fa76e;
+  margin: 0 0 1rem;
+}
+
+.legal-hero__title {
+  position: relative;
+  font-size: clamp(2.25rem, 5vw, 3rem);
+  font-weight: 600;
+  letter-spacing: -0.8px;
+  line-height: 1.15;
+  color: #0d0d0d;
+  margin: 0 0 1rem;
+}
+
+.legal-hero__copy {
+  position: relative;
+  font-size: 1.06rem;
+  line-height: 1.6;
+  color: #666666;
+  max-width: 540px;
+  margin: 0 auto 1.75rem;
+}
+
+.legal-hero__actions {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.legal-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.94rem;
+  font-weight: 500;
+  line-height: 1.5;
+  border-radius: 9999px;
+  padding: 0.5rem 1.5rem;
+  text-decoration: none;
+  transition: opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+  border: none;
+}
+
+.legal-button:hover {
+  transform: translateY(-1px);
+}
+
+.legal-button--dark {
+  background: #0d0d0d;
+  color: #ffffff;
+  box-shadow: rgba(0, 0, 0, 0.06) 0px 1px 2px;
+}
+
+.legal-button--dark:hover {
+  opacity: 0.9;
+}
+
+.legal-button--ghost {
+  background: #ffffff;
+  color: #0d0d0d;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.legal-button--ghost:hover {
+  border-color: rgba(0, 0, 0, 0.15);
+}
+
+.legal-nav {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.legal-nav__link {
+  flex: 1;
+  text-align: center;
+  padding: 0.75rem 1.5rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #666666;
+  text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease;
+  border-right: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.legal-nav__link:last-child {
+  border-right: none;
+}
+
+.legal-nav__link:hover {
+  color: #0d0d0d;
+  background: #fafafa;
+}
+
+.legal-nav__link--active {
+  color: #0d0d0d;
+  background: #fafafa;
+  font-weight: 600;
+}
+
+.legal-content {
+  display: grid;
+  gap: 2rem;
+}
+
+.legal-content__header {
+  text-align: center;
+}
+
+.legal-content__label {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #0fa76e;
+  margin: 0 0 0.75rem;
+}
+
+.legal-content__title {
+  font-size: clamp(1.5rem, 3.5vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  line-height: 1.25;
+  color: #0d0d0d;
+  margin: 0;
+}
+
+.legal-sections {
+  display: grid;
+  gap: 1px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.legal-section {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 2rem;
+  padding: 1.75rem 2rem;
+  background: #ffffff;
+}
+
+.legal-section__title {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: #0d0d0d;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.legal-section__body {
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: #666666;
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .legal-shell {
+    padding: 2rem 0 4rem;
+    gap: 2rem;
+  }
+
+  .legal-hero {
+    padding: 3rem 0 2rem;
+  }
+
+  .legal-section {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    padding: 1.25rem 1.5rem;
+  }
+
+  .legal-nav__link {
+    padding: 0.6rem 0.75rem;
+    font-size: 0.81rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .legal-hero__actions {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .legal-button {
+    width: 100%;
+    max-width: 280px;
+  }
+}
+
 @media (max-width: 640px) {
   .content-detail-header__title {
     font-size: 1.1rem;
