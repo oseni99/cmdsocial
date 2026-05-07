@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -59,7 +59,6 @@ import {
   parseYouTubePrivacyStatus,
   parseVariantStatus,
   parseVariantMediaMode,
-  type ValidContentStage,
   type ValidReorderDirection,
   type ValidTikTokPhotoMusicMode,
   type ValidVariantStatus,
@@ -83,7 +82,6 @@ type FeedbackKind = "success" | "error";
 const EDITABLE_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditablePlatform = (typeof EDITABLE_PLATFORMS)[number];
-type ContentStage = ValidContentStage;
 type VariantStatus = ValidVariantStatus;
 type VariantMediaMode = ValidVariantMediaMode;
 type TikTokPhotoMusicMode = ValidTikTokPhotoMusicMode;
@@ -1128,7 +1126,7 @@ export async function updateContentItem(formData: FormData) {
     .where(eq(contentItems.id, contentItemId));
 
   revalidatePath(`/content/${contentItemId}`);
-  revalidatePath("/ideas");
+  revalidatePath("/content");
   revalidateContentPaths(contentItemId);
 
   redirect(
@@ -1195,7 +1193,7 @@ export async function autosaveContentItem(input: {
     .where(eq(contentItems.id, contentItemId));
 
   revalidatePath(`/content/${contentItemId}`);
-  revalidatePath("/ideas");
+  revalidatePath("/content");
   revalidateContentPaths(contentItemId);
 
   return {
@@ -2085,7 +2083,7 @@ export async function setContentItemArchiveState(formData: FormData) {
     .where(eq(contentItems.id, contentItemId));
 
   revalidatePath(`/content/${contentItemId}`);
-  revalidatePath("/ideas");
+  revalidatePath("/content");
   revalidatePath("/content");
 
   redirect(

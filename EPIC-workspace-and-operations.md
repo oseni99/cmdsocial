@@ -1,66 +1,47 @@
 # CMD Social Epic: Workspace And Operations
 
-## Objective
+## Phase Status
 
-Turn CMD Social from a solid single-user publishing tool into a reliable multi-workspace, multi-person operating system for social teams.
+This epic is now mostly complete.
 
-This phase is about operational confidence, not feature sprawl.
+The original goal was to turn CMD Social from a single-user publishing tool into a safer multi-workspace, multi-person operating system for social teams. The major trust layers are now in place: permissions, lifecycle controls, notifications, identity, review, and publishing safeguards.
 
-We already have the core foundation:
+At this point, the epic should act less like a large backlog and more like a closeout guide:
 
-- workspaces
-- team invites
-- connected accounts
-- content creation
-- scheduling
-- publishing history
-
-What is missing now is the layer that makes teams trust the product day to day:
-
-- clearer workspace lifecycle management
-- better operational visibility
-- stronger access control
-- clearer ownership and accountability
+- confirm what shipped
+- identify the few meaningful remaining gaps
+- decide what belongs in the next product area
+- avoid continuing generic polish by inertia
 
 ## Product Principle
 
-The next stage of CMD Social should optimize for this outcome:
-
 One workspace should feel like a safe, understandable place for a real team to create, schedule, publish, and recover from problems.
 
-That means we should prefer:
+That means CMD Social should continue to prefer:
 
 - reliability over novelty
 - operational clarity over more surfaces
 - team safety over extra polish
 - explicit workflows over hidden state
 
-## Current State
+## Shipped Pillars
 
-Today CMD Social already supports:
+### 1. Workspace Foundation
+
+CMD Social supports the core multi-workspace model:
 
 - multiple workspaces
-- switching active workspaces
-- workspace naming
-- teammate invites and role management
-- connected social accounts
-- per-platform content editing
-- scheduled publishing
-- publication history
+- active workspace switching
+- named workspace creation
+- owned-workspace duplicate-name guards
+- workspace-scoped content, connections, scheduling, and publishing history
+- workspace creation reliability fixes
 
-Current weaknesses:
+### 2. Notifications And Attention Center
 
-- workspace identity is stronger, but still early
-- review and approval now have a real V1, but richer collaboration is still later-stage
-- publishing safeguards are much stronger, but there is still room for future high-risk delivery polish
+The product has a shared attention model instead of scattering operational issues across pages.
 
-## Confirmed Gaps
-
-### 1. Notifications And Attention Center
-
-Important issues exist across the product, and the product now has a real shared attention model.
-
-What exists now:
+Shipped:
 
 - dashboard action-required widget
 - notifications inbox beyond the dashboard summary
@@ -68,309 +49,249 @@ What exists now:
 - failed publication signals
 - reconnect-blocked publication signals
 - invite expiry and invite-expiring-soon signals
-- invite accepted feedback in the same attention model
+- invite accepted feedback
+- review request and approval notifications
 - persisted read / resolve behavior
 
-Why it matters:
+Product read:
 
-Teams need one place to understand what needs attention right now without turning the dashboard into a dense operations page.
+- The dashboard remains the summary surface.
+- Notifications are the durable follow-up surface.
+- A separate operations page is not needed in this phase.
 
-### 2. Workspace Lifecycle
+### 3. Workspace Lifecycle
 
-Users can now manage the core workspace lifecycle safely.
+Users can manage the core workspace lifecycle safely.
 
-Completed:
-
-- leave workspace
-- delete workspace
-- transfer ownership
-
-Why it matters:
-
-Without lifecycle controls, workspaces accumulate and ownership becomes fragile.
-
-### 3. Permissions Depth
-
-The current role model is now in a solid V1 place for this phase.
-
-V1 direction:
-
-- `Admin`
-- `Member`
-- `Viewer`
-
-Meaning:
-
-- `Admin`: manage workspace, teammates, connections, content, and publishing
-- `Member`: create and edit content, plus schedule and publish, but cannot manage teammates or connections
-- `Viewer`: read-only access
-
-Why it matters:
-
-Publishing products become risky fast when every collaborator is effectively an admin.
-
-What is now in place:
-
-- `Admin / Member / Viewer`
-- admin-only gates on workspace and connection management
-- real read-only behavior on core viewer surfaces
-- role-aware dashboard, settings, connections, content, and publishing UX
-
-### 4. Workspace Identity
-
-Once a user belongs to multiple workspaces, names alone are not enough.
-
-What is now in place:
-
-- workspace avatar or logo
-- workspace color / accent identity
-- stronger workspace context in shell and settings
-- name-based workspace context in publishing, scheduling, publishing-history, and publication-detail flows
-
-Future polish:
-
-- visual workspace identity in publishing flows using logo, accent, and compact workspace badges where they improve confidence without adding clutter
-
-Why it matters:
-
-Users need to feel immediately confident about which brand, client, or team they are operating inside.
-
-### 5. Accountability
-
-Accountability still matters, but a visible activity-log UI is not the next product surface to build in this phase.
-
-What we do need:
-
-- durable workspace activity events
-- actor tracking for meaningful team and publishing actions
-- enough internal event coverage to support notifications and future auditability
-
-Why it matters:
-
-The moment multiple people share a workspace, accountability becomes a core trust feature.
-
-## Priorities
-
-## Now
-
-These are the next highest-leverage product improvements.
-
-### A. Notifications And Attention Center
-
-Status:
-
-- core notifications and attention-center work is now in place
-
-Delivered:
-
-- one clearer notifications surface for failures and required follow-up
-- keep the dashboard as the summary surface, not a full operations page
-- continue from the current action-required widget
-
-Success looks like:
-
-- users always know what needs attention now
-- the product has a consistent notification model for account, publishing, and invite issues
-
-### B. Workspace Lifecycle Controls
-
-Status:
-
-- core lifecycle controls are now in place
-
-Delivered:
+Shipped:
 
 - leave workspace
 - transfer ownership
 - delete workspace with safety rules
+- fallback workspace switching after leave/delete
+- last-owner and no-fallback guardrails
 
-Success looks like:
+Product read:
 
-- users can exit stale workspaces cleanly
-- admins cannot accidentally strand a workspace
-- the product has a complete core workspace lifecycle model
+- The immediate lifecycle model is complete enough for this phase.
+- Archiving instead of deletion remains a future product decision, not a blocker.
 
-## Next
+### 4. Permissions Depth
 
-These become more valuable once the `Now` items are in place.
+The role model is in a solid V1 place.
 
-### C. Workspace Identity System
+Shipped roles:
 
-Status:
+- `Admin`: manage workspace, teammates, connections, content, and publishing
+- `Member`: create and edit content, schedule, and publish, without managing teammates or connections
+- `Viewer`: read-only access
 
-- first identity slice is now in place
+Shipped behavior:
 
-Delivered:
+- admin-only gates on workspace management
+- admin-only gates on connection management
+- viewer read-only behavior across core surfaces
+- role-aware dashboard, settings, connections, content, and publishing UX
 
-- workspace avatar
-- workspace accent or logo
-- stronger shell context
+Product read:
 
-Success looks like:
+- Broad enterprise permission matrices are still too early.
+- The next permission work should come from a concrete workflow need, not abstract role design.
 
-- switching workspaces feels immediate and safe
-- agency and multi-brand use becomes clearer
+### 5. Workspace Identity
 
-### D. Invite Management Expansion
+Names alone are no longer the only workspace signal.
 
-Status:
+Shipped:
 
-- core invite-management expansion is now in place
+- workspace avatar/logo
+- logo upload, normalization, preview, and removal
+- workspace accent token
+- accent-backed initials fallback
+- stronger shell and settings workspace context
+- name-based workspace context in publishing, scheduling, publishing history, and publication detail flows
+- compact logo/accent workspace identity in high-risk publishing and scheduling actions
 
-Delivered:
+Remaining polish:
 
+- carry workspace identity into a few additional user-facing surfaces only where it improves trust or orientation, as tracked in GitHub issue #28
+
+Product read:
+
+- Identity V1 is done.
+- More visual identity should be targeted and practical, not decorative.
+
+### 6. Invite Management
+
+Invite workflows now feel like real team management instead of a one-shot action.
+
+Shipped:
+
+- role-aware invites
 - resend invite
-- copy invite link again
-- invite accepted feedback
-- clearer invite state history
+- copy fresh invite link
+- pending invite management
+- invite history
+- invite accepted/revoked/expired state clarity
+- invite activity events and notification coverage
 
-Success looks like:
+Product read:
 
-- invite workflows feel complete instead of minimal
+- Invite management is complete enough for this epic.
 
-## Later
+### 7. Accountability Foundation
 
-These are valuable, but should not distract from operational maturity.
+The product has internal event coverage for meaningful workspace actions.
 
-### E. Review / Approval Flow
+Shipped:
 
-Status:
+- durable workspace activity events
+- actor tracking for key team and invite actions
+- workspace created, renamed, and deleted events
+- member added/removed and role-changed events
+- ownership transfer events
+- review request and approval events
+- invite lifecycle events
 
-- V1 is now in place
+Product read:
 
-Recommended V1:
+- The event foundation supports notifications and future auditability.
+- A visible activity-log UI is still a non-goal for this phase.
 
-- `Draft`
-- `Ready for review`
-- `Approved`
+### 8. Review And Approval V1
 
-Initial meaning:
+Review is now a real collaboration layer, not just a permission workaround.
 
-- collaborators can prepare content without publishing it immediately
-- teammates get a clear handoff point before scheduling
-- stricter workspaces can require approval before scheduling or publishing
-
-What is now in place:
+Shipped:
 
 - variant-level `Draft / Ready for review / Approved` workflow
 - member-to-admin review handoff
 - admin-only approvals
-- approval-aware content library states and review queue
-- review notifications in the shared attention model
+- approval-aware content library states
+- review queue
 - list-level approval from Content
+- review notifications
 - review-request and approval audit events
 - reviewer attribution in library and detail views
-- workspace-level policy for `approval optional` vs `approval required before scheduling`
+- workspace-level approval policy for optional vs required approval before scheduling
 
-Why it matters:
+Product read:
 
-Teams can now collaborate with a real signoff step instead of relying only on raw permissions.
+- V1 answers when work is ready to publish.
+- Richer collaboration, such as comments or assignments, belongs to a later product area.
 
-Why it matters:
+### 9. Publishing Safeguards
 
-Permissions answer who is allowed to act.
-Review / approval answers when work is actually ready to move forward.
+The first deeper publishing-safeguards pass is largely in place.
 
-### F. Deeper Publishing Safeguards
-
-Status:
-
-- the first deeper safeguards pass is now largely in place
-
-What is now in place:
+Shipped:
 
 - exact duplicate scheduling protection across schedule and reschedule paths
-- DB-level duplicate hardening for `variant + account + scheduled time`
+- DB-level uniqueness for `variant + account + scheduled time`
 - stricter active-account-only scheduling
 - clearer schedule-panel guidance when accounts need attention
-- X-specific multi-account preflight truth in the editor and bulk scheduling
+- X-specific multi-account preflight truth in editor and bulk scheduling
+- live X queued-body conflict preflight
 - approval-policy truth in bulk scheduling
-- live X queue-conflict preflight in bulk scheduling
 - blocker reasons directly in Publishing history rows
 - top-level Publishing health guidance in plain delivery language
+- user-facing retry/reschedule feedback without worker jargon
 
-Why it matters:
+Product read:
 
-Publishing trust depends on preventing avoidable mistakes before they happen and explaining blocked delivery clearly when something does go wrong.
+- Safeguards are good enough unless a concrete high-risk publishing gap is found.
+- Future safeguard work should be specific, testable, and tied to a real mistake the product can prevent.
 
-### G. Personal Account 
+## Remaining Work
 
-Potential:
+### A. Closeout Polish
+
+These are small and should be done only where they clearly reduce operational mistakes:
+
+- add compact logo/accent workspace identity to high-risk publishing confirmations or queue actions
+- audit the riskiest publishing actions for missing workspace/account context
+- make sure duplicate-workspace-name behavior is backed by server-side coverage beyond helper tests
+
+### B. Product Decisions
+
+These should be decided before expanding the workspace epic further:
+
+- Should workspace deletion remain permanent, or should archived workspaces exist?
+- Is the owner-continuity model strict enough, or should ownership be represented separately from admin role?
+- How much should viewers see before read-only access becomes frustrating?
+- Are there any remaining publishing safeguards that prevent a real user mistake, or is this phase done?
+
+### C. Next Product Area
+
+The clearest next product area is likely `Personal Account / Auth`.
+
+Potential scope:
 
 - display name
 - notification preferences
 - session management
 - security/account controls
+- account-access polish from GitHub issue #14
+- production auth hardening from GitHub issue #15
 
-This is useful, but not more important than workspace operations right now.
+Alternative next area:
+
+- richer collaboration after review V1, such as comments, assignments, request-changes, or lightweight activity context
+
+Separate adjacent epics:
+
+- `Publishing Provider Readiness`: TikTok and YouTube production, audit, compliance, and provider-specific polish from GitHub issues #9, #10, #11, and #12
+- `AI Creation Assist`: caption generation and future image/video generation inside Content from GitHub issue #22
+- `Publishing Data Scale`: moving Publishing History filtering into SQL from GitHub issue #21
+
+Recommendation:
+
+- finish any tiny closeout polish first
+- then start a separate `Personal Account / Auth`, `Publishing Provider Readiness`, `AI Creation Assist`, or `Collaboration V2` epic instead of stretching this workspace epic indefinitely
 
 ## Non-Goals For This Phase
 
 Do not get distracted by:
 
-- generic profile  pages
+- generic profile pages without real account value
 - placeholder billing surfaces
 - analytics dashboards that are not backed by real value
 - decorative workspace customization beyond basic identity cues
 - a visible workspace activity-log UI
 - broad enterprise permission matrices too early
+- generic publishing polish without a concrete risk
 
-This phase is not about expanding the product sideways.
-It is about making the existing workflow safer and more trustworthy.
-
-## Suggested Implementation Order
-
-1. Notifications and shared attention model
-2. Workspace lifecycle controls
-3. Workspace identity system
-4. Invite-management expansion
-5. Review / approval flow
-6. Deeper publishing safeguards where approval or risky delivery needs them
-
-## Open Questions
-
-- Should a workspace be deletable immediately, or only archivable first?
-- Can a workspace exist without an owner temporarily, or must ownership always be continuous?
-- How much read-only context should viewers see before the UI starts feeling teasing instead of useful?
-- Should workspace identity start with initials + color only, before supporting logo upload?
-- What future publishing safeguards are worth building beyond the current preflight and duplicate-protection pass, and which of those belong in user-facing product copy versus admin/debug tooling?
+This phase is not about expanding the product sideways. It is about making the existing workflow safer and more trustworthy.
 
 ## Decision Rule
 
-Before starting a new product task, ask:
+Before starting any follow-up from this epic, ask:
 
 Does this improve workspace safety, operational clarity, or team trust?
 
-If not, it is probably not the next most important thing in this phase.
+If not, it probably belongs in a different epic or should wait.
 
 ## Progress Tracker
 
-### In Progress
+### Complete
 
-- epic status realignment after the first deeper publishing-safeguards pass
-
-### Completed In This Phase
-
-- stronger permissions V1 (`Admin / Member / Viewer`)
-- permission-depth polish across dashboard, settings, connections, content, and publishing
+- workspace foundation and switching
+- named workspace creation and reliability fixes
+- owned-workspace duplicate-name guard
 - workspace lifecycle controls
+- permissions V1 (`Admin / Member / Viewer`)
+- permission-aware UX across core surfaces
 - dashboard action-required widget
-- invite expiry notifications on the dashboard
 - notifications surface and shared notification-state foundation
-- invite accepted feedback in notifications
+- invite notifications and invite accepted feedback
 - notification read / resolve persistence
-- workspace switcher cleanup
-- settings IA refactor toward workspace and team management
-- named workspace creation flow
-- workspace-creation reliability fixes
 - workspace identity first slice
-- workspace identity logo upload and normalization
+- workspace logo upload and normalization
 - workspace identity cross-shell rendering
-- workspace identity in publishing flows
+- workspace context in publishing flows
+- workspace identity in high-risk publishing and scheduling actions
 - workspace activity-event foundation
 - invite-management expansion
-- invite resend / fresh-link regeneration
-- invite history and inline management feedback
 - review / approval V1
 - review queue and list-level approvals
 - review notifications, audit trail, and reviewer attribution
@@ -378,12 +299,19 @@ If not, it is probably not the next most important thing in this phase.
 - deeper publishing safeguards first pass
 - exact duplicate scheduling guards and DB uniqueness hardening
 - stricter active-account-only scheduling and account-state guidance
-- X-specific multi-account and queued-body safeguard truth in editor and bulk scheduling
+- X-specific multi-account and queued-body safeguard truth
 - publishing blocker details and queue-health guidance
+- compact toast feedback for action results
 
 ### Up Next
 
-- keep visual workspace identity in publishing flows as optional future polish, especially logo/accent treatment around high-risk actions
-- decide whether `F. Deeper Publishing Safeguards` is done enough for this phase or still needs one last targeted pass
-- sharpen what actually belongs next after safeguards: likely `G. Personal Account` or a new post-epic collaboration area
-- identify any genuinely high-value publishing-risk gaps that remain instead of continuing generic polish by inertia
+- add direct server-action or integration coverage for owned-workspace duplicate-name behavior
+- choose the next epic: `Personal Account / Auth`, `Publishing Provider Readiness`, `AI Creation Assist`, or `Collaboration V2`
+
+### Watchlist
+
+- archive vs permanent delete
+- owner continuity model
+- viewer usefulness vs frustration
+- remaining concrete publishing-risk gaps
+- Publishing History query-layer filtering if history grows or pagination becomes necessary

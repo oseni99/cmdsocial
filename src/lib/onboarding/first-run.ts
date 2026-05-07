@@ -26,16 +26,15 @@ export function getFirstRunGuidance(params: {
 }): FirstRunGuidance {
   if (params.connectionCount === 0 && params.contentCount === 0) {
     return {
-      eyebrow: "First run",
-      title: "Connect your first account and create your first post",
-      copy:
-        "New workspaces start empty on purpose. Connect a publishing account first, then create one core post so CMD Social can guide you into your first real publish.",
+      eyebrow: "Get started",
+      title: "Connect an account and create a post",
+      copy: "Connect a platform, then create your first post to start publishing.",
       primaryAction: {
-        label: "Connect your first account",
+        label: "Connect account",
         href: "/connections",
       },
       secondaryAction: {
-        label: "Create your first post",
+        label: "Create post",
         href: "/content",
       },
     };
@@ -44,11 +43,10 @@ export function getFirstRunGuidance(params: {
   if (params.connectionCount === 0) {
     return {
       eyebrow: "Next step",
-      title: "Your content is ready. Connect an account to publish it.",
-      copy:
-        "You already have content in this workspace. The next unlock is connecting YouTube, TikTok, or another platform so Publishing has a real destination to target.",
+      title: "Connect an account to publish",
+      copy: "You have content ready. Connect a platform to start scheduling.",
       primaryAction: {
-        label: "Connect an account",
+        label: "Connect account",
         href: "/connections",
       },
       secondaryAction: {
@@ -61,11 +59,10 @@ export function getFirstRunGuidance(params: {
   if (params.contentCount === 0) {
     return {
       eyebrow: "Next step",
-      title: "Your accounts are connected. Create the first post now.",
-      copy:
-        "The workspace already has live publishing destinations. Write one core post next so CMD Social can turn those connections into a real scheduled publication.",
+      title: "Create your first post",
+      copy: "Accounts are connected. Write a post to schedule your first publication.",
       primaryAction: {
-        label: "Create your first post",
+        label: "Create post",
         href: "/content",
       },
       secondaryAction: {
@@ -77,16 +74,15 @@ export function getFirstRunGuidance(params: {
 
   return {
     eyebrow: "Ready to publish",
-    title: "Your workspace is ready for the first scheduled post",
-    copy:
-      "You already have content and connected accounts in place. The next strongest move is opening Publishing and sending the first post through the full delivery flow.",
+    title: "Schedule your first post",
+    copy: "Content and accounts are in place. Open a post and schedule it.",
     primaryAction: {
-      label: "Open publishing",
-      href: "/publishing",
+      label: "Go to content",
+      href: "/content",
     },
     secondaryAction: {
-      label: "Keep creating content",
-      href: "/content",
+      label: "Review connections",
+      href: "/connections",
     },
   };
 }
@@ -104,18 +100,18 @@ export function getFirstRunChecklist(params: {
       id: "rename_workspace",
       label: "Rename the workspace",
       meta: hasStarterWorkspaceName
-        ? "Replace the starter name with your team, brand, or client name."
-        : `Current workspace: ${params.workspaceName}`,
+        ? "Replace the starter name."
+        : `Current: ${params.workspaceName}`,
       href: "/workspace",
       complete: !hasStarterWorkspaceName,
     },
     {
       id: "connect_account",
-      label: "Connect your first publishing account",
+      label: "Connect a publishing account",
       meta:
         params.connectionCount > 0
-          ? `${params.connectionCount} connected account${params.connectionCount === 1 ? "" : "s"} ready.`
-          : "Connect YouTube, TikTok, or another platform so publishing has a real destination.",
+          ? `${params.connectionCount} connected.`
+          : "Add a platform destination.",
       href: "/connections",
       complete: params.connectionCount > 0,
     },
@@ -124,18 +120,18 @@ export function getFirstRunChecklist(params: {
       label: "Create your first post",
       meta:
         params.contentCount > 0
-          ? `${params.contentCount} content item${params.contentCount === 1 ? "" : "s"} in the workspace.`
-          : "Write one core post so you can adapt it and schedule it across platforms.",
+          ? `${params.contentCount} item${params.contentCount === 1 ? "" : "s"} created.`
+          : "Write a post to schedule.",
       href: "/content",
       complete: params.contentCount > 0,
     },
     {
       id: "publish_post",
-      label: "Send the first post through publishing",
+      label: "Send your first post",
       meta:
         params.publicationCount > 0
-          ? `${params.publicationCount} publication${params.publicationCount === 1 ? "" : "s"} already in history.`
-          : "Open Publishing once content and connected accounts are ready, then schedule the first real delivery.",
+          ? `${params.publicationCount} published.`
+          : "Schedule once content and accounts are ready.",
       href: "/publishing",
       complete: params.publicationCount > 0,
     },

@@ -188,6 +188,25 @@ function getWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken): CSSProper
   } as CSSProperties;
 }
 
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    const stored = localStorage.getItem("sidebar-collapsed");
+    if (stored === "true") setCollapsed(true);
+  }, []);
+
+  const toggle = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem("sidebar-collapsed", String(next));
+      return next;
+    });
+  };
+
+  return [collapsed, toggle] as const;
+}
+
 export function ShellVisibility({
   children,
   hasSession,
@@ -197,6 +216,7 @@ export function ShellVisibility({
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false);
+  const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const accountMenuRef = useRef<HTMLDetailsElement | null>(null);
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
   const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
@@ -219,7 +239,7 @@ export function ShellVisibility({
   }
 
   return (
-    <div className="app-layout">
+    <div className="app-layout" data-sidebar-collapsed={sidebarCollapsed ? "" : undefined}>
       <button
         aria-hidden={!mobileMenuOpen}
         className={`app-sidebar__backdrop ${mobileMenuOpen ? "app-sidebar__backdrop--visible" : ""}`}
@@ -229,64 +249,11 @@ export function ShellVisibility({
       />
 
       <aside
-        className={`app-sidebar ${mobileMenuOpen ? "app-sidebar--open" : ""}`}
+        className={`app-sidebar ${mobileMenuOpen ? "app-sidebar--open" : ""}${sidebarCollapsed ? " app-sidebar--collapsed" : ""}`}
         id="primary-sidebar"
       >
         <div className="app-sidebar__top">
-          <div className="app-sidebar__brand">
-            <Link className="app-sidebar__wordmark" href="/dashboard">
-              CMD Social
-            </Link>
-            <p className="app-sidebar__caption">Publishing command center</p>
-          </div>
-          <button
-            aria-label="Close navigation"
-            className="app-sidebar__close"
-            onClick={() => setMobileMenuOpen(false)}
-            type="button"
-          >
-            Close
-          </button>
-        </div>
-
-        <nav aria-label="Primary app navigation" className="app-sidebar__nav">
-          <p className="app-sidebar__section-label">Workspace</p>
-          {APP_NAV_ITEMS.map((item) => (
-            <Link
-              aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
-              className="app-sidebar__nav-link"
-              href={item.href}
-              key={item.href}
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <span aria-hidden="true" className="app-sidebar__nav-icon">
-                <NavIcon icon={item.icon} />
-              </span>
-              <span className="app-sidebar__nav-label">{item.label}</span>
-              {item.href === "/notifications" && unreadNotificationsCount > 0 ? (
-                <span className="app-sidebar__nav-badge">
-                  {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
-                </span>
-              ) : null}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="app-sidebar__bottom">
-          <div className="app-sidebar__utility-nav">
-            <Link
-              aria-current={isNavItemActive(pathname, "/settings") ? "page" : undefined}
-              className="app-sidebar__utility-link"
-              href="/settings"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <span aria-hidden="true" className="app-sidebar__utility-icon">
-                <NavIcon icon="settings" />
-              </span>
-              <span>Settings</span>
-            </Link>
-          </div>
-          <div className="app-sidebar__account-panel">
+          <div className="app-sidebar__workspace-switcher">
             <details className="app-sidebar__account-menu" ref={accountMenuRef}>
               <summary
                 className="app-sidebar__account-summary"
@@ -306,14 +273,11 @@ export function ShellVisibility({
                 )}
                 <span className="app-sidebar__account-copy">
                   <span className="app-sidebar__account-name">{activeWorkspaceName}</span>
-                  <span className="app-sidebar__workspace-role-chip">
-                    {activeWorkspaceRoleLabel}
-                  </span>
                 </span>
                 <span aria-hidden="true" className="app-sidebar__account-chevron">
                   <svg fill="none" viewBox="0 0 16 16">
                     <path
-                      d="M4.25 9.5L8 5.75L11.75 9.5"
+                      d="M4.25 6.5L8 10.25L11.75 6.5"
                       stroke="currentColor"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -349,12 +313,7 @@ export function ShellVisibility({
                               {badgeLetter}
                             </span>
                           )}
-                          <span className="app-sidebar__workspace-copy">
-                            <span className="app-sidebar__workspace-label">{workspaceName}</span>
-                            <span className="app-sidebar__workspace-role">
-                              {roleLabel}
-                            </span>
-                          </span>
+                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
                           <span aria-hidden="true" className="app-sidebar__workspace-check">
                             <svg fill="none" viewBox="0 0 16 16">
                               <path
@@ -390,12 +349,7 @@ export function ShellVisibility({
                               {badgeLetter}
                             </span>
                           )}
-                          <span className="app-sidebar__workspace-copy">
-                            <span className="app-sidebar__workspace-label">{workspaceName}</span>
-                            <span className="app-sidebar__workspace-role">
-                              {roleLabel}
-                            </span>
-                          </span>
+                          <span className="app-sidebar__workspace-label">{workspaceName}</span>
                         </button>
                       </form>
                     );
@@ -424,41 +378,116 @@ export function ShellVisibility({
                     <span>Create workspace</span>
                   </button>
                 </div>
-                <div aria-hidden="true" className="app-sidebar__account-divider" />
-                <div className="app-sidebar__account-group">
-                  <form action="/logout" method="post">
-                    <button className="app-sidebar__account-action" type="submit">
-                      <span aria-hidden="true" className="app-sidebar__account-action-icon">
-                        <svg fill="none" viewBox="0 0 16 16">
-                          <path
-                            d="M6.25 3.75H4.75C4.19772 3.75 3.75 4.19772 3.75 4.75V11.25C3.75 11.8023 4.19772 12.25 4.75 12.25H6.25"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.4"
-                          />
-                          <path
-                            d="M9.25 5.25L12 8L9.25 10.75"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.4"
-                          />
-                          <path
-                            d="M12 8H6.5"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.4"
-                          />
-                        </svg>
-                      </span>
-                      <span>Log out</span>
-                    </button>
-                  </form>
-                </div>
               </div>
             </details>
+          </div>
+          <button
+            aria-label="Close navigation"
+            className="app-sidebar__close"
+            onClick={() => setMobileMenuOpen(false)}
+            type="button"
+          >
+            Close
+          </button>
+        </div>
+
+        <nav aria-label="Primary app navigation" className="app-sidebar__nav">
+          {APP_NAV_ITEMS.map((item) => (
+            <Link
+              aria-current={isNavItemActive(pathname, item.href) ? "page" : undefined}
+              className="app-sidebar__nav-link"
+              href={item.href}
+              key={item.href}
+              onClick={() => setMobileMenuOpen(false)}
+              title={sidebarCollapsed ? item.label : undefined}
+            >
+              <span aria-hidden="true" className="app-sidebar__nav-icon">
+                <NavIcon icon={item.icon} />
+              </span>
+              <span className="app-sidebar__nav-label">{item.label}</span>
+              {item.href === "/notifications" && unreadNotificationsCount > 0 ? (
+                <span className="app-sidebar__nav-badge">
+                  {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+                </span>
+              ) : null}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="app-sidebar__bottom">
+          <div className="app-sidebar__utility-nav">
+            <Link
+              aria-current={isNavItemActive(pathname, "/settings") ? "page" : undefined}
+              className="app-sidebar__utility-link"
+              href="/settings"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <span aria-hidden="true" className="app-sidebar__utility-icon">
+                <NavIcon icon="settings" />
+              </span>
+              <span>Settings</span>
+            </Link>
+            <form action="/logout" method="post">
+              <button className="app-sidebar__utility-link" type="submit">
+                <span aria-hidden="true" className="app-sidebar__utility-icon">
+                  <svg fill="none" viewBox="0 0 16 16">
+                    <path
+                      d="M6.25 3.75H4.75C4.19772 3.75 3.75 4.19772 3.75 4.75V11.25C3.75 11.8023 4.19772 12.25 4.75 12.25H6.25"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M9.25 5.25L12 8L9.25 10.75"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M12 8H6.5"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.4"
+                    />
+                  </svg>
+                </span>
+                <span>Log out</span>
+              </button>
+            </form>
+            <button
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="app-sidebar__collapse-toggle"
+              onClick={toggleSidebarCollapsed}
+              type="button"
+            >
+              <span aria-hidden="true" className="app-sidebar__utility-icon">
+                <svg fill="none" viewBox="0 0 16 16">
+                  {sidebarCollapsed ? (
+                    <path
+                      d="M6 3.25L10.75 8L6 12.75"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.4"
+                    />
+                  ) : (
+                    <path
+                      d="M10 3.25L5.25 8L10 12.75"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.4"
+                    />
+                  )}
+                </svg>
+              </span>
+              <span className="app-sidebar__nav-label">
+                {sidebarCollapsed ? "Expand" : "Collapse"}
+              </span>
+            </button>
           </div>
         </div>
       </aside>

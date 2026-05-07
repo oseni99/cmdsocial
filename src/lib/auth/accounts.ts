@@ -4,6 +4,8 @@ import { getDb } from "@/lib/db/client";
 import { users, workspaceMemberships, workspaces } from "@/lib/db/schema";
 import { normalizeOptionalDisplayNameForStorage } from "@/lib/forms/server-action-validation";
 
+import { pickWorkspaceAccentToken } from "@/lib/workspaces/settings";
+
 import { buildDefaultWorkspaceName, isValidEmail, normalizeEmail } from "./user-provisioning";
 
 async function createWorkspaceOwnerUser(params: {
@@ -41,14 +43,16 @@ async function createWorkspaceOwnerUser(params: {
     throw new Error("user_create_failed");
   }
 
+  const defaultName = buildDefaultWorkspaceName({
+    displayName: normalizedDisplayName,
+    email: params.email,
+  });
   const insertedWorkspaces = await db
     .insert(workspaces)
     .values({
       userId,
-      name: buildDefaultWorkspaceName({
-        displayName: normalizedDisplayName,
-        email: params.email,
-      }),
+      name: defaultName,
+      accentToken: pickWorkspaceAccentToken(defaultName),
       isDefault: true,
     })
     .returning({
@@ -88,14 +92,16 @@ async function createDefaultWorkspaceForExistingUser(params: {
 }) {
   const db = getDb();
   const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
+  const defaultName = buildDefaultWorkspaceName({
+    displayName: normalizedDisplayName,
+    email: params.email,
+  });
   const insertedWorkspaces = await db
     .insert(workspaces)
     .values({
       userId: params.userId,
-      name: buildDefaultWorkspaceName({
-        displayName: normalizedDisplayName,
-        email: params.email,
-      }),
+      name: defaultName,
+      accentToken: pickWorkspaceAccentToken(defaultName),
       isDefault: true,
     })
     .returning({

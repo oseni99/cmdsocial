@@ -149,9 +149,6 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
             <Link href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}>Sign in</Link>
           </p>
           <p className="auth-page__footer-copy">
-            Your first workspace is created automatically, and you can rename it once you are in.
-          </p>
-          <p className="auth-page__footer-copy">
             <Link href="/">Back to home</Link>
           </p>
         </div>

@@ -11,7 +11,6 @@ import {
   parseArchiveState,
   parseContentListStatus,
   parseContentStage,
-  parseIdeaListStatus,
   parsePositiveInteger,
   parseReorderDirection,
   parseTikTokPhotoMusicMode,
@@ -60,9 +59,9 @@ test("optional display names are normalized into a database-safe stored value", 
 });
 
 test("content stages are parsed through one shared server-side allowlist", () => {
-  assert.equal(parseContentStage("idea"), "idea");
   assert.equal(parseContentStage("draft"), "draft");
   assert.equal(parseContentStage("ready"), "ready");
+  assert.equal(parseContentStage("idea"), null);
   assert.equal(parseContentStage("published"), null);
   assert.equal(parseContentStage(""), null);
 });
@@ -133,13 +132,6 @@ test("content list statuses are parsed through one shared server-side allowlist"
   assert.equal(parseContentListStatus("archived"), "archived");
   assert.equal(parseContentListStatus("idea"), null);
   assert.equal(parseContentListStatus(""), null);
-});
-
-test("idea list statuses are parsed through one shared server-side allowlist", () => {
-  assert.equal(parseIdeaListStatus("active"), "active");
-  assert.equal(parseIdeaListStatus("archived"), "archived");
-  assert.equal(parseIdeaListStatus("draft"), null);
-  assert.equal(parseIdeaListStatus(""), null);
 });
 
 test("positive integers are parsed through one shared server-side helper", () => {

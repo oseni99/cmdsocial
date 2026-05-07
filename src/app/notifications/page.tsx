@@ -223,38 +223,33 @@ export default async function NotificationsPage({
                       className={`notifications-card ${item.isRead ? "notifications-card--read" : ""}`}
                       key={item.id}
                     >
-                      <div className="notifications-card__top">
-                        <span
-                          className={`notifications-card__tone notifications-card__tone--${item.tone}`}
-                        >
-                          {item.tone === "critical" ? "Critical" : "Needs follow-up"}
-                        </span>
-                        <div className="notifications-card__meta">
-                          {!item.isRead ? (
-                            <span className="notifications-card__fresh">Unread</span>
-                          ) : null}
-                          {item.activityLabel ? (
-                            <span className="notifications-card__timestamp">{item.activityLabel}</span>
-                          ) : null}
-                          <span className="notifications-card__count">
-                            {item.count} item{item.count === 1 ? "" : "s"}
-                          </span>
+                      <div className="notifications-card__row">
+                        <div className="notifications-card__content">
+                          <div className="notifications-card__headline">
+                            <span
+                              className={`notifications-card__tone notifications-card__tone--${item.tone}`}
+                            >
+                              {item.tone === "critical" ? "Critical" : "Needs follow-up"}
+                            </span>
+                            <h3 className="notifications-card__title">{item.title}</h3>
+                          </div>
+                          <p className="notifications-card__copy">
+                            {item.copy}
+                            {item.activityLabel ? (
+                              <span className="notifications-card__timestamp"> · {item.activityLabel}</span>
+                            ) : null}
+                            <span className="notifications-card__count"> · {item.count} item{item.count === 1 ? "" : "s"}</span>
+                          </p>
                         </div>
-                      </div>
-                      <div className="notifications-card__body">
-                        <h3 className="notifications-card__title">{item.title}</h3>
-                        <p className="notifications-card__copy">{item.copy}</p>
-                      </div>
-                      <div className="notifications-card__footer">
-                        <Link className="notifications-card__cta" href={item.href}>
-                          {item.ctaLabel}
-                        </Link>
                         <div className="notifications-card__actions">
+                          <Link className="notifications-card__cta" href={item.href}>
+                            {item.ctaLabel}
+                          </Link>
                           {item.isRead ? (
                             <form action={markNotificationUnread}>
                               <input name="notificationKey" type="hidden" value={item.notificationKey} />
                               <input name="filter" type="hidden" value={activeFilter} />
-                              <button className="button--ghost" type="submit">
+                              <button className="button--ghost notifications-card__btn" type="submit">
                                 Mark unread
                               </button>
                             </form>
@@ -263,7 +258,7 @@ export default async function NotificationsPage({
                               <input name="notificationKey" type="hidden" value={item.notificationKey} />
                               <input name="notificationKind" type="hidden" value={item.notificationKind} />
                               <input name="filter" type="hidden" value={activeFilter} />
-                              <button className="button--ghost" type="submit">
+                              <button className="button--ghost notifications-card__btn" type="submit">
                                 Mark read
                               </button>
                             </form>
@@ -272,7 +267,7 @@ export default async function NotificationsPage({
                             <input name="notificationKey" type="hidden" value={item.notificationKey} />
                             <input name="notificationKind" type="hidden" value={item.notificationKind} />
                             <input name="filter" type="hidden" value={activeFilter} />
-                            <button className="button" type="submit">
+                            <button className="button notifications-card__btn" type="submit">
                               Resolve
                             </button>
                           </form>
@@ -323,35 +318,31 @@ export default async function NotificationsPage({
                 <div className="notifications-group__list">
                   {resolvedDisplayItems.map((item) => (
                     <article className="notifications-card notifications-card--read" key={item.id}>
-                      <div className="notifications-card__top">
-                        <span className="notifications-card__tone notifications-card__tone--warning">
-                          Resolved
-                        </span>
-                        <div className="notifications-card__meta">
-                          {getResolvedLabel(item.resolvedAt, now) ? (
-                            <span className="notifications-card__timestamp">
-                              {getResolvedLabel(item.resolvedAt, now)}
+                      <div className="notifications-card__row">
+                        <div className="notifications-card__content">
+                          <div className="notifications-card__headline">
+                            <span className="notifications-card__tone notifications-card__tone--warning">
+                              Resolved
                             </span>
-                          ) : null}
-                          <span className="notifications-card__count">
-                            {item.count} item{item.count === 1 ? "" : "s"}
-                          </span>
+                            <h3 className="notifications-card__title">{item.title}</h3>
+                          </div>
+                          <p className="notifications-card__copy">
+                            {item.copy}
+                            {getResolvedLabel(item.resolvedAt, now) ? (
+                              <span className="notifications-card__timestamp"> · {getResolvedLabel(item.resolvedAt, now)}</span>
+                            ) : null}
+                            <span className="notifications-card__count"> · {item.count} item{item.count === 1 ? "" : "s"}</span>
+                          </p>
                         </div>
-                      </div>
-                      <div className="notifications-card__body">
-                        <h3 className="notifications-card__title">{item.title}</h3>
-                        <p className="notifications-card__copy">{item.copy}</p>
-                      </div>
-                      <div className="notifications-card__footer">
-                        <Link className="notifications-card__cta" href={item.href}>
-                          {item.ctaLabel}
-                        </Link>
                         <div className="notifications-card__actions">
+                          <Link className="notifications-card__cta" href={item.href}>
+                            {item.ctaLabel}
+                          </Link>
                           <form action={reopenNotification}>
                             <input name="notificationKey" type="hidden" value={item.notificationKey} />
                             <input name="notificationKind" type="hidden" value={item.notificationKind} />
                             <input name="filter" type="hidden" value={activeFilter} />
-                            <button className="button--ghost" type="submit">
+                            <button className="button--ghost notifications-card__btn" type="submit">
                               Reopen
                             </button>
                           </form>
