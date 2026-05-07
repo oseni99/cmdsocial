@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { autosaveContentItem, updateContentItem } from "./actions";
 
-type ContentStage = "idea" | "draft" | "ready";
+type ContentStage = "draft" | "ready";
 
 type BaseContentAutosaveFormProps = {
   contentItemId: number;
