@@ -2,74 +2,32 @@ import Link from "next/link";
 
 import { getCurrentSession } from "@/lib/auth/session";
 
-const landingPrinciples = [
-  {
-    label: "Write once",
-    icon: "pen",
-    title: "Start from the post, not the channel.",
-    copy: "Write the core message once. Only tweak what each platform needs.",
-  },
-  {
-    label: "Stay ready",
-    icon: "plug",
-    title: "Keep your accounts ready before it is time to publish.",
-    copy: "Spot reconnect issues early. Keep accounts ready before publish time.",
-  },
-  {
-    label: "See the outcome",
-    icon: "pulse",
-    title: "Know what went live and what still needs follow-up.",
-    copy: "See what went live and what needs follow-up instantly.",
-  },
- ] as const;
-
-const landingProof = [
-  "Built around separate workspaces for brands, clients, and teams",
-  "Google sign-in and email sign-in links built in",
-  "Connected accounts, scheduled posts, and publishing history in one product",
-];
-
-const landingAudience = [
-  { title: "Creators running multiple channels", icon: "sparkles" },
-  { title: "Small social teams keeping work in one place", icon: "users" },
-  { title: "Agencies managing client workspaces separately", icon: "briefcase" },
-] as const;
-
 const supportedPlatforms = [
-  { name: "TikTok", slug: "tiktok", note: "Publish videos and photo posts from one shared flow." },
-  { name: "YouTube", slug: "youtube", note: "Upload videos with privacy and playlist controls." },
-  { name: "LinkedIn", slug: "linkedin", note: "Publish professional updates from the same workspace." },
-  { name: "X", slug: "x", note: "Turn one post into a clean text-first version." },
-  { name: "Threads", slug: "threads", note: "Publish conversational text posts without leaving the flow." },
-  { name: "Facebook", slug: "facebook", note: "Schedule brand posts with the same account model." },
+  { name: "TikTok", slug: "tiktok" },
+  { name: "YouTube", slug: "youtube" },
+  { name: "LinkedIn", slug: "linkedin" },
+  { name: "X", slug: "x" },
+  { name: "Threads", slug: "threads" },
+  { name: "Facebook", slug: "facebook" },
 ] as const;
 
 const landingSteps = [
   {
-    label: "Step 01",
-    icon: "pen",
-    title: "Write the main post.",
-    copy: "Start with the main message first.",
+    num: "01",
+    title: "Draft the core post.",
+    copy: "Write your message and attach media once. This becomes the source for every platform version.",
   },
   {
-    label: "Step 02",
-    icon: "sliders",
-    title: "Adapt it for each channel.",
-    copy: "Adjust wording, media, or settings only where needed.",
+    num: "02",
+    title: "Customize each variant.",
+    copy: "Adjust the text, swap media, and pick the right account for each channel — X, LinkedIn, TikTok, all of them.",
   },
   {
-    label: "Step 03",
-    icon: "calendar",
-    title: "Schedule it from the right workspace.",
-    copy: "Keep accounts, teammates, and history tied to the right brand.",
+    num: "03",
+    title: "Schedule and track.",
+    copy: "Queue everything from one view. See what published, what failed, and what still needs attention.",
   },
 ] as const;
-
-const landingSignals = [
-  "Write the main post once",
-  "Tailor it per platform only where needed",
-  "Keep accounts connected and publishing visible",
-];
 
 export const dynamic = "force-dynamic";
 
@@ -151,73 +109,6 @@ function LandingPlatformLogo({
   }
 }
 
-function LandingFeatureIcon({
-  icon,
-}: {
-  icon: "briefcase" | "calendar" | "pen" | "plug" | "pulse" | "sliders" | "sparkles" | "users";
-}) {
-  switch (icon) {
-    case "users":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <path d="M7.25 9.25C8.63 9.25 9.75 8.13 9.75 6.75C9.75 5.37 8.63 4.25 7.25 4.25C5.87 4.25 4.75 5.37 4.75 6.75C4.75 8.13 5.87 9.25 7.25 9.25Z" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M12.75 10C13.85 10 14.75 9.1 14.75 8C14.75 6.9 13.85 6 12.75 6" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-          <path d="M3.75 15.25C3.75 13.32 5.32 11.75 7.25 11.75C9.18 11.75 10.75 13.32 10.75 15.25" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-          <path d="M12.25 11.75C13.78 11.75 15.03 12.96 15.08 14.48" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-        </svg>
-      );
-    case "pen":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <path d="M4.75 15.25L7.46 14.71L14.73 7.44L12.56 5.27L5.29 12.54L4.75 15.25Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
-          <path d="M11.83 6L14 8.17" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-        </svg>
-      );
-    case "plug":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <path d="M7 6.25V8.25M13 6.25V8.25M6.25 10.25H13.75V11C13.75 13.07 12.07 14.75 10 14.75C7.93 14.75 6.25 13.07 6.25 11V10.25Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-          <path d="M10 14.75V17" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-        </svg>
-      );
-    case "pulse":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <path d="M3.75 10H6.3L7.9 6.75L10.55 13.25L12.2 10H16.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-        </svg>
-      );
-    case "sparkles":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <path d="M10 3.25L11.3 7.2L15.25 8.5L11.3 9.8L10 13.75L8.7 9.8L4.75 8.5L8.7 7.2L10 3.25Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
-        </svg>
-      );
-    case "briefcase":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <rect height="9.5" rx="2" stroke="currentColor" strokeWidth="1.5" width="12.5" x="3.75" y="6.25" />
-          <path d="M7.25 6.25V5.5C7.25 4.81 7.81 4.25 8.5 4.25H11.5C12.19 4.25 12.75 4.81 12.75 5.5V6.25" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M3.75 10.25H16.25" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      );
-    case "sliders":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <path d="M4.75 6.25H15.25M4.75 13.75H15.25" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-          <circle cx="8" cy="6.25" fill="#0fa76e" r="1.5" />
-          <circle cx="12" cy="13.75" fill="#0fa76e" r="1.5" />
-        </svg>
-      );
-    case "calendar":
-      return (
-        <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
-          <rect height="11" rx="2" stroke="currentColor" strokeWidth="1.5" width="12.5" x="3.75" y="5.75" />
-          <path d="M6.75 3.75V7M13.25 3.75V7M3.75 8.25H16.25" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-        </svg>
-      );
-  }
-}
-
 export default async function Home() {
   const session = await getCurrentSession();
   const navPrimaryHref = session ? "/dashboard" : "/signup";
@@ -229,7 +120,7 @@ export default async function Home() {
   const heroSecondaryHref = session ? "/dashboard" : "/login";
   const heroSecondaryLabel = session ? "Go to dashboard" : "Log in";
   const ctaPrimaryHref = session ? "/content" : "/signup";
-  const ctaPrimaryLabel = session ? "Open your workspace" : "Start your workspace";
+  const ctaPrimaryLabel = session ? "Open your workspace" : "Get started free";
   const ctaSecondaryHref = session ? "/dashboard" : "/login";
   const ctaSecondaryLabel = session ? "Go to dashboard" : "Log in";
 
@@ -237,6 +128,7 @@ export default async function Home() {
     <main className="landing-main">
       <div className="landing-shell">
         <section className="landing-hero">
+          <div className="landing-hero__glow" aria-hidden="true" />
           <header className="landing-nav" aria-label="Landing page header">
             <Link className="landing-wordmark" href="/">
               CMD Social
@@ -245,24 +137,21 @@ export default async function Home() {
               <Link className="landing-link" href={navSecondaryHref}>
                 {navSecondaryLabel}
               </Link>
-              <Link className="landing-button landing-button--dark" href={navPrimaryHref}>
+              <Link className="landing-button landing-button--nav" href={navPrimaryHref}>
                 {navPrimaryLabel}
               </Link>
             </div>
           </header>
 
-          <div className="landing-hero__glow" aria-hidden="true" />
           <div className="landing-hero__content">
-            <div className="landing-kicker">MULTI-PLATFORM PUBLISHING WORKSPACE</div>
+            <p className="landing-kicker">Multi-platform publishing workspace</p>
             <h1 className="landing-title">
-              Plan your content once.
-              <br />
-              Publish across channels without the usual mess.
+              One post.<br />
+              Six platforms.<br />
+              Zero tab-switching.
             </h1>
             <p className="landing-copy">
-              CMD Social gives creators, teams, and client workspaces one place to write
-              the post, tailor it for each platform, connect the right accounts, and
-              keep track of what is scheduled, published, or still needs attention.
+              Draft a post, create a version for each platform, connect the right accounts, and schedule it — all from one workspace per brand.
             </p>
             <div className="landing-actions">
               <Link className="landing-button landing-button--dark" href={heroPrimaryHref}>
@@ -271,20 +160,6 @@ export default async function Home() {
               <Link className="landing-button landing-button--ghost" href={heroSecondaryHref}>
                 {heroSecondaryLabel}
               </Link>
-            </div>
-            <div className="landing-proof" aria-label="Trust signals">
-              {landingProof.map((item) => (
-                <span className="landing-proof__item" key={item}>
-                  {item}
-                </span>
-              ))}
-            </div>
-            <div className="landing-signals" aria-label="Product highlights">
-              {landingSignals.map((signal) => (
-                <span className="landing-pill" key={signal}>
-                  {signal}
-                </span>
-              ))}
             </div>
           </div>
         </section>
@@ -308,123 +183,67 @@ export default async function Home() {
           </div>
         </section>
 
-        <section className="landing-section landing-section--audience">
-          <div className="landing-section__intro">
-            <p className="landing-section__label">WHO IT IS FOR</p>
-            <h2 className="landing-section__title">A better fit for the teams actually doing the posting.</h2>
-            <p className="landing-section__copy">
-              CMD Social is built for the people who need a cleaner workflow than scattered docs,
-              disconnected accounts, and last-minute publishing surprises.
-            </p>
-          </div>
-          <div className="landing-grid landing-grid--three">
-            {landingAudience.map((item) => (
-              <article className="landing-card landing-card--audience" key={item.title}>
-                <span className="landing-card__icon" aria-hidden="true">
-                  <LandingFeatureIcon icon={item.icon} />
-                </span>
-                <h3 className="landing-card__title">{item.title}</h3>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="landing-section">
-          <div className="landing-section__intro">
-            <p className="landing-section__label">WHY IT FEELS DIFFERENT</p>
-            <h2 className="landing-section__title">Built for the real posting workflow.</h2>
-            <p className="landing-section__copy">
-              The goal is simple: help you get from idea to published post without
-              losing track of your content, your accounts, or your team along the way.
-            </p>
-          </div>
-          <div className="landing-grid landing-grid--three">
-            {landingPrinciples.map((item) => (
-              <article className="landing-card" key={item.title}>
-                <p className="landing-card__label">{item.label}</p>
-                <span className="landing-card__icon" aria-hidden="true">
-                  <LandingFeatureIcon icon={item.icon} />
-                </span>
-                <h3 className="landing-card__title">{item.title}</h3>
-                <p className="landing-card__copy">{item.copy}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="landing-section landing-section--split">
-          <div className="landing-section__intro">
-            <p className="landing-section__label">SUPPORTED NOW</p>
-            <h2 className="landing-section__title">One workflow across the channels you already use.</h2>
-            <p className="landing-section__copy">
-              You keep one content workflow, while each platform still gets the media,
-              settings, and account handling it needs behind the scenes.
-            </p>
-          </div>
-          <div className="landing-grid landing-grid--platforms">
+        <section className="landing-section landing-section--platforms">
+          <p className="landing-platforms__label">Supported platforms</p>
+          <div className="landing-platforms__grid">
             {supportedPlatforms.map((platform) => (
-              <article className="landing-platform" key={platform.name}>
-                <div className="landing-platform__top">
-                  <span className="landing-platform__logo" aria-hidden="true">
-                    <LandingPlatformLogo platform={platform.slug} />
-                  </span>
-                </div>
-                <h3 className="landing-platform__title">{platform.name}</h3>
-                <p className="landing-platform__copy">{platform.note}</p>
-              </article>
+              <div className="landing-platforms__item" key={platform.name}>
+                <span className="landing-platforms__logo" aria-hidden="true">
+                  <LandingPlatformLogo platform={platform.slug} />
+                </span>
+                <span className="landing-platforms__name">{platform.name}</span>
+              </div>
             ))}
           </div>
         </section>
 
         <section className="landing-section">
           <div className="landing-section__intro">
-            <p className="landing-section__label">HOW IT WORKS</p>
-            <h2 className="landing-section__title">A simple flow your team can actually follow.</h2>
+            <p className="landing-section__label">How it works</p>
+            <h2 className="landing-section__title">From draft to published in one flow.</h2>
           </div>
           <div className="landing-steps">
             {landingSteps.map((step) => (
-              <article className="landing-step" key={step.title}>
-                <p className="landing-step__label">{step.label}</p>
-                <span className="landing-card__icon" aria-hidden="true">
-                  <LandingFeatureIcon icon={step.icon} />
-                </span>
-                <h3 className="landing-step__title">{step.title}</h3>
-                <p className="landing-step__copy">{step.copy}</p>
+              <article className="landing-step" key={step.num}>
+                <span className="landing-step__num">{step.num}</span>
+                <div className="landing-step__body">
+                  <h3 className="landing-step__title">{step.title}</h3>
+                  <p className="landing-step__copy">{step.copy}</p>
+                </div>
               </article>
             ))}
           </div>
         </section>
 
-        <section className="landing-section landing-section--story">
-          <div className="landing-story">
-            <div>
-              <p className="landing-section__label">WORKSPACES, NOT SHARED CHAOS</p>
-              <h2 className="landing-section__title">Keep each brand, client, or team in the right space.</h2>
-            </div>
-            <p className="landing-section__copy">
-              Each workspace holds its own posts, connected accounts, publishing
-              history, and teammates, so collaboration stays organized instead of messy.
-            </p>
+        <section className="landing-section">
+          <div className="landing-section__intro">
+            <p className="landing-section__label">Built for teams</p>
+            <h2 className="landing-section__title">Control who posts what and when it goes live.</h2>
           </div>
-          <div className="landing-grid landing-grid--two">
-            <article className="landing-card landing-card--feature">
-              <p className="landing-card__label">TEAM FLOW</p>
+          <div className="landing-teams">
+            <article className="landing-card">
               <span className="landing-card__icon" aria-hidden="true">
-                <LandingFeatureIcon icon="users" />
+                <svg fill="none" viewBox="0 0 20 20">
+                  <path d="M7.25 9.25C8.63 9.25 9.75 8.13 9.75 6.75C9.75 5.37 8.63 4.25 7.25 4.25C5.87 4.25 4.75 5.37 4.75 6.75C4.75 8.13 5.87 9.25 7.25 9.25Z" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M12.75 10C13.85 10 14.75 9.1 14.75 8C14.75 6.9 13.85 6 12.75 6" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
+                  <path d="M3.75 15.25C3.75 13.32 5.32 11.75 7.25 11.75C9.18 11.75 10.75 13.32 10.75 15.25" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
+                  <path d="M12.25 11.75C13.78 11.75 15.03 12.96 15.08 14.48" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
+                </svg>
               </span>
-              <h3 className="landing-card__title">Invite teammates without losing control.</h3>
+              <h3 className="landing-card__title">Workspace roles</h3>
               <p className="landing-card__copy">
-                Bring the right people into the workspace. Keep access scoped and shared plans clear.
+                Invite teammates as admins, members, or viewers. Each role controls what they can create, edit, or publish.
               </p>
             </article>
-            <article className="landing-card landing-card--feature">
-              <p className="landing-card__label">PUBLISHING CLARITY</p>
+            <article className="landing-card">
               <span className="landing-card__icon" aria-hidden="true">
-                <LandingFeatureIcon icon="calendar" />
+                <svg fill="none" viewBox="0 0 20 20">
+                  <path d="M5.25 10L8.75 13.5L14.75 6.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+                </svg>
               </span>
-              <h3 className="landing-card__title">See what happened after you hit schedule.</h3>
+              <h3 className="landing-card__title">Review before publishing</h3>
               <p className="landing-card__copy">
-                Track what was sent, queued, or blocked at a glance.
+                Turn on review approval for your workspace. Posts wait for sign-off before anything goes live.
               </p>
             </article>
           </div>
@@ -432,11 +251,9 @@ export default async function Home() {
 
         <section className="landing-cta">
           <div className="landing-cta__inner">
-            <p className="landing-section__label">START CLEAN</p>
-            <h2 className="landing-section__title">Create your account and start with one clean workspace.</h2>
-            <p className="landing-section__copy">
-              Start with Google or an email sign-in link, connect your first account,
-              and begin planning and publishing right away.
+            <h2 className="landing-cta__title">Set up a workspace and start posting.</h2>
+            <p className="landing-cta__copy">
+              Sign in with Google or an email link. Connect your social accounts. Start scheduling your first post in minutes.
             </p>
             <div className="landing-actions">
               <Link className="landing-button landing-button--dark" href={ctaPrimaryHref}>
