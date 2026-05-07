@@ -742,7 +742,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   const message = getSingleParam(resolvedSearchParams, "message");
   const activeForm = getSingleParam(resolvedSearchParams, "form");
   const focusPlatform = getSingleParam(resolvedSearchParams, "platform") as EditorPlatform | undefined;
-  const baseStatus = contentItem.archivedAt ? "archived" : contentItem.stage;
+  const contentStage = contentItem.stage === "idea" ? "draft" : contentItem.stage;
+  const baseStatus = contentItem.archivedAt ? "archived" : contentStage;
   const selectedPlatform = EDITOR_PLATFORMS.includes(focusPlatform ?? "x")
     ? (focusPlatform as EditorPlatform | undefined)
     : undefined;
@@ -1132,16 +1133,14 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
   );
   const activeMediaSourceLabel =
     activeMediaMode === "none"
-      ? activeVariantMedia.length > 0
-        ? "Skipping all media for this platform, including any saved custom media selection."
-        : "Skipping source media for this platform."
+      ? "Skipping media."
       : activeMediaMode === "custom"
         ? activeVariantMedia.length > 0
-          ? "Using a custom media selection for this platform."
-          : "Custom media is enabled for this platform, but no platform-specific media is selected yet."
+          ? "Using custom media."
+          : "Custom media enabled — none selected yet."
       : contentMediaRows.length > 0
-        ? "Using source media from the content item."
-        : "No media attached yet.";
+        ? "Using global media."
+        : "No media attached.";
 
   return (
     <main>
@@ -1153,10 +1152,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             </h1>
           </div>
           <div className="content-detail-summary">
-            <span className="content-summary-pill content-summary-pill--subtle">Stage {baseStatus}</span>
-            <span className="content-summary-pill content-summary-pill--subtle">Channels {variantsByPlatform.size}</span>
-            <span className="content-summary-pill content-summary-pill--subtle">Posts {publicationRows.length}</span>
-            <span className="content-summary-pill content-summary-pill--subtle">Active {activePlatformLabel}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">{baseStatus}</span>
+            <span className="content-summary-pill content-summary-pill--subtle">{variantsByPlatform.size} channels</span>
+            <span className="content-summary-pill content-summary-pill--subtle">{publicationRows.length} posts</span>
+            <span className="content-summary-pill content-summary-pill--subtle">{activePlatformLabel}</span>
           </div>
         </section>
 
@@ -1178,13 +1177,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
           <div className="content-detail-column content-detail-column--global">
             <article className="product-surface content-sidebar content-sidebar--global">
               <div className="section-header__copy content-sidebar__header">
-                <p className="section-header__eyebrow">Main post</p>
-                <h2 className="section-header__title content-sidebar__title">Keep the original version strong.</h2>
+                <h2 className="section-header__title content-sidebar__title">Main post</h2>
               </div>
-              <p className="section-header__subtitle content-sidebar__copy">
-                This is the base version every channel can start from. Keep the main message clean
-                here, then make channel-specific changes only when they actually help.
-              </p>
               {isReadOnly ? (
                 <div className="attempt-panel">
                   <p className="attempt-panel__title">Core content</p>
@@ -1197,7 +1191,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   contentItemId={contentItem.id}
                   initialBody={contentItem.body}
                   initialNotes={contentItem.notes ?? ""}
-                  initialStage={contentItem.stage}
+                  initialStage={contentStage}
                   manualErrorMessage={message}
                   showManualError={feedback === "error" && activeForm === "content"}
                 />
@@ -1207,8 +1201,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 <p className="attempt-panel__title">Global source media</p>
                 <p className="table__subcopy">
                   {isReadOnly
-                    ? "This post’s shared media lives here for review."
-                    : "Upload media here once. Every channel can use it by default, override it, or skip it later."}
+                    ? "Shared media for this post."
+                    : "Upload once — channels inherit by default."}
                 </p>
                 {!isReadOnly ? <ContentMediaDropzone contentItemId={contentItem.id} /> : null}
                 {showMediaMessage && message && feedback === "error" ? (
@@ -1220,7 +1214,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 ) : null}
                 {contentMediaRows.length > 0 ? (
                   <div className="content-media-list">
-                    <p className="content-media-list__summary">Attached media</p>
+                    <p className="content-media-list__summary">Media</p>
                     {contentMediaRows.map((item, index) => (
                       <div className="content-media-item" key={item.mediaAssetId}>
                         {renderCompactMediaThumbnail({
@@ -1276,8 +1270,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
               <div className="content-sidebar__meta">
                 <p className="content-sidebar__meta-row">
-                  <span>Created: {formatDate(contentItem.createdAt)}</span>
-                  <span>Updated: {formatDate(contentItem.updatedAt)}</span>
+                  <span>{formatDate(contentItem.createdAt)}</span>
+                  {contentItem.updatedAt.getTime() !== contentItem.createdAt.getTime() ? (
+                    <span>Updated {formatDate(contentItem.updatedAt)}</span>
+                  ) : null}
                 </p>
                 {contentItem.archivedAt ? (
                   <p className="content-sidebar__meta-row content-sidebar__meta-row--single">
@@ -1292,31 +1288,19 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             <article className="product-surface content-workbench content-workbench--primary">
               <div className="section-header content-workbench__header">
                 <div className="section-header__copy">
-                  <p className="section-header__eyebrow">Current channel</p>
                   <h2 className="section-header__title content-workbench__title">
-                    {isReadOnly ? `Review the ${activePlatformLabel} version.` : `Edit the ${activePlatformLabel} version.`}
+                    {activePlatformLabel}
                   </h2>
-                  <p className="section-header__subtitle content-workbench__copy">
-                    {isReadOnly
-                      ? `Review the wording, media, account choices, and publishing history for ${activePlatformLabel} without changing the saved post.`
-                      : `Keep the active channel in focus here. Change the wording, account choice, and scheduling for ${activePlatformLabel} without losing the main post underneath it.`}
-                  </p>
-                  <p className="table__subcopy">
-                    {workspace.requireReviewApproval
-                      ? "Approval is required in this workspace, so this channel version needs admin signoff before it can be scheduled."
-                      : "Approval is optional in this workspace, so any ready channel version can be scheduled even if the team still uses review states."}
-                  </p>
                 </div>
                 <div className="content-workbench__stats content-workbench__stats--compact">
-                  <span className="content-summary-pill">{activePlatformLabel}</span>
                   <span className="content-summary-pill">
-                    {activeVariant ? "Saved version" : "Using main post"}
+                    {activeVariant ? "Saved version" : "Main post"}
                   </span>
                   <span className="content-summary-pill">
-                    Accounts {availableAccounts.length}
+                    {availableAccounts.length} accounts
                   </span>
                   <span className="content-summary-pill">
-                    History {activeVariantPublications.length}
+                    {activeVariantPublications.length} published
                   </span>
                 </div>
               </div>
@@ -1365,6 +1349,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     activeYouTubePlaylistSelection?.connectedAccountId ?? null
                   }
                   workspaceName={workspaceName}
+                  workspaceAccentToken={workspace.accentToken}
+                  workspaceLogoMediaAssetId={workspace.logoMediaAssetId}
                   platformOptions={EDITOR_PLATFORMS.map((platform) => ({
                     platform,
                     label: getPlatformLabel(platform),
@@ -1382,48 +1368,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   canApprove={workspace.role === "owner"}
                   requireReviewApproval={workspace.requireReviewApproval}
                   unavailableAccountCount={unavailableAccountCount}
-                />
-              )}
-
-              <div className="content-workbench__support content-support-stack">
-              <div className="metadata-grid content-detail-meta">
-                <p className="table__subcopy">
-                  Version updated:{" "}
-                  {activeVariant ? formatDate(activeVariant.updatedAt) : "Not created yet"}
-                </p>
-                <p className="table__subcopy">
-                  Publications:{" "}
-                  {activeVariant ? (variantPublicationCounts.get(activeVariant.id) ?? 0) : 0}
-                </p>
-                <p className="table__subcopy">Available accounts: {availableAccounts.length}</p>
-                <p className="table__subcopy">
-                  Workflow:{" "}
-                  {getVariantReviewState(activeVariant?.settings) === "approved"
-                    ? "Approved"
-                    : getVariantReviewState(activeVariant?.settings) === "ready_for_review"
-                      ? "Ready for review"
-                      : "Draft"}
-                </p>
-                <p className="table__subcopy">
-                  Review requested:{" "}
-                  {formatReviewAttribution({
-                    actor: activeReviewActivity?.requestedBy ?? null,
-                    createdAt: activeReviewActivity?.requestedAt ?? null,
-                    fallback: "Not sent yet",
-                  })}
-                </p>
-                <p className="table__subcopy">
-                  Approved by:{" "}
-                  {formatReviewAttribution({
-                    actor: activeReviewActivity?.approvedBy ?? null,
-                    createdAt: activeReviewActivity?.approvedAt ?? null,
-                    fallback: "Not approved yet",
-                  })}
-                </p>
-              </div>
-
-              <section className="content-workbench__section">
-                <p className="editor-section-title">Media for this channel</p>
+                  mediaPanel={
+                    <section className="content-workbench__section">
+                      <p className="editor-section-title">Media for this channel</p>
                 <p className="content-workbench__section-copy">{activeMediaSourceLabel}</p>
                 {!isReadOnly ? (
                   <div className="media-mode-switch">
@@ -1477,10 +1424,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                       {activeMediaSelectionLimit !== null ? (
                         <p className="table__subcopy">
                           {activePlatform === "linkedin"
-                            ? "LinkedIn can keep either one selected MP4 video or up to 20 selected images here right now."
+                            ? "Limit: 1 video or up to 20 images."
                             : activePlatform === "x"
-                              ? "X can keep either one selected MP4 video or up to 4 selected images here right now."
-                              : `${activePlatformLabel} can keep up to ${activeMediaSelectionLimit} selected images here right now.`}
+                              ? "Limit: 1 video or up to 4 images."
+                              : `Limit: up to ${activeMediaSelectionLimit} images.`}
                         </p>
                       ) : null}
                       {contentMediaRows.length > 0 ? (
@@ -1721,50 +1668,47 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     </p>
                   </div>
                 )}
-              </section>
-
-              {activeVariantIssues.length > 0 ? (
-                <div className="attempt-panel">
-                  <p className="attempt-panel__title">Validation issues</p>
-                  <div className="issue-list">
-                    {activeVariantIssues.map((issue) => (
-                      <p className="attempt-panel__error" key={issue}>
-                        {issue}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {activeVariantPublications.length > 0 ? (
-                <div className="list-stack">
-                  {activeVariantPublications.map((publication) => (
-                    <div className="attempt-panel" key={publication.id}>
-                      <p className="attempt-panel__title">
-                        {publication.connectedAccountLabel} · {publication.status}
-                      </p>
-                      <p className="table__subcopy">
-                        Scheduled: {formatDate(publication.scheduledFor)}
-                      </p>
-                      <p className="table__subcopy">
-                        Published: {formatDate(publication.publishedAt)}
-                      </p>
-                      {publication.lastErrorMessage ? (
-                        <p className="attempt-panel__error">{publication.lastErrorMessage}</p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              ) : activeVariant ? (
-                <div className="empty-state empty-state--subtle">
-                  <p className="table__copy">
-                    {isReadOnly
-                      ? `Nothing scheduled for ${activePlatformLabel} yet.`
-                      : `Nothing scheduled for ${activePlatformLabel} yet. Save the version when it looks right, then schedule it from this channel panel.`}
-                  </p>
-                </div>
-              ) : null}
-            </div>
+                    </section>
+                  }
+                  historyPanel={
+                    (activeVariantIssues.length > 0 || activeVariantPublications.length > 0) ? (
+                      <>
+                        {activeVariantIssues.length > 0 ? (
+                          <div className="attempt-panel">
+                            <p className="attempt-panel__title">Validation issues</p>
+                            <div className="issue-list">
+                              {activeVariantIssues.map((issue) => (
+                                <p className="attempt-panel__error" key={issue}>
+                                  {issue}
+                                </p>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+                        {activeVariantPublications.length > 0 ? (
+                          <div className="list-stack">
+                            {activeVariantPublications.map((publication) => (
+                              <div className="attempt-panel attempt-panel--compact" key={publication.id}>
+                                <p className="attempt-panel__title">
+                                  {publication.connectedAccountLabel} · {publication.status}
+                                  {publication.publishedAt
+                                    ? ` · ${formatDate(publication.publishedAt)}`
+                                    : publication.scheduledFor
+                                      ? ` · scheduled ${formatDate(publication.scheduledFor)}`
+                                      : ""}
+                                </p>
+                                {publication.lastErrorMessage ? (
+                                  <p className="attempt-panel__error">{publication.lastErrorMessage}</p>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </>
+                    ) : undefined
+                  }
+                />
+              )}
             </article>
           </div>
         </section>
@@ -1785,8 +1729,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   </button>
                 </form>
               ) : null}
-              <Link className="content-sticky-actions__link" href={contentItem.stage === "idea" ? "/ideas" : "/content"}>
-                Back to {contentItem.stage === "idea" ? "Ideas" : "Content"}
+              <Link className="content-sticky-actions__link" href="/content">
+                Back to Content
               </Link>
             </div>
             {!isReadOnly ? (

@@ -70,9 +70,9 @@ export function ContentMediaDropzone({ contentItemId }: ContentMediaDropzoneProp
             />
           </svg>
         </span>
-        <span className="media-dropzone__title">Click or drag media here</span>
+        <span className="media-dropzone__title">Drop media here</span>
         <span className="media-dropzone__copy">
-          PNG, JPG, WEBP, MP4, MOV, and WEBM source files are supported.
+          Images, MP4, MOV, WEBM
         </span>
         <input
           accept="image/*,video/mp4,video/quicktime,video/webm"
@@ -87,11 +87,6 @@ export function ContentMediaDropzone({ contentItemId }: ContentMediaDropzoneProp
           type="file"
         />
       </label>
-      <div className="action-row">
-        <button className="button--ghost" type="submit">
-          Upload source media
-        </button>
-      </div>
     </form>
   );
 }

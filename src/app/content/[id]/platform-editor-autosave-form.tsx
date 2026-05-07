@@ -2,12 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+
+import { ChannelTabBar, useChannelTabs } from "./channel-tabs";
 
 import type { YouTubePlaylistOption } from "@/lib/connections/youtube-api";
 import type {
   VariantReviewState,
   YouTubePrivacyStatus,
 } from "@/lib/content/variant-settings";
+import {
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
+  type WorkspaceAccentToken,
+} from "@/lib/workspaces/settings";
 
 import {
   autosaveVariant,
@@ -46,6 +54,8 @@ type AvailableAccount = {
 type PlatformEditorAutosaveFormProps = {
   contentItemId: number;
   workspaceName: string;
+  workspaceAccentToken: WorkspaceAccentToken;
+  workspaceLogoMediaAssetId: number | null;
   activePlatform: EditorPlatform;
   activePlatformLabel: string;
   activeVariantId: number | null;
@@ -78,6 +88,8 @@ type PlatformEditorAutosaveFormProps = {
   canApprove: boolean;
   requireReviewApproval: boolean;
   unavailableAccountCount: number;
+  mediaPanel?: ReactNode;
+  historyPanel?: ReactNode;
 };
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
@@ -183,6 +195,49 @@ function addScheduleMonths(date: Date, months: number) {
   return next;
 }
 
+function getWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken) {
+  const theme = getWorkspaceAccentTheme(accentToken);
+
+  return {
+    "--workspace-accent-badge-background": theme.badgeBackground,
+    "--workspace-accent-badge-border": theme.badgeBorder,
+    "--workspace-accent-badge-foreground": theme.badgeForeground,
+    "--workspace-accent-surface-background": theme.surfaceBackground,
+    "--workspace-accent-surface-border": theme.surfaceBorder,
+  } as CSSProperties;
+}
+
+function WorkspaceSchedulingIdentity({
+  accentToken,
+  logoMediaAssetId,
+  name,
+}: {
+  accentToken: WorkspaceAccentToken;
+  logoMediaAssetId: number | null;
+  name: string;
+}) {
+  return (
+    <span className="workspace-action-identity" style={getWorkspaceIdentityStyle(accentToken)}>
+      {logoMediaAssetId ? (
+        <img
+          alt=""
+          aria-hidden="true"
+          className="workspace-action-identity__logo"
+          src={`/api/media/${logoMediaAssetId}`}
+        />
+      ) : (
+        <span aria-hidden="true" className="workspace-action-identity__badge">
+          {getWorkspaceInitials(name)}
+        </span>
+      )}
+      <span className="workspace-action-identity__copy">
+        <span className="workspace-action-identity__label">Workspace</span>
+        <span className="workspace-action-identity__name">{name}</span>
+      </span>
+    </span>
+  );
+}
+
 function endOfScheduleMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0);
 }
@@ -239,12 +294,6 @@ function ScheduleDatePopover({
     () => viewMonth.getFullYear() === maxDate.getFullYear() && viewMonth.getMonth() === maxDate.getMonth(),
     [maxDate, viewMonth],
   );
-
-  useEffect(() => {
-    if (selectedDate) {
-      setViewMonth(selectedDate);
-    }
-  }, [selectedDate]);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -706,6 +755,8 @@ function readScheduleAllOverrides(
 export function PlatformEditorAutosaveForm({
   contentItemId,
   workspaceName,
+  workspaceAccentToken,
+  workspaceLogoMediaAssetId,
   activePlatform,
   activePlatformLabel,
   activeVariantId,
@@ -732,7 +783,10 @@ export function PlatformEditorAutosaveForm({
   canApprove,
   requireReviewApproval,
   unavailableAccountCount,
+  mediaPanel,
+  historyPanel,
 }: PlatformEditorAutosaveFormProps) {
+  const { activeTab, setActiveTab } = useChannelTabs();
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [reviewState, setReviewState] = useState<VariantReviewState>(initialReviewState);
@@ -866,12 +920,6 @@ export function PlatformEditorAutosaveForm({
   }, [scheduleAllOverrides, scheduleAllRows, scheduleAllStorageKey]);
 
   useEffect(() => {
-    if (showScheduleAllError) {
-      setBulkScheduleOpen(true);
-    }
-  }, [showScheduleAllError]);
-
-  useEffect(() => {
     if (currentSnapshot === lastSavedSnapshotRef.current) {
       return;
     }
@@ -989,13 +1037,13 @@ export function PlatformEditorAutosaveForm({
             <span className="schedule-all-panel__summary-copy">
               <span className="schedule-all-panel__summary-title">Bulk schedule</span>
               <span className="schedule-all-panel__summary-meta">
-                Pick one time and fan this post out across the ready channels in {workspaceName}.
+                Schedule across all ready channels at once.
               </span>
             </span>
             <span className="schedule-all-panel__summary-side">
               <span className="schedule-all-stats">
                 <span className="pill pill--muted">Ready {scheduleAllEligiblePlatformCount}</span>
-                <span className="pill pill--muted">Posts {scheduleAllEligiblePublicationCount}</span>
+                <span className="pill pill--muted">{scheduleAllEligiblePublicationCount} posts</span>
               </span>
               <span
                 aria-hidden="true"
@@ -1023,11 +1071,17 @@ export function PlatformEditorAutosaveForm({
           }`}
         >
           <div className="schedule-all-panel__body">
-          <p className="schedule-all-helper">
-            {activePlatformLabel} uses the live editor state below. Other channels use their saved
-            versions when they exist, or the main post when validation and account choices are clear
-            in {workspaceName}.
-          </p>
+          <div className="schedule-all-helper-row">
+            <WorkspaceSchedulingIdentity
+              accentToken={workspaceAccentToken}
+              logoMediaAssetId={workspaceLogoMediaAssetId}
+              name={workspaceName}
+            />
+            <p className="schedule-all-helper">
+              {activePlatformLabel} uses the live editor state below. Other channels use their saved
+              versions when they exist, or the main post when validation and account choices are clear.
+            </p>
+          </div>
           <div className="schedule-all-list">
             {scheduleAllRows.map((row) => (
               <label className="schedule-all-choice" htmlFor={`include-${row.platform}`} key={row.platform}>
@@ -1112,8 +1166,7 @@ export function PlatformEditorAutosaveForm({
               <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
             </div>
             <p className="schedule-all-footer__note">
-              Matching schedules are skipped automatically. Click Bulk Schedule Ready Channels when
-              you're ready to schedule in {workspaceName}.
+              Duplicate schedules are skipped automatically.
             </p>
           </div>
           {showScheduleAllError ? (
@@ -1123,10 +1176,13 @@ export function PlatformEditorAutosaveForm({
         </div>
       </section>
 
+      <ChannelTabBar activeTab={activeTab} onTabChange={setActiveTab} />
+
+      <div data-active-tab={activeTab}>
+      <div data-channel-tab="edit">
       <article className="product-surface platform-card platform-card--active">
         <div className="platform-card__header">
           <div className="section-header__copy">
-            <p className="section-header__eyebrow">{activePlatformLabel}</p>
             <h3 className="section-header__title platform-card__title">{activePlatformLabel} version</h3>
           </div>
         </div>
@@ -1166,8 +1222,8 @@ export function PlatformEditorAutosaveForm({
             </select>
             <span className="table__subcopy">
               {canApprove
-                ? "Admins can approve this channel version so it can be scheduled."
-                : "Members can send a version for review, but only admins can approve it for scheduling."}
+                ? "Approve to unlock scheduling."
+                : "Only admins can approve for scheduling."}
             </span>
           </label>
           {activePlatform === "youtube" ? (
@@ -1196,8 +1252,7 @@ export function PlatformEditorAutosaveForm({
                 value={title}
               />
               <span className="table__subcopy">
-                Leave this blank only if you want YouTube to fall back to the content title or
-                description.
+                Leave blank to use the post body as the title.
               </span>
             </label>
           ) : null}
@@ -1266,8 +1321,7 @@ export function PlatformEditorAutosaveForm({
                 <option value="none">No music</option>
               </select>
               <span className="table__subcopy">
-                Applies to TikTok photo posts only. Video direct posts still use the audio in the
-                uploaded file.
+                Photo posts only. Videos keep their original audio.
               </span>
             </label>
           ) : null}
@@ -1305,8 +1359,7 @@ export function PlatformEditorAutosaveForm({
                 <option value="public">Public</option>
               </select>
               <span className="table__subcopy">
-                Use private as the safe default while the Google project is still in testing or
-                unverified review states.
+                Default to private while your Google project is in testing.
               </span>
             </label>
           ) : null}
@@ -1315,8 +1368,7 @@ export function PlatformEditorAutosaveForm({
               <span className="field__label">YouTube playlist</span>
               {activeYouTubePlaylistAccountId == null ? (
                 <span className="table__subcopy">
-                  Select exactly one YouTube channel below before choosing a playlist for this
-                  upload.
+                  Select one YouTube channel below first.
                 </span>
               ) : activeYouTubePlaylistLoadState?.error ? (
                 <span className="table__subcopy">{activeYouTubePlaylistLoadState.error}</span>
@@ -1364,20 +1416,27 @@ export function PlatformEditorAutosaveForm({
                     ))}
                   </select>
                   <span className="table__subcopy">
-                    The uploaded video will be added after processing succeeds on the selected
-                    channel.
+                    Video is added to the playlist after processing.
                   </span>
                 </>
               )}
             </div>
           ) : null}
         </div>
+      </article>
+      </div>
 
+      <div data-channel-tab="schedule">
+      <article className="product-surface platform-card platform-card--active">
         <section className="schedule-panel">
-          <p className="editor-section-title">Schedule post</p>
-          <p className="table__subcopy">
-            This {activePlatformLabel} post will be scheduled inside {workspaceName}.
-          </p>
+          <div className="schedule-panel__header">
+            <p className="editor-section-title">Schedule post</p>
+            <WorkspaceSchedulingIdentity
+              accentToken={workspaceAccentToken}
+              logoMediaAssetId={workspaceLogoMediaAssetId}
+              name={workspaceName}
+            />
+          </div>
           <div className="field">
             <span className="field__label">Connected accounts</span>
             <div className="account-checklist">
@@ -1440,20 +1499,14 @@ export function PlatformEditorAutosaveForm({
               ) : (
                 <p className="table__subcopy">
                   {unavailableAccountCount > 0
-                    ? `Reconnect or fix ${unavailableAccountCount} ${activePlatformLabel} account${
-                        unavailableAccountCount === 1 ? "" : "s"
-                      } before scheduling from this panel.`
-                    : `Add a connected ${activePlatformLabel} account before scheduling from this panel.`}
+                    ? `${unavailableAccountCount} account${unavailableAccountCount === 1 ? " needs" : "s need"} reconnecting.`
+                    : `No ${activePlatformLabel} accounts connected.`}
                 </p>
               )}
             </div>
-            {availableAccounts.length > 0 ? (
+            {unavailableAccountCount > 0 && availableAccounts.length === 0 ? (
               <p className="table__subcopy">
-                Checked accounts stay remembered for this {activePlatformLabel} version.
-              </p>
-            ) : unavailableAccountCount > 0 ? (
-              <p className="table__subcopy">
-                Accounts that need reconnect or attention are hidden here until they return to an active state.
+                Some accounts need reconnecting.
               </p>
             ) : null}
             {schedulingAccountGuidance ? (
@@ -1479,11 +1532,6 @@ export function PlatformEditorAutosaveForm({
           {showScheduleError ? (
             <p className="form-feedback form-feedback--error">{scheduleErrorMessage}</p>
           ) : null}
-          <p className="table__subcopy">
-            {requireReviewApproval
-              ? `Scheduling in ${workspaceName} stays locked until an admin marks this channel version approved.`
-              : `Scheduling in ${workspaceName} follows content readiness here. Approval can still be used for handoff, but it is not required.`}
-          </p>
           <button
             className="button"
             disabled={
@@ -1499,6 +1547,16 @@ export function PlatformEditorAutosaveForm({
           </button>
         </section>
       </article>
+      </div>
+      {mediaPanel ? <div data-channel-tab="media">{mediaPanel}</div> : null}
+      <div data-channel-tab="history">
+        {historyPanel ?? (
+          <div className="empty-state empty-state--subtle">
+            <p className="table__copy">No publications yet.</p>
+          </div>
+        )}
+      </div>
+      </div>
     </form>
   );
 }
