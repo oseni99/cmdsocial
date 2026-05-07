@@ -1002,6 +1002,7 @@ export function PlatformEditorAutosaveForm({
       : null;
 
   return (
+    <div className="platform-editor-stack" data-active-tab={activeTab}>
     <form action={upsertVariant} className="platform-editor-stack" id="platform-editor-form">
       <input name="contentItemId" type="hidden" value={contentItemId} />
       <input name="platform" type="hidden" value={activePlatform} />
@@ -1026,171 +1027,16 @@ export function PlatformEditorAutosaveForm({
         ))}
       </div>
 
-      <section className="schedule-all-panel schedule-all-panel--compact">
-        <button
-          aria-expanded={bulkScheduleOpen}
-          className="schedule-all-panel__toggle"
-          onClick={() => setBulkScheduleOpen((current) => !current)}
-          type="button"
-        >
-          <span className="schedule-all-panel__summary">
-            <span className="schedule-all-panel__summary-copy">
-              <span className="schedule-all-panel__summary-title">Bulk schedule</span>
-              <span className="schedule-all-panel__summary-meta">
-                Schedule across all ready channels at once.
-              </span>
-            </span>
-            <span className="schedule-all-panel__summary-side">
-              <span className="schedule-all-stats">
-                <span className="pill pill--muted">Ready {scheduleAllEligiblePlatformCount}</span>
-                <span className="pill pill--muted">{scheduleAllEligiblePublicationCount} posts</span>
-              </span>
-              <span
-                aria-hidden="true"
-                className={`schedule-all-panel__chevron ${
-                  bulkScheduleOpen ? "schedule-all-panel__chevron--open" : ""
-                }`}
-              >
-                <svg fill="none" height="18" viewBox="0 0 20 20" width="18">
-                  <path
-                    d="M5 7.5L10 12.5L15 7.5"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.75"
-                  />
-                </svg>
-              </span>
-            </span>
-          </span>
-        </button>
-        <div
-          aria-hidden={!bulkScheduleOpen}
-          className={`schedule-all-panel__content ${
-            bulkScheduleOpen ? "schedule-all-panel__content--open" : ""
-          }`}
-        >
-          <div className="schedule-all-panel__body">
-          <div className="schedule-all-helper-row">
-            <WorkspaceSchedulingIdentity
-              accentToken={workspaceAccentToken}
-              logoMediaAssetId={workspaceLogoMediaAssetId}
-              name={workspaceName}
-            />
-            <p className="schedule-all-helper">
-              {activePlatformLabel} uses the live editor state below. Other channels use their saved
-              versions when they exist, or the main post when validation and account choices are clear.
-            </p>
-          </div>
-          <div className="schedule-all-list">
-            {scheduleAllRows.map((row) => (
-              <label className="schedule-all-choice" htmlFor={`include-${row.platform}`} key={row.platform}>
-                <input
-                  checked={scheduleAllIncludedPlatforms.has(row.platform)}
-                  id={`include-${row.platform}`}
-                  name="includedPlatforms"
-                  onChange={(event) => {
-                    setScheduleAllOverrides((currentOverrides) =>
-                      normalizeScheduleAllOverrides(scheduleAllRows, {
-                        ...currentOverrides,
-                        [row.platform]: event.target.checked,
-                      }),
-                    );
-                  }}
-                  type="checkbox"
-                  value={row.platform}
-                />
-                <span aria-hidden="true" className="schedule-all-choice__indicator">
-                  <CheckIcon />
-                </span>
-                <span className="schedule-all-choice__body">
-                  <span className="schedule-all-choice__top">
-                    <span className="schedule-all-choice__heading">
-                      <span aria-hidden="true" className="schedule-all-choice__logo">
-                        <PlatformLogo platform={row.platform} />
-                      </span>
-                      <span className="schedule-all-choice__label">{row.label}</span>
-                    </span>
-                    <span className={getScheduleBadgeClassName(row.badgeTone)}>{row.badgeLabel}</span>
-                  </span>
-                  <span className="schedule-all-choice__meta">{row.summary}</span>
-                  <span className="schedule-all-preflight">
-                    {row.preflightChecks.map((check) => (
-                      <span
-                        className={`schedule-all-preflight__item ${
-                          check.passed
-                            ? "schedule-all-preflight__item--pass"
-                            : "schedule-all-preflight__item--fail"
-                        }`}
-                        key={`${row.platform}-${check.label}`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="schedule-all-preflight__icon"
-                        >
-                          {check.passed ? <CheckIcon /> : <AlertIcon />}
-                        </span>
-                        <span className="schedule-all-preflight__detail">{check.detail}</span>
-                      </span>
-                    ))}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-          <div className="schedule-all-footer">
-            <div
-              className={`schedule-fields ${
-                bulkDatePopoverOpen ? "schedule-fields--calendar-open" : ""
-              } ${bulkTimePopoverOpen ? "schedule-fields--menu-open" : ""}`.trim()}
-            >
-              <div className="schedule-field">
-                <ScheduleDatePopover
-                  label="Publish date"
-                  onChange={setScheduleAllDate}
-                  onOpenChange={setBulkDatePopoverOpen}
-                  placeholder="Choose a date"
-                  value={scheduleAllDate}
-                />
-              </div>
-              <div className="schedule-field">
-                <SchedulePopoverSelect
-                  label="Publish time"
-                  onChange={setScheduleAllTime}
-                  onOpenChange={setBulkTimePopoverOpen}
-                  options={scheduleTimeOptions}
-                  placeholder="Choose a time"
-                  value={scheduleAllTime}
-                />
-              </div>
-              <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
-            </div>
-            <p className="schedule-all-footer__note">
-              Duplicate schedules are skipped automatically.
-            </p>
-          </div>
-          {showScheduleAllError ? (
-            <p className="form-feedback form-feedback--error">{scheduleAllErrorMessage}</p>
-          ) : null}
-          </div>
-        </div>
-      </section>
-
       <ChannelTabBar activeTab={activeTab} onTabChange={setActiveTab} />
 
-      <div data-active-tab={activeTab}>
       <div data-channel-tab="edit">
       <article className="product-surface platform-card platform-card--active">
-        <div className="platform-card__header">
-          <div className="section-header__copy">
-            <h3 className="section-header__title platform-card__title">{activePlatformLabel} version</h3>
-          </div>
-        </div>
         <div className="form-stack platform-card__body">
-          <label className="field">
-            <span className="field__label">Workflow state</span>
+          <label className="field workflow-field">
+            <span className="field__label">Workflow</span>
             <select
-              className="field__input"
+              className="field__input workflow-select"
+              data-state={reviewState}
               onChange={(event) => {
                 const nextReviewState =
                   event.target.value === "approved"
@@ -1220,11 +1066,6 @@ export function PlatformEditorAutosaveForm({
                 </option>
               ) : null}
             </select>
-            <span className="table__subcopy">
-              {canApprove
-                ? "Approve to unlock scheduling."
-                : "Only admins can approve for scheduling."}
-            </span>
           </label>
           {activePlatform === "youtube" ? (
             <label className="field">
@@ -1251,14 +1092,11 @@ export function PlatformEditorAutosaveForm({
                 type="text"
                 value={title}
               />
-              <span className="table__subcopy">
-                Leave blank to use the post body as the title.
-              </span>
             </label>
           ) : null}
           <label className="field">
             <span className="field__label">
-              {activePlatform === "youtube" ? "YouTube description" : `${activePlatformLabel} version`}
+              {activePlatform === "youtube" ? "Description" : "Content"}
             </span>
             <textarea
               className="field__textarea"
@@ -1546,17 +1384,182 @@ export function PlatformEditorAutosaveForm({
               : "Schedule post"}
           </button>
         </section>
+
+        <section className="schedule-all-panel schedule-all-panel--compact">
+          <button
+            aria-expanded={bulkScheduleOpen}
+            className="schedule-all-panel__toggle"
+            onClick={() => setBulkScheduleOpen((current) => !current)}
+            type="button"
+          >
+            <span className="schedule-all-panel__summary">
+              <span className="schedule-all-panel__summary-copy">
+                <span className="schedule-all-panel__summary-title">Bulk schedule</span>
+                <span className="schedule-all-panel__summary-meta">
+                  All ready channels at once.
+                </span>
+              </span>
+              <span className="schedule-all-panel__summary-side">
+                <span className="schedule-all-stats">
+                  <span className="pill pill--muted">Ready {scheduleAllEligiblePlatformCount}</span>
+                  <span className="pill pill--muted">{scheduleAllEligiblePublicationCount} posts</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`schedule-all-panel__chevron ${
+                    bulkScheduleOpen ? "schedule-all-panel__chevron--open" : ""
+                  }`}
+                >
+                  <svg fill="none" height="18" viewBox="0 0 20 20" width="18">
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.75"
+                    />
+                  </svg>
+                </span>
+              </span>
+            </span>
+          </button>
+          <div
+            aria-hidden={!bulkScheduleOpen}
+            className={`schedule-all-panel__content ${
+              bulkScheduleOpen ? "schedule-all-panel__content--open" : ""
+            }`}
+          >
+            <div className="schedule-all-panel__body">
+            <div className="schedule-all-list">
+              {scheduleAllRows.map((row) => {
+                const failedChecks = row.preflightChecks.filter((c) => !c.passed);
+                const hasFailures = failedChecks.length > 0;
+                return (
+                <label className={`schedule-all-choice ${hasFailures ? "schedule-all-choice--disabled" : ""}`} htmlFor={`include-${row.platform}`} key={row.platform}>
+                  <input
+                    checked={!hasFailures && scheduleAllIncludedPlatforms.has(row.platform)}
+                    disabled={hasFailures}
+                    id={`include-${row.platform}`}
+                    name="includedPlatforms"
+                    onChange={(event) => {
+                      setScheduleAllOverrides((currentOverrides) =>
+                        normalizeScheduleAllOverrides(scheduleAllRows, {
+                          ...currentOverrides,
+                          [row.platform]: event.target.checked,
+                        }),
+                      );
+                    }}
+                    type="checkbox"
+                    value={row.platform}
+                  />
+                  <span aria-hidden="true" className="schedule-all-choice__indicator">
+                    <CheckIcon />
+                  </span>
+                  <span className="schedule-all-choice__body">
+                    <span className="schedule-all-choice__top">
+                      <span className="schedule-all-choice__heading">
+                        <span aria-hidden="true" className="schedule-all-choice__logo">
+                          <PlatformLogo platform={row.platform} />
+                        </span>
+                        <span className="schedule-all-choice__label">{row.label}</span>
+                      </span>
+                      <span className={getScheduleBadgeClassName(row.badgeTone)}>{row.badgeLabel}</span>
+                    </span>
+                    <span className="schedule-all-choice__meta">{row.summary}</span>
+                    {failedChecks.length > 0 ? (
+                      <span className="schedule-all-preflight">
+                        {failedChecks.map((check) => (
+                          <span
+                            className="schedule-all-preflight__item schedule-all-preflight__item--fail"
+                            key={`${row.platform}-${check.label}`}
+                          >
+                            <span aria-hidden="true" className="schedule-all-preflight__icon">
+                              <AlertIcon />
+                            </span>
+                            <span className="schedule-all-preflight__detail">{check.detail}</span>
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
+                );
+              })}
+            </div>
+            <div className="schedule-all-footer">
+              <div
+                className={`schedule-fields ${
+                  bulkDatePopoverOpen ? "schedule-fields--calendar-open" : ""
+                } ${bulkTimePopoverOpen ? "schedule-fields--menu-open" : ""}`.trim()}
+              >
+                <div className="schedule-field">
+                  <ScheduleDatePopover
+                    label="Publish date"
+                    onChange={setScheduleAllDate}
+                    onOpenChange={setBulkDatePopoverOpen}
+                    placeholder="Choose a date"
+                    value={scheduleAllDate}
+                  />
+                </div>
+                <div className="schedule-field">
+                  <SchedulePopoverSelect
+                    label="Publish time"
+                    onChange={setScheduleAllTime}
+                    onOpenChange={setBulkTimePopoverOpen}
+                    options={scheduleTimeOptions}
+                    placeholder="Choose a time"
+                    value={scheduleAllTime}
+                  />
+                </div>
+                <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
+              </div>
+              <p className="schedule-all-footer__note">
+                Duplicate schedules are skipped automatically.
+              </p>
+            </div>
+            {showScheduleAllError ? (
+              <p className="form-feedback form-feedback--error">{scheduleAllErrorMessage}</p>
+            ) : null}
+            </div>
+          </div>
+        </section>
       </article>
       </div>
-      {mediaPanel ? <div data-channel-tab="media">{mediaPanel}</div> : null}
-      <div data-channel-tab="history">
-        {historyPanel ?? (
-          <div className="empty-state empty-state--subtle">
-            <p className="table__copy">No publications yet.</p>
+    </form>
+      <div data-channel-tab="media">
+        {mediaPanel ?? (
+          <div className="tab-empty-state">
+            <svg className="tab-empty-state__icon" fill="none" viewBox="0 0 24 24">
+              <path
+                d="M7.5 16.5L10.5 13.5L13 16L16.5 12.5L19.5 15.5M8 20H16C18.21 20 20 18.21 20 16V8C20 5.79 18.21 4 16 4H8C5.79 4 4 5.79 4 8V16C4 18.21 5.79 20 8 20Z"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.5"
+              />
+            </svg>
+            <p className="tab-empty-state__title">No media yet</p>
+            <p className="tab-empty-state__copy">Upload media in the left column to get started.</p>
           </div>
         )}
       </div>
+      <div data-channel-tab="history">
+        {historyPanel ?? (
+          <div className="tab-empty-state">
+            <svg className="tab-empty-state__icon" fill="none" viewBox="0 0 24 24">
+              <path
+                d="M12 8V12L15 15M21 12C21 16.97 16.97 21 12 21C7.03 21 3 16.97 3 12C3 7.03 7.03 3 12 3C16.97 3 21 7.03 21 12Z"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.5"
+              />
+            </svg>
+            <p className="tab-empty-state__title">No publications yet</p>
+            <p className="tab-empty-state__copy">Schedule a post to see it here.</p>
+          </div>
+        )}
       </div>
-    </form>
+    </div>
   );
 }

@@ -165,25 +165,25 @@ function getReconnectGuidance(params: {
   authorizationStatus: "active" | "expired" | "revoked" | "error";
 }) {
   if (params.authorizationStatus === "expired") {
-    return `${params.accountLabel} needs a fresh ${params.platform} login because the authorization expired. Reconnect it now, then retry or reschedule the blocked publication from Publishing.`;
+    return `${params.accountLabel} authorization expired. Reconnect to resume publishing.`;
   }
 
   if (
     params.authorizationStatus === "revoked" ||
     params.authorizationStatus === "error"
   ) {
-    return `${params.accountLabel} lost its ${params.platform} authorization. Run the reconnect flow again before this account can publish.`;
+    return `${params.accountLabel} lost authorization. Reconnect before publishing.`;
   }
 
   if (params.accountStatus === "reconnect_needed") {
-    return `${params.accountLabel} is marked for reconnection, so publishing stays paused until you refresh this ${params.platform} account.`;
+    return `${params.accountLabel} needs reconnection. Publishing is paused.`;
   }
 
   if (params.accountStatus === "error" || params.accountStatus === "disconnected") {
-    return `${params.accountLabel} is no longer in a healthy publishing state. Reconnect it now before using it again.`;
+    return `${params.accountLabel} is unhealthy. Reconnect to use it again.`;
   }
 
-  return `${params.accountLabel} was opened from Publishing so you can check its health and reconnect it if needed.`;
+  return `Check ${params.accountLabel} health and reconnect if needed.`;
 }
 
 export default async function ConnectionsPage({ searchParams }: ConnectionsPageProps) {
@@ -270,26 +270,11 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
     <main>
       <div className="shell workspace-page connections-page-shell">
         <header className="connections-page__header">
-          <div className="connections-page__header-copy">
-            <h1 className="connections-page__title">
-              {canManageConnections ? "Connections" : "Connections review"}
-            </h1>
-            <p className="connections-page__subtitle">
-              {canManageConnections
-                ? "Manage the social profiles linked to your workspace."
-                : "Review the social profiles linked to your workspace."}
-            </p>
-          </div>
+          <h1 className="connections-page__title">Connections</h1>
+          <span className="connections-page__meta">
+            {connectedPlatformCount} connected · {(state.status === "ready" ? visiblePlatformCards.length : 7) - connectedPlatformCount} available
+          </span>
         </header>
-
-        <div className="connections-stat-strip">
-          <span className="connections-stat-strip__item">
-            <span className="connections-stat-strip__value">{connectedPlatformCount}</span> connected
-          </span>
-          <span className="connections-stat-strip__item">
-            <span className="connections-stat-strip__value">{(state.status === "ready" ? visiblePlatformCards.length : 7) - connectedPlatformCount}</span> available
-          </span>
-        </div>
 
         <RouteFeedbackToast
           message={message}
@@ -333,7 +318,7 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
           {!canManageConnections ? (
             <div className="connections-owner-note">
                 <p className="connections-owner-note__copy">
-                  Members can review connected accounts here, but only workspace admins can connect, reconnect, or relabel the shared accounts the team publishes through.
+                  Only workspace admins can manage connections.
                 </p>
               </div>
             ) : null}

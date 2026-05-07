@@ -269,93 +269,44 @@ export function getMediaCapabilitySummary(
   attachmentCount: number,
   attachmentKinds: Array<"image" | "video">,
 ) {
+  const label = getPlatformLabel(platform);
+
   if (attachmentKinds.includes("video")) {
     if (platform === "x") {
-      return attachmentCount === 1
-        ? "X can publish one MP4 video per post in this build."
-        : "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.";
+      return attachmentCount === 1 ? "1 video attached." : "Up to 4 images/videos.";
     }
-
     if (platform === "linkedin") {
-      return attachmentCount === 1
-        ? "LinkedIn can publish one MP4 video per post in this build."
-        : "LinkedIn does not support mixed image-and-video posts in this build. Use either one MP4 video or up to 20 selected images.";
+      return attachmentCount === 1 ? "1 video attached." : "1 video or up to 20 images.";
     }
-
     if (platform === "instagram") {
-      return attachmentCount === 1
-        ? "Instagram can publish one video per post in this build."
-        : "Instagram currently supports up to 10 selected images, videos, or mixed carousel items per version.";
+      return attachmentCount === 1 ? "1 video attached." : "Up to 10 carousel items.";
     }
-
     if (platform === "threads") {
-      return attachmentCount === 1
-        ? "Threads can publish one video per post in this build."
-        : "Threads currently supports up to 20 selected images, videos, or mixed carousel items per version.";
+      return attachmentCount === 1 ? "1 video attached." : "Up to 20 carousel items.";
     }
-
     if (platform === "facebook") {
-      return attachmentCount === 1
-        ? "Facebook can publish one video per post in this build."
-        : "Facebook versions in this build can use multiple selected images or one video. Mixed image-and-video selections are not available.";
+      return attachmentCount === 1 ? "1 video attached." : "Multiple images or 1 video.";
     }
-
     if (platform === "tiktok") {
-      return "TikTok direct posting currently supports either one MP4, MOV, or WEBM video, or 1 to 35 JPEG/WEBP photos per version.";
+      return "1 video or up to 35 photos.";
     }
-
     if (platform === "youtube") {
-      return "YouTube currently supports exactly one selected video per version in this build.";
+      return "1 video required.";
     }
-
-    return "Videos can be uploaded and stored here, but publishing is not supported yet in this build.";
+    return "Video stored.";
   }
 
-  if (platform === "instagram") {
-    return attachmentCount > 0
-      ? "Instagram currently supports up to 10 selected images, videos, or mixed carousel items per version."
-      : "Instagram can publish up to 10 selected images, videos, or mixed carousel items in one post.";
-  }
-
-  if (platform === "x") {
-    return attachmentCount > 0
-      ? "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only."
-      : "X can publish up to 4 total attached image/video items in one post. Oversized images may be auto-compressed for X only.";
-  }
-
-  if (platform === "linkedin") {
-    return attachmentCount > 0
-      ? "LinkedIn currently supports up to 20 selected images per version, or one MP4 video."
-      : "LinkedIn can publish up to 20 selected images or one MP4 video in one post.";
-  }
-
-  if (platform === "threads") {
-    return attachmentCount > 0
-      ? "Threads currently supports up to 20 selected images, videos, or mixed carousel items per version."
-      : "Threads can publish up to 20 selected images, videos, or mixed carousel items in one post.";
-  }
-
-  if (platform === "facebook") {
-    return attachmentCount > 0
-      ? "Facebook versions in this build can use multiple selected images or one video. Mixed image-and-video selections are not available."
-      : "Facebook can publish multiple selected images or one video in one post, but not a mixed image-and-video selection.";
-  }
-
-  if (platform === "tiktok") {
-    return attachmentCount > 0
-      ? "TikTok direct posting currently supports either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version."
-      : "TikTok direct posting requires either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.";
-  }
-
-  if (platform === "youtube") {
-    return attachmentCount > 0
-      ? "YouTube currently supports exactly one selected video per version in this build."
-      : "YouTube can publish exactly one selected video in one post in this build.";
-  }
+  if (platform === "instagram") return "Up to 10 carousel items.";
+  if (platform === "x") return "Up to 4 images/videos.";
+  if (platform === "linkedin") return "Up to 20 images or 1 video.";
+  if (platform === "threads") return "Up to 20 carousel items.";
+  if (platform === "facebook") return "Multiple images or 1 video.";
+  if (platform === "tiktok") return "1 video or up to 35 photos.";
+  if (platform === "youtube") return "1 video required.";
 
   return attachmentCount > 0
-    ? `${attachmentCount} attachment${attachmentCount === 1 ? "" : "s"} selected for ${getPlatformLabel(platform)}.`
-    : `${getPlatformLabel(platform)} can use source media, skip media, or choose a custom selection here.`;
+    ? `${attachmentCount} attachment${attachmentCount === 1 ? "" : "s"} for ${label}.`
+    : `${label} media ready.`;
 }
 
 export function buildScheduleAllPreflightChecks(params: {
@@ -390,44 +341,44 @@ export function buildScheduleAllPreflightChecks(params: {
       passed: rulesPass,
       detail: rulesPass
         ? `Pass. ${params.mediaCapabilitySummary}`
-        : `Fail. ${params.validationIssues[0] ?? "Fix validation issues before scheduling."}`,
+        : `Fail. ${params.validationIssues[0] ?? "Fix validation issues."}`,
     },
     {
       label: "Account readiness",
       passed: accountsPass,
       detail: accountsPass
-        ? `Pass. ${params.effectiveAccountCount} account${params.effectiveAccountCount === 1 ? "" : "s"} selected or auto-resolved.`
-        : `Fail. Choose at least one connected ${params.platformLabel} account.`,
+        ? `Pass. ${params.effectiveAccountCount} account${params.effectiveAccountCount === 1 ? "" : "s"} ready.`
+        : `Fail. No ${params.platformLabel} account connected.`,
     },
     {
       label: "Approval policy",
       passed: approvalPass,
       detail: approvalPass
         ? params.requireReviewApproval
-          ? "Pass. This channel has the approval it needs for bulk scheduling."
-          : "Pass. This workspace keeps approval optional for bulk scheduling."
-        : "Fail. This workspace requires an approved version before this channel can be included in Bulk Schedule Ready Channels.",
+          ? "Pass. Approved for scheduling."
+          : "Pass. Approval optional."
+        : "Fail. Needs admin approval first.",
     },
     {
       label: "Live queue conflicts",
       passed: liveQueuePass,
       detail: liveQueuePass
-        ? `Pass. No live ${params.platformLabel} queue conflicts are blocking this channel right now.`
-        : `Fail. This exact ${params.platformLabel} post is already queued through ${(params.liveQueueConflictLabels ?? []).join(", ")}.`,
+        ? `Pass. No ${params.platformLabel} queue conflicts.`
+        : `Fail. Already queued via ${(params.liveQueueConflictLabels ?? []).join(", ")}.`,
     },
     {
       label: "Platform safeguards",
       passed: platformSafeguardsPass,
       detail: platformSafeguardsPass
-        ? `Pass. ${params.platformLabel}-specific scheduling safeguards are satisfied.`
-        : "Fail. X can only schedule one account per version because identical cross-account posts may be rejected under automation and spam rules.",
+        ? `Pass. ${params.platformLabel} safeguards clear.`
+        : "Fail. X allows only one account per version.",
     },
     {
       label: "Publish scope",
       passed: scopePass,
       detail: scopePass
-        ? `Pass. Will schedule ${params.eligiblePublicationCount} publication${params.eligiblePublicationCount === 1 ? "" : "s"} when included.`
-        : "Fail. Rules and account readiness must both pass before this platform can be scheduled.",
+        ? `Pass. ${params.eligiblePublicationCount} publication${params.eligiblePublicationCount === 1 ? "" : "s"} ready.`
+        : "Fail. Fix issues above first.",
     },
   ];
 }
@@ -1081,38 +1032,32 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         platform === activePlatform
           ? ready
             ? !approvalSatisfied
-              ? "Uses the text and checked accounts below, but this workspace still needs an approved version before bulk scheduling can include this channel."
+              ? "Needs approval."
               : liveQueueConflictLabels.length > 0
-                ? `Uses the text below, but this exact X post is already queued through ${liveQueueConflictLabels.join(", ")}.`
+                ? `Queued via ${liveQueueConflictLabels.join(", ")}.`
               : hasXMultiAccountSafeguardIssue
-                ? "Uses the text below, but Bulk Schedule can include only one X account for this version."
-              : `Uses the text and checked accounts below. Ready now: ${rememberedAccountCount}.`
-            : "Current editor text still needs validation fixes."
+                ? "Select one X account."
+              : `Ready · ${rememberedAccountCount} account${rememberedAccountCount === 1 ? "" : "s"}.`
+            : "Needs validation fixes."
           : !plan.hasVariant
           ? !plan.ready
-            ? "Will use the base content here, but platform validation still needs fixes first."
+            ? "Base content needs fixes."
             : workspace.requireReviewApproval
-              ? "This workspace requires a saved approved version here before bulk scheduling can include this channel."
+              ? "Needs approved version."
               : rememberedAccountCount === 0
-              ? "Will use the base content here once you choose accounts for this platform."
-              : `Will use the base content here and auto-create a ready version for ${rememberedAccountCount} account${
-                  rememberedAccountCount === 1 ? "" : "s"
-                }.`
+              ? "Choose accounts first."
+              : `Ready · ${rememberedAccountCount} account${rememberedAccountCount === 1 ? "" : "s"}.`
           : !ready
-              ? "Saved custom version still needs fixes before including it."
+              ? "Saved version needs fixes."
               : !approvalSatisfied
-                ? "Saved custom version is ready, but this workspace still needs admin approval before including it."
+                ? "Needs approval."
                 : liveQueueConflictLabels.length > 0
-                  ? `This exact X post is already queued through ${liveQueueConflictLabels.join(", ")}.`
+                  ? `Queued via ${liveQueueConflictLabels.join(", ")}.`
                 : hasXMultiAccountSafeguardIssue
-                  ? "Choose one X account for this version before including it in Bulk Schedule."
+                  ? "Select one X account."
               : rememberedAccountCount === 0
-                ? "Choose accounts on that platform first."
-                : plan.accountResolution === "single_available"
-                  ? `Uses the saved custom version and auto-selects the only connected account.`
-                  : `Ready to schedule to ${rememberedAccountCount} account${
-                  rememberedAccountCount === 1 ? "" : "s"
-                }.`,
+                ? "Choose accounts first."
+                : `Ready · ${rememberedAccountCount} account${rememberedAccountCount === 1 ? "" : "s"}.`,
       preflightStatus,
       preflightChecks,
     };
@@ -1150,12 +1095,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             <h1 className="section-header__title content-detail-header__title">
               {isReadOnly ? "Post details" : "Edit Post"}
             </h1>
-          </div>
-          <div className="content-detail-summary">
-            <span className="content-summary-pill content-summary-pill--subtle">{baseStatus}</span>
-            <span className="content-summary-pill content-summary-pill--subtle">{variantsByPlatform.size} channels</span>
-            <span className="content-summary-pill content-summary-pill--subtle">{publicationRows.length} posts</span>
-            <span className="content-summary-pill content-summary-pill--subtle">{activePlatformLabel}</span>
+            <span className="content-detail-header__meta">
+              {baseStatus} · {variantsByPlatform.size} channel{variantsByPlatform.size === 1 ? "" : "s"}
+              {publicationRows.length > 0 ? ` · ${publicationRows.length} post${publicationRows.length === 1 ? "" : "s"}` : ""}
+            </span>
           </div>
         </section>
 
@@ -1176,12 +1119,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         <section className="content-detail-shell">
           <div className="content-detail-column content-detail-column--global">
             <article className="product-surface content-sidebar content-sidebar--global">
-              <div className="section-header__copy content-sidebar__header">
-                <h2 className="section-header__title content-sidebar__title">Main post</h2>
-              </div>
+              <h2 className="content-sidebar__title">Main post</h2>
               {isReadOnly ? (
                 <div className="attempt-panel">
-                  <p className="attempt-panel__title">Core content</p>
                   <p className="table__copy" style={{ whiteSpace: "pre-wrap" }}>
                     {contentItem.body}
                   </p>
@@ -1198,12 +1138,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
               )}
 
               <div className="attempt-panel attempt-panel--media-hub">
-                <p className="attempt-panel__title">Global source media</p>
-                <p className="table__subcopy">
-                  {isReadOnly
-                    ? "Shared media for this post."
-                    : "Upload once — channels inherit by default."}
-                </p>
+                <p className="attempt-panel__title">Media</p>
                 {!isReadOnly ? <ContentMediaDropzone contentItemId={contentItem.id} /> : null}
                 {showMediaMessage && message && feedback === "error" ? (
                   <p
@@ -1286,24 +1221,6 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
           <div className="content-detail-column content-detail-column--platform">
             <article className="product-surface content-workbench content-workbench--primary">
-              <div className="section-header content-workbench__header">
-                <div className="section-header__copy">
-                  <h2 className="section-header__title content-workbench__title">
-                    {activePlatformLabel}
-                  </h2>
-                </div>
-                <div className="content-workbench__stats content-workbench__stats--compact">
-                  <span className="content-summary-pill">
-                    {activeVariant ? "Saved version" : "Main post"}
-                  </span>
-                  <span className="content-summary-pill">
-                    {availableAccounts.length} accounts
-                  </span>
-                  <span className="content-summary-pill">
-                    {activeVariantPublications.length} published
-                  </span>
-                </div>
-              </div>
               {isReadOnly ? (
                 <div className="attempt-panel">
                   <p className="attempt-panel__title">
@@ -1370,8 +1287,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   unavailableAccountCount={unavailableAccountCount}
                   mediaPanel={
                     <section className="content-workbench__section">
-                      <p className="editor-section-title">Media for this channel</p>
-                <p className="content-workbench__section-copy">{activeMediaSourceLabel}</p>
+                      <p className="editor-section-title">Channel media</p>
                 {!isReadOnly ? (
                   <div className="media-mode-switch">
                     <form action={setVariantMediaMode}>
@@ -1415,12 +1331,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 {activeMediaMode === "custom" ? (
                   <div className="list-stack">
                     <div className="attempt-panel">
-                      <p className="attempt-panel__title">Available source media</p>
-                      <p className="table__subcopy">
-                        {isReadOnly
-                          ? `These are the shared media options available to ${activePlatformLabel}.`
-                          : `Select media from the main post to use on ${activePlatformLabel}.`}
-                      </p>
+                      <p className="attempt-panel__title">Source media</p>
                       {activeMediaSelectionLimit !== null ? (
                         <p className="table__subcopy">
                           {activePlatform === "linkedin"
@@ -1518,18 +1429,13 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                         </div>
                       ) : (
                         <div className="empty-state empty-state--subtle">
-                          <p className="table__copy">
-                            Add media to the main post first, then you can choose what {activePlatformLabel} should use.
-                          </p>
+                          <p className="table__copy">No source media. Upload in the left column.</p>
                         </div>
                       )}
                     </div>
 
                     <div className="attempt-panel">
                       <p className="attempt-panel__title">Custom selection</p>
-                      <p className="table__subcopy">
-                        Arrange your {activePlatformLabel}-specific media order.
-                      </p>
                       {activeVariantMedia.length > 0 ? (
                         <div className="content-media-list">
                           {activeVariantMedia.map((item, index) => (

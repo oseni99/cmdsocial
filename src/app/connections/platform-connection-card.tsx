@@ -191,12 +191,12 @@ export function PlatformConnectionCardView({
                     Remove {account.accountLabel} from future use?
                   </p>
                   <p className="platform-card__account-warning-copy">
-                    This disconnects the account for future scheduling and clears any saved account selections tied to it. Published history stays intact.
+                    Removes from future scheduling. Published history stays intact.
                   </p>
                   <p className="platform-card__account-warning-copy">
                     {removePreview.hasBlockingWork
-                      ? `This account still has ${removePreview.counts.scheduled} scheduled, ${removePreview.counts.publishing} publishing, and ${removePreview.counts.reconnectNeeded} reconnect-needed posts. Clear that work before removing it.`
-                      : `This account has ${removePreview.counts.published} published, ${removePreview.counts.failed} failed, and ${removePreview.counts.canceled} canceled publication records on file, plus ${removePreview.counts.preferredSelections} saved channel selections that will be cleared.`}
+                      ? `${removePreview.counts.scheduled} scheduled, ${removePreview.counts.publishing} publishing, ${removePreview.counts.reconnectNeeded} reconnect-needed posts. Clear these first.`
+                      : `${removePreview.counts.published} published, ${removePreview.counts.failed} failed records. ${removePreview.counts.preferredSelections} channel selections will be cleared.`}
                   </p>
                   <div className="platform-card__account-warning-actions">
                     {removePreview.hasBlockingWork ? (

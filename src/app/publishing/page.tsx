@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -42,6 +43,11 @@ import {
 import { getQueueWorkspaceState } from "@/lib/publishing/queries";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
 import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
+import {
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
+  type WorkspaceAccentToken,
+} from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -152,18 +158,18 @@ export function getPublicationHistoryStatusDetail(publication: {
     return (
       publication.lastErrorMessage ??
       publication.latestAttempt?.errorMessage ??
-      "This post did not finish sending the first time."
+      "Post did not send."
     );
   }
 
   if (publication.status === "reconnect_needed") {
-    return `${publication.connectionLabel} needs to be reconnected before this post can continue.`;
+    return `${publication.connectionLabel} needs reconnection.`;
   }
 
   if (publication.status === "canceled") {
     return (
       publication.recentEvents?.[0]?.reasonMessage ??
-      "This post is paused. Reschedule it when you want it back in the queue."
+      "Paused. Reschedule to resume."
     );
   }
 
@@ -346,6 +352,49 @@ function getWorkspaceDisplayName(name: string | null | undefined) {
   return normalized || "this workspace";
 }
 
+function getWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken) {
+  const theme = getWorkspaceAccentTheme(accentToken);
+
+  return {
+    "--workspace-accent-badge-background": theme.badgeBackground,
+    "--workspace-accent-badge-border": theme.badgeBorder,
+    "--workspace-accent-badge-foreground": theme.badgeForeground,
+    "--workspace-accent-surface-background": theme.surfaceBackground,
+    "--workspace-accent-surface-border": theme.surfaceBorder,
+  } as CSSProperties;
+}
+
+function WorkspaceActionIdentity({
+  accentToken,
+  logoMediaAssetId,
+  name,
+}: {
+  accentToken: WorkspaceAccentToken;
+  logoMediaAssetId: number | null;
+  name: string;
+}) {
+  return (
+    <span className="workspace-action-identity" style={getWorkspaceIdentityStyle(accentToken)}>
+      {logoMediaAssetId ? (
+        <img
+          alt=""
+          aria-hidden="true"
+          className="workspace-action-identity__logo"
+          src={`/api/media/${logoMediaAssetId}`}
+        />
+      ) : (
+        <span aria-hidden="true" className="workspace-action-identity__badge">
+          {getWorkspaceInitials(name)}
+        </span>
+      )}
+      <span className="workspace-action-identity__copy">
+        <span className="workspace-action-identity__label">Workspace</span>
+        <span className="workspace-action-identity__name">{name}</span>
+      </span>
+    </span>
+  );
+}
+
 export function getPublishingQueueHealthHint(params: {
   overdueScheduled: number;
   stalePublishing: number;
@@ -353,35 +402,23 @@ export function getPublishingQueueHealthHint(params: {
   staleWorkerCount: number;
 }) {
   if (params.stalePublishing > 0) {
-    const postLabel = `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"}`;
-    const verb = params.stalePublishing === 1 ? "has" : "have";
-
     return {
       title: "Sending looks stuck",
-      copy:
-        params.activeWorkerCount > 0
-          ? `${postLabel} ${verb} been sending for too long. Open Publishing History and review the stuck items before they pile up.`
-          : `${postLabel} look stuck right now. Review the queue and get delivery moving again before more posts stall.`,
+      copy: `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"} stuck sending. Review the queue.`,
     };
   }
 
   if (params.overdueScheduled > 0) {
-    const postLabel = `${params.overdueScheduled} scheduled post${params.overdueScheduled === 1 ? "" : "s"}`;
-    const verb = params.overdueScheduled === 1 ? "is" : "are";
-
     return {
-      title: "Scheduled posts are waiting",
-      copy:
-        params.activeWorkerCount > 0
-          ? `${postLabel} missed ${params.overdueScheduled === 1 ? "its" : "their"} expected send window. Open Publishing History and reschedule or retry the ones that still matter.`
-          : `${postLabel} ${verb} overdue right now. Review the queue and get delivery moving again so these posts can go out.`,
+      title: "Scheduled posts overdue",
+      copy: `${params.overdueScheduled} post${params.overdueScheduled === 1 ? "" : "s"} missed ${params.overdueScheduled === 1 ? "its" : "their"} send window.`,
     };
   }
 
   if (params.staleWorkerCount > 0 && params.activeWorkerCount === 0) {
     return {
-      title: "Delivery looks paused",
-      copy: "Publishing is quiet right now, but new scheduled posts may not move until delivery is active again. Check the queue before the next post is due.",
+      title: "Delivery paused",
+      copy: "Scheduled posts may not send until delivery is active again.",
     };
   }
 
@@ -1053,10 +1090,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   });
   const headerSubtitle =
     nextUp && state.status === "ready"
-      ? `Next post goes live ${formatFutureOffset(nextUp.scheduledFor, now)} on ${formatDate(
-          nextUp.scheduledFor,
-        )}.`
-      : "Nothing is queued right now. Your next scheduled post will appear here once it is ready.";
+      ? `Next post ${formatFutureOffset(nextUp.scheduledFor, now)} · ${formatDate(nextUp.scheduledFor)}`
+      : "Queue empty";
   const queueHealthHint =
     workerHealth && workerHeartbeat
       ? getPublishingQueueHealthHint({
@@ -1073,6 +1108,14 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const readOnlyHeroSecondaryAction = { href: "/dashboard", label: "Back to dashboard" };
   const workspaceName =
     state.status === "ready" ? getWorkspaceDisplayName(state.workspace.name) : "this workspace";
+  const workspaceIdentityProps =
+    state.status === "ready"
+      ? {
+          accentToken: state.workspace.accentToken,
+          logoMediaAssetId: state.workspace.logoMediaAssetId,
+          name: workspaceName,
+        }
+      : null;
 
   return (
     <main>
@@ -1092,8 +1135,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
 
         {isReadOnly ? (
           <FeedbackBanner title="Viewer access">
-            You can review publishing status and history in {workspaceName}, but only admins and
-            members can send, retry, reschedule, pause, or delete queued posts.
+            Only admins and members can manage queued posts.
           </FeedbackBanner>
         ) : null}
 
@@ -1113,9 +1155,9 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
             </h1>
             <p className="publishing-empty__copy">
               {isReadOnly
-                ? `Nothing is in the publishing queue for ${workspaceName} yet. You can still review saved posts and any follow-up alerts from the team.`
+                ? "Nothing queued yet."
                 : firstRunGuidance?.copy ??
-                "Nothing is queued right now. Your next scheduled post will appear here once it's ready."}
+                "Nothing queued. Schedule a post to get started."}
             </p>
             <div className="publishing-empty__actions">
               {isReadOnly ? (
@@ -1159,7 +1201,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                     {readOnlyHeroPrimaryAction.label}
                   </Link>
                 ) : nextUp ? (
-                  <form action={reschedulePublication}>
+                  <form action={reschedulePublication} className="publishing-active-header__send-now">
+                    {workspaceIdentityProps ? <WorkspaceActionIdentity {...workspaceIdentityProps} /> : null}
                     <input name="publicationId" type="hidden" value={nextUp.id} />
                     <input name="returnStatus" type="hidden" value="all" />
                     <input
@@ -1233,7 +1276,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                             ? ""
                             : "s"}
                         </span>
-                        <span className="chip">Workspace: {workspaceName}</span>
+                        {workspaceIdentityProps ? <WorkspaceActionIdentity {...workspaceIdentityProps} /> : null}
                       </div>
                       <div className="publishing-up-next__actions">
                         <Link className="button--ghost" href={`/content/${nextUp.contentItemId}`}>
@@ -1328,14 +1371,13 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                           <div>
                             <p className="publishing-alert-card__title">
                               {publication.status === "failed"
-                                ? "Delivery needs another try"
-                                : "Account needs a reconnect"}
+                                ? "Delivery failed"
+                                : "Reconnect needed"}
                             </p>
                             <p className="publishing-alert-card__copy">
                               {publication.status === "failed"
-                                ? publication.lastErrorMessage ??
-                                  `This post in ${workspaceName} did not finish sending the first time.`
-                                : `${publication.connectionLabel} needs to be reconnected before this post in ${workspaceName} can continue.`}
+                                ? publication.lastErrorMessage ?? "Post did not send."
+                                : `${publication.connectionLabel} needs reconnection.`}
                             </p>
                           </div>
                         </div>
