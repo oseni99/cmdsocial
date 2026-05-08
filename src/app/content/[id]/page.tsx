@@ -1657,7 +1657,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   formAction={scheduleAllPublications}
                   type="submit"
                 >
-                  Bulk Schedule Ready Channels
+                  Schedule all
                 </button>
               </div>
             ) : null}

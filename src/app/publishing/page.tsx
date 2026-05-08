@@ -143,6 +143,27 @@ export function getPublicationEventTransitionLabel(event: {
   return `${event.fromStatus} → ${event.toStatus}`;
 }
 
+const PROVIDER_ERROR_PATTERNS = [
+  /token/i,
+  /oauth/i,
+  /unauthorized/i,
+  /forbidden/i,
+  /rate.?limit/i,
+  /internal.?server/i,
+  /bad.?request/i,
+  /scope/i,
+  /permission/i,
+  /expired/i,
+  /invalid.*grant/i,
+];
+
+function sanitizeProviderMessage(message: string): string {
+  if (PROVIDER_ERROR_PATTERNS.some((pattern) => pattern.test(message))) {
+    return "Something went wrong with the connected account. Try reconnecting.";
+  }
+  return message;
+}
+
 export function getPublicationHistoryStatusDetail(publication: {
   status: PublicationItem["status"];
   connectionLabel: string;
@@ -155,7 +176,7 @@ export function getPublicationHistoryStatusDetail(publication: {
   }> | null;
 }) {
   if (publication.status === "failed") {
-    return (
+    return sanitizeProviderMessage(
       publication.lastErrorMessage ??
       publication.latestAttempt?.errorMessage ??
       "Post did not send."
@@ -163,11 +184,11 @@ export function getPublicationHistoryStatusDetail(publication: {
   }
 
   if (publication.status === "reconnect_needed") {
-    return `${publication.connectionLabel} needs reconnection.`;
+    return `${publication.connectionLabel} needs to be reconnected before this post can continue.`;
   }
 
   if (publication.status === "canceled") {
-    return (
+    return sanitizeProviderMessage(
       publication.recentEvents?.[0]?.reasonMessage ??
       "Paused. Reschedule to resume."
     );
@@ -281,6 +302,156 @@ function matchesPublishingHistoryTab(
     default:
       return true;
   }
+}
+
+function getGroupedPublishingHistoryStatus(publications: PublicationItem[]) {
+  const statuses = publications.map((publication) => publication.status);
+
+  if (statuses.includes("failed")) {
+    return "failed" as const;
+  }
+
+  if (statuses.includes("reconnect_needed")) {
+    return "reconnect_needed" as const;
+  }
+
+  if (statuses.includes("publishing")) {
+    return "publishing" as const;
+  }
+
+  if (statuses.includes("scheduled")) {
+    return "scheduled" as const;
+  }
+
+  if (statuses.every((status) => status === "canceled")) {
+    return "canceled" as const;
+  }
+
+  return "published" as const;
+}
+
+function getGroupedPublishingHistoryStatusDetail(publications: PublicationItem[]) {
+  const publicationNeedingDetail =
+    publications.find((publication) => publication.status === "failed") ??
+    publications.find((publication) => publication.status === "reconnect_needed") ??
+    publications.find((publication) => publication.status === "canceled");
+
+  if (!publicationNeedingDetail) {
+    return null;
+  }
+
+  return getPublicationHistoryStatusDetail(publicationNeedingDetail);
+}
+
+function getGroupedPublishingHistorySecondaryAction(publications: PublicationItem[]) {
+  const publicationNeedingAction =
+    publications.find((publication) => publication.status === "reconnect_needed") ??
+    publications.find((publication) => publication.status === "failed");
+
+  if (!publicationNeedingAction) {
+    return null;
+  }
+
+  return getHistoryRowSecondaryAction(publicationNeedingAction);
+}
+
+function getGroupedPublishingHistoryOpenHref(publications: PublicationItem[]) {
+  const historyPublication =
+    publications.find((publication) =>
+      ["published", "failed", "reconnect_needed", "canceled"].includes(publication.status),
+    ) ?? publications[0];
+
+  return getPublicationHistoryOpenHref(historyPublication);
+}
+
+export function buildPublishingHistoryRows(params: {
+  activeSort: PublishingHistorySort;
+  activeTab: PublishingHistoryTab;
+  isReadOnly: boolean;
+  owner: string;
+  publications: PublicationItem[];
+  query: string;
+}) {
+  const normalizedQuery = params.query.toLowerCase();
+  const groups = new Map<string, PublicationItem[]>();
+
+  for (const publication of params.publications) {
+    const bucket = Math.floor(publication.scheduledFor.getTime() / 300_000);
+    const key = `${publication.contentItemId}-${bucket}`;
+    const group = groups.get(key) ?? [];
+    group.push(publication);
+    groups.set(key, group);
+  }
+
+  return Array.from(groups.values())
+    .map((group) => {
+      const sortedGroup = [...group].sort((left, right) => left.id - right.id);
+      const primaryPublication = sortedGroup[0];
+      const status = getGroupedPublishingHistoryStatus(sortedGroup);
+      const title = getPublicationDisplayTitle({
+        variantTitle: primaryPublication.variantTitle,
+        contentItemTitle: primaryPublication.contentItemTitle,
+        variantBody: primaryPublication.variantBody,
+      });
+      const snippet = getBodyPreview(primaryPublication.variantBody, 110);
+      const platforms = Array.from(
+        new Set(sortedGroup.map((publication) => publication.variantPlatform)),
+      );
+      const secondaryAction = getGroupedPublishingHistorySecondaryAction(sortedGroup);
+      const time = status === "published"
+        ? sortedGroup.reduce<Date | null>(
+            (latest, publication) => {
+              if (!publication.publishedAt) {
+                return latest;
+              }
+
+              if (!latest || publication.publishedAt.getTime() > latest.getTime()) {
+                return publication.publishedAt;
+              }
+
+              return latest;
+            },
+            null,
+          ) ?? primaryPublication.scheduledFor
+        : primaryPublication.scheduledFor;
+      const haystack = `${title} ${snippet ?? ""} ${params.owner} ${platforms.join(" ")} ${sortedGroup
+        .map((publication) => publication.connectionLabel)
+        .join(" ")}`.toLowerCase();
+
+      return {
+        id: `${primaryPublication.contentItemId}-${primaryPublication.scheduledFor.toISOString()}`,
+        publicationIds: sortedGroup.map((publication) => publication.id),
+        title,
+        snippet,
+        statusDetail: getGroupedPublishingHistoryStatusDetail(sortedGroup),
+        status,
+        timeIso: time.toISOString(),
+        sortTime: time.getTime(),
+        owner: params.owner,
+        platforms,
+        searchText: haystack,
+        openHref: getGroupedPublishingHistoryOpenHref(sortedGroup),
+        secondaryHref: params.isReadOnly ? null : (secondaryAction?.href ?? null),
+        secondaryLabel: params.isReadOnly ? null : (secondaryAction?.label ?? null),
+      };
+    })
+    .filter((row) => {
+      if (!matchesPublishingHistoryTab(row.status, params.activeTab)) {
+        return false;
+      }
+
+      if (!normalizedQuery) {
+        return true;
+      }
+
+      return row.searchText.includes(normalizedQuery);
+    })
+    .sort((left, right) =>
+      params.activeSort === "oldest"
+        ? left.sortTime - right.sortTime
+        : right.sortTime - left.sortTime,
+    )
+    .map(({ searchText: _searchText, sortTime: _sortTime, ...row }) => row);
 }
 
 function buildPublishingHistoryHref(params: {
@@ -404,21 +575,22 @@ export function getPublishingQueueHealthHint(params: {
   if (params.stalePublishing > 0) {
     return {
       title: "Sending looks stuck",
-      copy: `${params.stalePublishing} post${params.stalePublishing === 1 ? "" : "s"} stuck sending. Review the queue.`,
+      copy: `${params.stalePublishing} post${params.stalePublishing === 1 ? " has" : "s have"} been sending for too long. Open Publishing History and review the stuck items before they pile up.`,
     };
   }
 
   if (params.overdueScheduled > 0) {
     return {
-      title: "Scheduled posts overdue",
-      copy: `${params.overdueScheduled} post${params.overdueScheduled === 1 ? "" : "s"} missed ${params.overdueScheduled === 1 ? "its" : "their"} send window.`,
+      title: "Scheduled posts are waiting",
+      copy: `${params.overdueScheduled} scheduled post${params.overdueScheduled === 1 ? " is" : "s are"} overdue right now. Review the queue and get delivery moving again so these posts can go out.`,
     };
   }
 
   if (params.staleWorkerCount > 0 && params.activeWorkerCount === 0) {
     return {
-      title: "Delivery paused",
-      copy: "Scheduled posts may not send until delivery is active again.",
+      title: "Delivery looks paused",
+      copy:
+        "Publishing is quiet right now, but new scheduled posts may not move until delivery is active again. Check the queue before the next post is due.",
     };
   }
 
@@ -1017,11 +1189,19 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     (publication) =>
       publication.status === "failed" || publication.status === "reconnect_needed",
   );
+  const historyOwner = state.status === "ready"
+    ? state.workspace.ownerName ?? state.workspace.ownerEmail
+    : "Workspace";
   const historyCounts = PUBLISHING_HISTORY_TABS.reduce<Record<PublishingHistoryTab, number>>(
     (result, tab) => {
-      result[tab.id] = publications.filter((publication) =>
-        matchesPublishingHistoryTab(publication.status, tab.id),
-      ).length;
+      result[tab.id] = buildPublishingHistoryRows({
+        activeSort,
+        activeTab: tab.id,
+        isReadOnly,
+        owner: historyOwner,
+        publications,
+        query: "",
+      }).length;
       return result;
     },
     {
@@ -1033,60 +1213,13 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
       paused: 0,
     },
   );
-  const normalizedQuery = query.toLowerCase();
-  const filteredPublications = publications
-    .filter((publication) => {
-      if (!matchesPublishingHistoryTab(publication.status, activeTab)) {
-        return false;
-      }
-
-      if (!normalizedQuery) {
-        return true;
-      }
-
-      const title = getPublicationDisplayTitle({
-        variantTitle: publication.variantTitle,
-        contentItemTitle: publication.contentItemTitle,
-        variantBody: publication.variantBody,
-      });
-      const snippet = getBodyPreview(publication.variantBody, 110) ?? "";
-      const owner =
-        state.status === "ready"
-          ? state.workspace.ownerName ?? state.workspace.ownerEmail
-          : "Workspace";
-      const haystack =
-        `${title} ${snippet} ${owner} ${publication.variantPlatform} ${publication.connectionLabel}`.toLowerCase();
-
-      return haystack.includes(normalizedQuery);
-    })
-    .sort((left, right) => {
-      const leftTime = (left.publishedAt ?? left.scheduledFor).getTime();
-      const rightTime = (right.publishedAt ?? right.scheduledFor).getTime();
-
-      return activeSort === "oldest" ? leftTime - rightTime : rightTime - leftTime;
-    });
-  const historyRows = filteredPublications.map((publication) => {
-    const secondaryAction = getHistoryRowSecondaryAction(publication);
-
-    return {
-      id: publication.id,
-      title: getPublicationDisplayTitle({
-        variantTitle: publication.variantTitle,
-        contentItemTitle: publication.contentItemTitle,
-        variantBody: publication.variantBody,
-      }),
-      snippet: getBodyPreview(publication.variantBody, 110),
-      statusDetail: getPublicationHistoryStatusDetail(publication),
-      status: publication.status,
-      timeIso: (publication.publishedAt ?? publication.scheduledFor).toISOString(),
-      owner: state.status === "ready"
-        ? state.workspace.ownerName ?? state.workspace.ownerEmail
-        : "Workspace",
-      platforms: [publication.variantPlatform],
-      openHref: getPublicationHistoryOpenHref(publication),
-      secondaryHref: isReadOnly ? null : (secondaryAction?.href ?? null),
-      secondaryLabel: isReadOnly ? null : (secondaryAction?.label ?? null),
-    };
+  const historyRows = buildPublishingHistoryRows({
+    activeSort,
+    activeTab,
+    isReadOnly,
+    owner: historyOwner,
+    publications,
+    query,
   });
   const headerSubtitle =
     nextUp && state.status === "ready"

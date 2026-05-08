@@ -2,12 +2,41 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildPublishingHistoryRows,
   formatPublicationEventReasonCode,
   getPublicationDisplayTitle,
   getPublicationEventTransitionLabel,
   getPublicationHistoryStatusDetail,
   getPublishingQueueHealthHint,
 } from "./page";
+
+function createPublication(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    status: "scheduled",
+    scheduledFor: new Date("2026-06-01T15:00:00.000Z"),
+    nextRetryAt: null,
+    lastAttemptedAt: null,
+    publishedAt: null,
+    retryCount: 0,
+    externalPostId: null,
+    lastErrorCode: null,
+    lastErrorMessage: null,
+    variantTitle: "Launch post",
+    variantBody: "A shared post body for every destination.",
+    variantPlatform: "x",
+    contentItemId: 10,
+    contentItemTitle: "Launch campaign",
+    connectedAccountId: 100,
+    connectionLabel: "Acme X",
+    connectionStatus: "active",
+    authorizationStatus: "active",
+    latestAttempt: null,
+    attemptCount: 0,
+    recentEvents: [],
+    ...overrides,
+  } as never;
+}
 
 test("prefers a saved variant title when present", () => {
   assert.equal(
@@ -52,6 +81,83 @@ test("returns a truncated body preview for long untitled publications", () => {
     }),
     "This is a long publication body that should be shortened into a tidy pr…",
   );
+});
+
+test("groups publications scheduled together into one publishing history row", () => {
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        variantPlatform: "x",
+        connectedAccountId: 101,
+        connectionLabel: "Acme X",
+      }),
+      createPublication({
+        id: 2,
+        variantPlatform: "tiktok",
+        connectedAccountId: 102,
+        connectionLabel: "Acme TikTok",
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0]?.publicationIds, [1, 2]);
+  assert.deepEqual(rows[0]?.platforms, ["x", "tiktok"]);
+  assert.equal(rows[0]?.status, "scheduled");
+});
+
+test("keeps separately scheduled publications as separate publishing history rows", () => {
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({ id: 1 }),
+      createPublication({
+        id: 2,
+        scheduledFor: new Date("2026-06-02T15:00:00.000Z"),
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 2);
+});
+
+test("grouped publishing history rows surface channel-level attention states", () => {
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "failed",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        variantPlatform: "x",
+        status: "published",
+        publishedAt: new Date("2026-06-01T15:02:00.000Z"),
+      }),
+      createPublication({
+        id: 2,
+        variantPlatform: "tiktok",
+        status: "failed",
+        lastErrorMessage: "TikTok rejected this post.",
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.status, "failed");
+  assert.equal(rows[0]?.statusDetail, "TikTok rejected this post.");
+  assert.equal(rows[0]?.secondaryHref, "/content/10");
 });
 
 test("formats publication event reason codes into readable labels", () => {
