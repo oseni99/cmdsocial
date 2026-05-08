@@ -65,6 +65,7 @@ async function seed() {
       .values({
         userId,
         name: "Demo Creator Workspace",
+        timezone: "America/Chicago",
         isDefault: true,
       })
       .returning({ id: workspaces.id });
@@ -278,6 +279,7 @@ async function seed() {
         titleSnapshot: xVariant.title,
         bodySnapshot: xVariant.body,
         scheduledFor: new Date(now - 1000 * 60 * 10),
+        scheduledTimezone: "America/Chicago",
         status: "scheduled",
       },
       {
@@ -286,6 +288,7 @@ async function seed() {
         titleSnapshot: linkedInVariant.title,
         bodySnapshot: linkedInVariant.body,
         scheduledFor: new Date(now + 1000 * 60 * 60 * 6),
+        scheduledTimezone: "America/Chicago",
         status: "scheduled",
       },
     ]);

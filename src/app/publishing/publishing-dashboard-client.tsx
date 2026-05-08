@@ -8,6 +8,7 @@ import {
   getWorkspaceAccentTheme,
   getWorkspaceInitials,
 } from "@/lib/workspaces/settings";
+import { getScheduledTimeLabels } from "@/lib/scheduling/timezone";
 
 function getBulkBarWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken) {
   const theme = getWorkspaceAccentTheme(accentToken);
@@ -55,6 +56,7 @@ type PublishingHistoryRow = {
   statusDetail: string | null;
   status: PublishingHistoryStatus;
   timeIso: string;
+  scheduledTimezone: string;
   owner: string;
   platforms: PublishingPlatform[];
   openHref: string;
@@ -84,17 +86,6 @@ function getStatusLabel(status: PublishingHistoryStatus) {
     case "canceled":
       return "Paused";
   }
-}
-
-function formatTableTime(value: string) {
-  const date = new Date(value);
-
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
 }
 
 function getShortTimezoneLabel(timezone: string, date: Date) {
@@ -253,6 +244,7 @@ export function PublishingHistoryTable({
   workspaceAccentToken,
   workspaceLogoMediaAssetId,
   workspaceName,
+  workspaceTimezone,
 }: {
   bulkDeleteAction?: (formData: FormData) => Promise<void>;
   bulkPauseAction?: (formData: FormData) => Promise<void>;
@@ -267,6 +259,7 @@ export function PublishingHistoryTable({
   workspaceAccentToken: WorkspaceAccentToken | null;
   workspaceLogoMediaAssetId: number | null;
   workspaceName: string;
+  workspaceTimezone: string;
 }) {
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const visibleRowIds = rows.map((row) => row.id);
@@ -408,7 +401,24 @@ export function PublishingHistoryTable({
                       {getStatusLabel(row.status)}
                     </span>
                   </td>
-                  <td className="publishing-history__time">{formatTableTime(row.timeIso)}</td>
+                  <td className="publishing-history__time">
+                    {(() => {
+                      const labels = getScheduledTimeLabels({
+                        date: new Date(row.timeIso),
+                        scheduledTimezone: row.scheduledTimezone || workspaceTimezone,
+                        localTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                      });
+
+                      return (
+                        <div>
+                          <span>{labels.primary}</span>
+                          {labels.secondary ? (
+                            <p className="publishing-history__time-context">{labels.secondary}</p>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td>
                     <div className="publishing-history__platforms">
                       {row.platforms.map((platform) => (
@@ -491,10 +501,19 @@ export function PublishingHistoryTable({
               ))}
               <input
                 className="publishing-bulk-bar__datetime"
-                name="scheduledFor"
+                aria-label="Publish date"
+                name="publishDate"
                 required
-                type="datetime-local"
+                type="date"
               />
+              <input
+                className="publishing-bulk-bar__datetime"
+                aria-label="Publish time"
+                name="publishTime"
+                required
+                type="time"
+              />
+              <input name="publishTimezone" type="hidden" value={workspaceTimezone} />
               <button className="button" type="submit">
                 Reschedule
               </button>

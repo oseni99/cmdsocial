@@ -72,6 +72,7 @@ import {
   isScheduledTimeTooClose,
 } from "@/lib/publishing/lead-time";
 import { appendPublicationEvents } from "@/lib/publishing/publication-events";
+import { convertWorkspaceWallClockToUtc } from "@/lib/scheduling/timezone";
 import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
@@ -129,6 +130,7 @@ type PublicationInsertInput = {
   titleSnapshot: string | null;
   bodySnapshot: string;
   scheduledFor: Date;
+  scheduledTimezone: string;
   nextRetryAt?: Date | null;
   status: "scheduled";
 };
@@ -162,6 +164,34 @@ function readTextList(formData: FormData, key: string) {
         .filter(Boolean),
     ),
   );
+}
+
+function getScheduleErrorMessage(params: {
+  error: Exclude<ReturnType<typeof convertWorkspaceWallClockToUtc>, { ok: true }>["error"];
+  scope: "schedule" | "scheduleAll";
+  platformLabel?: string;
+}) {
+  const prefix = params.scope === "schedule" && params.platformLabel
+    ? `Saved your ${params.platformLabel} version. `
+    : "";
+
+  switch (params.error) {
+    case "missing_schedule":
+      return params.scope === "scheduleAll"
+        ? "Choose a publish date and time before scheduling all selected platforms."
+        : `${prefix}Choose a publish date and time before scheduling.`;
+    case "invalid_date":
+    case "invalid_time":
+      return params.scope === "scheduleAll"
+        ? "Enter a valid publish date and time before scheduling all selected platforms."
+        : `${prefix}Enter a valid publish date and time.`;
+    case "invalid_timezone":
+      return "The workspace timezone is invalid. Update the workspace timezone before scheduling.";
+    case "nonexistent_time":
+      return params.scope === "scheduleAll"
+        ? "That publish time does not exist in the workspace timezone because of daylight saving. Choose another time."
+        : `${prefix}That publish time does not exist in the workspace timezone because of daylight saving. Choose another time.`;
+  }
 }
 
 function parseTags(raw: string) {
@@ -2442,8 +2472,6 @@ export async function scheduleVariantPublication(formData: FormData) {
   const variantId = parsePositiveInteger(rawVariantId);
   const connectedAccountIds = readNumberList(formData, "connectedAccountIds");
   const platform = readText(formData, "platform") as EditablePlatform;
-  const scheduledForInput =
-    readText(formData, "variantScheduledFor") || readText(formData, "scheduledFor");
   const title = readText(formData, "title");
   const body = readText(formData, "body");
   const status = parseVariantStatus(readText(formData, "status"));
@@ -2623,29 +2651,28 @@ export async function scheduleVariantPublication(formData: FormData) {
     form: "schedule",
   });
 
-  if (!scheduledForInput) {
+  const scheduleResult = convertWorkspaceWallClockToUtc({
+    publishDate: readText(formData, "variantPublishDate"),
+    publishTime: readText(formData, "variantPublishTime"),
+    timezone: readText(formData, "variantPublishTimezone") || workspace.timezone,
+  });
+
+  if (!scheduleResult.ok) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
-        message: `Saved your ${platformLabel} version. Choose a publish time before scheduling.`,
+        message: getScheduleErrorMessage({
+          error: scheduleResult.error,
+          scope: "schedule",
+          platformLabel,
+        }),
         form: "schedule",
         platform,
       }),
     );
   }
 
-  const scheduledFor = new Date(scheduledForInput);
-
-  if (Number.isNaN(scheduledFor.getTime())) {
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message: `Saved your ${platformLabel} version. Enter a valid publish time.`,
-        form: "schedule",
-        platform,
-      }),
-    );
-  }
+  const scheduledFor = scheduleResult.scheduledFor;
 
   if (isScheduledTimeTooClose({ scheduledFor })) {
     const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
@@ -2751,6 +2778,7 @@ export async function scheduleVariantPublication(formData: FormData) {
         titleSnapshot: null,
         bodySnapshot: body,
         scheduledFor,
+        scheduledTimezone: scheduleResult.timezone,
         status: "scheduled" as const,
       })),
     });
@@ -2789,8 +2817,6 @@ export async function scheduleVariantPublication(formData: FormData) {
 
 export async function scheduleAllPublications(formData: FormData) {
   const contentItemId = parsePositiveInteger(readText(formData, "contentItemId"));
-  const scheduledForInput =
-    readText(formData, "scheduleAllScheduledFor") || readText(formData, "scheduledFor");
   const rawActivePlatform = readText(formData, "platform");
   const activePlatform = isEditablePlatform(rawActivePlatform)
     ? (rawActivePlatform as EditablePlatform)
@@ -2827,29 +2853,33 @@ export async function scheduleAllPublications(formData: FormData) {
     );
   }
 
-  if (!scheduledForInput) {
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
+
+  if (!contentItem) {
+    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
+  }
+
+  const scheduleResult = convertWorkspaceWallClockToUtc({
+    publishDate: readText(formData, "scheduleAllPublishDate"),
+    publishTime: readText(formData, "scheduleAllPublishTime"),
+    timezone: readText(formData, "scheduleAllPublishTimezone") || workspace.timezone,
+  });
+
+  if (!scheduleResult.ok) {
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
-        message: "Choose one publish time before scheduling all selected platforms.",
+        message: getScheduleErrorMessage({
+          error: scheduleResult.error,
+          scope: "scheduleAll",
+        }),
         form: "scheduleAll",
         platform: activePlatform,
       }),
     );
   }
 
-  const scheduledFor = new Date(scheduledForInput);
-
-  if (Number.isNaN(scheduledFor.getTime())) {
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message: "Enter a valid publish time before scheduling all selected platforms.",
-        form: "scheduleAll",
-        platform: activePlatform,
-      }),
-    );
-  }
+  const scheduledFor = scheduleResult.scheduledFor;
 
   if (isScheduledTimeTooClose({ scheduledFor })) {
     const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
@@ -2862,12 +2892,6 @@ export async function scheduleAllPublications(formData: FormData) {
         platform: activePlatform,
       }),
     );
-  }
-
-  const { workspace, contentItem } = await ensureContentItemInWorkspace(contentItemId);
-
-  if (!contentItem) {
-    redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
   }
 
   const db = getDb();
@@ -3204,6 +3228,7 @@ export async function scheduleAllPublications(formData: FormData) {
       titleSnapshot: variantState.title,
       bodySnapshot: variantState.body,
       scheduledFor,
+      scheduledTimezone: scheduleResult.timezone,
       status: "scheduled" as const,
     })),
   );

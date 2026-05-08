@@ -45,6 +45,19 @@ test("treats times inside the minimum lead window as too close to schedule", () 
   );
 });
 
+test("treats times that already passed as too close to schedule", () => {
+  const now = new Date("2026-04-11T20:00:00.000Z");
+  const scheduledFor = new Date("2026-04-11T19:00:00.000Z");
+
+  assert.equal(
+    isScheduledTimeTooClose({
+      scheduledFor,
+      now,
+    }),
+    true,
+  );
+});
+
 test("allows times outside the minimum lead window to be scheduled", () => {
   const now = new Date("2026-04-11T12:00:00.000Z");
   const scheduledFor = new Date(now.getTime() + getMinimumSchedulingLeadMs() + 1_000);

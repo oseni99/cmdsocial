@@ -217,6 +217,7 @@ export const workspaces = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 255 }).notNull(),
+    timezone: varchar("timezone", { length: 100 }).notNull().default("America/Chicago"),
     accentToken: workspaceAccentTokenEnum("accent_token").notNull().default("spruce"),
     logoMediaAssetId: integer("logo_media_asset_id"),
     requireReviewApproval: boolean("require_review_approval").notNull().default(false),
@@ -662,6 +663,7 @@ export const publications = pgTable(
     > | null>(),
     preparedAt: timestamp("prepared_at", { withTimezone: true }),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+    scheduledTimezone: varchar("scheduled_timezone", { length: 100 }).notNull().default("America/Chicago"),
     nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
     lastAttemptedAt: timestamp("last_attempted_at", { withTimezone: true }),
     processingStartedAt: timestamp("processing_started_at", {

@@ -16,6 +16,7 @@ import {
   getWorkspaceInitials,
   type WorkspaceAccentToken,
 } from "@/lib/workspaces/settings";
+import { getShortTimezoneLabel } from "@/lib/scheduling/timezone";
 
 import {
   autosaveVariant,
@@ -54,6 +55,7 @@ type AvailableAccount = {
 type PlatformEditorAutosaveFormProps = {
   contentItemId: number;
   workspaceName: string;
+  workspaceTimezone: string;
   workspaceAccentToken: WorkspaceAccentToken;
   workspaceLogoMediaAssetId: number | null;
   activePlatform: EditorPlatform;
@@ -100,11 +102,6 @@ type TikTokPhotoMusicMode = "recommended" | "none";
 const AUTOSAVE_DELAY_MS = 900;
 const SCHEDULE_DATE_RANGE_MONTHS = 12;
 
-type ScheduleSelectOption = {
-  value: string;
-  label: string;
-};
-
 export function getSchedulingAccountGuidance(params: {
   activePlatform: EditorPlatform;
   selectedConnectedAccountCount: number;
@@ -116,15 +113,6 @@ export function getSchedulingAccountGuidance(params: {
   return null;
 }
 
-type SchedulePopoverSelectProps = {
-  label: string;
-  placeholder: string;
-  value: string;
-  options: ScheduleSelectOption[];
-  onChange: (value: string) => void;
-  onOpenChange?: (open: boolean) => void;
-};
-
 type ScheduleDatePopoverProps = {
   label: string;
   placeholder: string;
@@ -132,17 +120,6 @@ type ScheduleDatePopoverProps = {
   onChange: (value: string) => void;
   onOpenChange?: (open: boolean) => void;
 };
-
-function buildScheduledForValue(date: string, time: string) {
-  const normalizedDate = date.trim();
-  const normalizedTime = time.trim();
-
-  if (!normalizedDate || !normalizedTime) {
-    return "";
-  }
-
-  return `${normalizedDate}T${normalizedTime}`;
-}
 
 function formatScheduleDateLabel(value: string) {
   const date = new Date(`${value}T00:00:00`);
@@ -419,101 +396,90 @@ function ScheduleDatePopover({
   );
 }
 
-function buildScheduleTimeOptions() {
-  const options: ScheduleSelectOption[] = [];
+function parseTimeValue(value: string): { hour: number; minute: number; period: "AM" | "PM" } {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
 
-  for (let hour = 0; hour < 24; hour += 1) {
-    for (let minute = 0; minute < 60; minute += 1) {
-      const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-      const label = new Intl.DateTimeFormat("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(new Date(`2026-01-01T${value}:00`));
-
-      options.push({ value, label });
-    }
+  if (!match) {
+    return { hour: 12, minute: 0, period: "AM" };
   }
 
-  return options;
+  const h24 = Number(match[1]);
+  const minute = Number(match[2]);
+  const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
+  const hour = h24 === 0 ? 12 : h24 > 12 ? h24 - 12 : h24;
+
+  return { hour, minute, period };
 }
 
-function SchedulePopoverSelect({
+function toTimeValue(hour: number, minute: number, period: "AM" | "PM") {
+  let h24 = hour === 12 ? 0 : hour;
+
+  if (period === "PM") {
+    h24 += 12;
+  }
+
+  return `${String(h24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function ScheduleTimePicker({
   label,
-  placeholder,
   value,
-  options,
   onChange,
-  onOpenChange,
-}: SchedulePopoverSelectProps) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const selectedOption = options.find((option) => option.value === value) ?? null;
-
-  useEffect(() => {
-    onOpenChange?.(open);
-  }, [onOpenChange, open]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    function handlePointerDown(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    }
-
-    window.addEventListener("mousedown", handlePointerDown);
-    window.addEventListener("keydown", handleEscape);
-
-    return () => {
-      window.removeEventListener("mousedown", handlePointerDown);
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [open]);
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const parsed = parseTimeValue(value);
+  const hasValue = /^\d{2}:\d{2}$/.test(value);
 
   return (
-    <div className="field schedule-popover" ref={containerRef}>
+    <div className="field schedule-time-picker">
       <span className="field__label">{label}</span>
-      <button
-        aria-expanded={open}
-        className={`schedule-popover__trigger ${value ? "" : "schedule-popover__trigger--placeholder"}`}
-        onClick={() => setOpen((current) => !current)}
-        type="button"
+      <div className="schedule-time-picker__row">
+        <select
+          aria-label="Hour"
+          className="schedule-time-picker__select"
+          value={hasValue ? String(parsed.hour) : ""}
+          onChange={(event) => {
+            const hour = Number(event.target.value);
+            onChange(toTimeValue(hour, parsed.minute, parsed.period));
+          }}
         >
-        <span>{selectedOption?.label ?? placeholder}</span>
-        <span aria-hidden="true" className="schedule-popover__chevron">
-          <ChevronDownIcon />
-        </span>
-      </button>
-      {open ? (
-        <div className="schedule-popover__menu" role="listbox">
-          {options.map((option) => (
-            <button
-              aria-selected={option.value === value}
-              className={`schedule-popover__option ${
-                option.value === value ? "schedule-popover__option--active" : ""
-              }`}
-              key={option.value}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
-              }}
-              role="option"
-              type="button"
-            >
-              {option.label}
-            </button>
+          {!hasValue && <option value="">–</option>}
+          {Array.from({ length: 12 }, (_, index) => index + 1).map((hour) => (
+            <option key={hour} value={hour}>{hour}</option>
           ))}
-        </div>
-      ) : null}
+        </select>
+        <span className="schedule-time-picker__colon" aria-hidden="true">:</span>
+        <select
+          aria-label="Minute"
+          className="schedule-time-picker__select"
+          value={hasValue ? String(parsed.minute) : ""}
+          onChange={(event) => {
+            const minute = Number(event.target.value);
+            onChange(toTimeValue(parsed.hour, minute, parsed.period));
+          }}
+        >
+          {!hasValue && <option value="">––</option>}
+          {Array.from({ length: 60 }, (_, index) => index).map((minute) => (
+            <option key={minute} value={minute}>{String(minute).padStart(2, "0")}</option>
+          ))}
+        </select>
+        <select
+          aria-label="AM or PM"
+          className="schedule-time-picker__select schedule-time-picker__select--period"
+          value={hasValue ? parsed.period : ""}
+          onChange={(event) => {
+            const period = event.target.value as "AM" | "PM";
+            onChange(toTimeValue(parsed.hour, parsed.minute, period));
+          }}
+        >
+          {!hasValue && <option value="">–</option>}
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
+      </div>
     </div>
   );
 }
@@ -775,6 +741,7 @@ function readScheduleAllOverrides(
 export function PlatformEditorAutosaveForm({
   contentItemId,
   workspaceName,
+  workspaceTimezone,
   workspaceAccentToken,
   workspaceLogoMediaAssetId,
   activePlatform,
@@ -850,7 +817,6 @@ export function PlatformEditorAutosaveForm({
   const [platformScheduleTime, setPlatformScheduleTime] = useState("");
   const [bulkScheduleOpen, setBulkScheduleOpen] = useState(showScheduleAllError);
   const [bulkDatePopoverOpen, setBulkDatePopoverOpen] = useState(false);
-  const [bulkTimePopoverOpen, setBulkTimePopoverOpen] = useState(false);
   const bulkScheduleRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -892,15 +858,7 @@ export function PlatformEditorAutosaveForm({
     () => new Set(resolveScheduleAllIncludedPlatforms(scheduleAllRows, scheduleAllOverrides)),
     [scheduleAllOverrides, scheduleAllRows],
   );
-  const scheduleAllScheduledFor = useMemo(
-    () => buildScheduledForValue(scheduleAllDate, scheduleAllTime),
-    [scheduleAllDate, scheduleAllTime],
-  );
-  const platformScheduledFor = useMemo(
-    () => buildScheduledForValue(platformScheduleDate, platformScheduleTime),
-    [platformScheduleDate, platformScheduleTime],
-  );
-  const scheduleTimeOptions = useMemo(() => buildScheduleTimeOptions(), []);
+
   const schedulingAccountGuidance = getSchedulingAccountGuidance({
     activePlatform,
     selectedConnectedAccountCount: selectedConnectedAccountIds.length,
@@ -1412,14 +1370,15 @@ export function PlatformEditorAutosaveForm({
               placeholder="Choose a date"
               value={platformScheduleDate}
             />
-            <SchedulePopoverSelect
+            <ScheduleTimePicker
               label="Publish time"
               onChange={setPlatformScheduleTime}
-              options={scheduleTimeOptions}
-              placeholder="Choose a time"
               value={platformScheduleTime}
             />
-            <input name="variantScheduledFor" type="hidden" value={platformScheduledFor} />
+            <input name="variantPublishDate" type="hidden" value={platformScheduleDate} />
+            <input name="variantPublishTime" type="hidden" value={platformScheduleTime} />
+            <input name="variantPublishTimezone" type="hidden" value={workspaceTimezone} />
+            <p className="table__subcopy">Workspace time · {getShortTimezoneLabel(workspaceTimezone, new Date())} ({workspaceTimezone})</p>
           </div>
           {showScheduleError ? (
             <p className="form-feedback form-feedback--error">{scheduleErrorMessage}</p>
@@ -1597,7 +1556,7 @@ export function PlatformEditorAutosaveForm({
               <div
                 className={`schedule-fields ${
                   bulkDatePopoverOpen ? "schedule-fields--calendar-open" : ""
-                } ${bulkTimePopoverOpen ? "schedule-fields--menu-open" : ""}`.trim()}
+                }`.trim()}
               >
                 <div className="schedule-field">
                   <ScheduleDatePopover
@@ -1609,16 +1568,16 @@ export function PlatformEditorAutosaveForm({
                   />
                 </div>
                 <div className="schedule-field">
-                  <SchedulePopoverSelect
+                  <ScheduleTimePicker
                     label="Publish time"
                     onChange={setScheduleAllTime}
-                    onOpenChange={setBulkTimePopoverOpen}
-                    options={scheduleTimeOptions}
-                    placeholder="Choose a time"
                     value={scheduleAllTime}
                   />
                 </div>
-                <input name="scheduleAllScheduledFor" type="hidden" value={scheduleAllScheduledFor} />
+                <input name="scheduleAllPublishDate" type="hidden" value={scheduleAllDate} />
+                <input name="scheduleAllPublishTime" type="hidden" value={scheduleAllTime} />
+                <input name="scheduleAllPublishTimezone" type="hidden" value={workspaceTimezone} />
+                <p className="table__subcopy">Workspace time · {getShortTimezoneLabel(workspaceTimezone, new Date())} ({workspaceTimezone})</p>
               </div>
               <p className="schedule-all-footer__note">
                 Duplicate schedules are skipped automatically.

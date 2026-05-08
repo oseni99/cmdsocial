@@ -4,7 +4,10 @@ import { getDb } from "@/lib/db/client";
 import { users, workspaceMemberships, workspaces } from "@/lib/db/schema";
 import { normalizeOptionalDisplayNameForStorage } from "@/lib/forms/server-action-validation";
 
-import { pickWorkspaceAccentToken } from "@/lib/workspaces/settings";
+import {
+  normalizeWorkspaceTimezone,
+  pickWorkspaceAccentToken,
+} from "@/lib/workspaces/settings";
 
 import { buildDefaultWorkspaceName, isValidEmail, normalizeEmail } from "./user-provisioning";
 
@@ -53,6 +56,7 @@ async function createWorkspaceOwnerUser(params: {
       userId,
       name: defaultName,
       accentToken: pickWorkspaceAccentToken(defaultName),
+      timezone: normalizeWorkspaceTimezone("America/Chicago"),
       isDefault: true,
     })
     .returning({
@@ -102,6 +106,7 @@ async function createDefaultWorkspaceForExistingUser(params: {
       userId: params.userId,
       name: defaultName,
       accentToken: pickWorkspaceAccentToken(defaultName),
+      timezone: normalizeWorkspaceTimezone("America/Chicago"),
       isDefault: true,
     })
     .returning({

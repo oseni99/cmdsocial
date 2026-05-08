@@ -21,6 +21,7 @@ type WorkspaceLink = {
   id: number;
   name: string;
   accentToken: WorkspaceAccentToken;
+  timezone: string;
   logoMediaAssetId: number | null;
   role: WorkspaceRole;
   isActive: boolean;

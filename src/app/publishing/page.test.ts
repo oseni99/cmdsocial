@@ -15,6 +15,7 @@ function createPublication(overrides: Record<string, unknown> = {}) {
     id: 1,
     status: "scheduled",
     scheduledFor: new Date("2026-06-01T15:00:00.000Z"),
+    scheduledTimezone: "America/Chicago",
     nextRetryAt: null,
     lastAttemptedAt: null,
     publishedAt: null,

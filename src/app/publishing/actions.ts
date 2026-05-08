@@ -12,8 +12,13 @@ import {
   getExactDuplicatePublicationKey,
   isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
-import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+import {
+  getInitialPublicationAttemptAt,
+  getMinimumSchedulingLeadMs,
+  isScheduledTimeTooClose,
+} from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
+import { convertWorkspaceWallClockToUtc } from "@/lib/scheduling/timezone";
 
 function buildPublishingPath(
   feedback: "success" | "error",
@@ -29,6 +34,20 @@ function buildPublishingPath(
   }
 
   return `/publishing?${searchParams.toString()}`;
+}
+
+function getPublishingScheduleErrorMessage(error: Exclude<ReturnType<typeof convertWorkspaceWallClockToUtc>, { ok: true }>["error"]) {
+  switch (error) {
+    case "missing_schedule":
+      return "Choose a publish date and time before rescheduling this post.";
+    case "invalid_date":
+    case "invalid_time":
+      return "Enter a valid publish date and time before rescheduling this post.";
+    case "invalid_timezone":
+      return "The workspace timezone is invalid. Update the workspace timezone before rescheduling.";
+    case "nonexistent_time":
+      return "That publish time does not exist in the workspace timezone because of daylight saving. Choose another time.";
+  }
 }
 
 export async function retryPublicationNow(formData: FormData) {
@@ -242,30 +261,68 @@ export async function reschedulePublication(formData: FormData) {
     );
   }
 
-  if (!scheduledForInput) {
-    redirect(
-      buildPublishingPath(
-        "error",
-        "Choose a publish time before rescheduling this post.",
-        returnStatus,
-      ),
-    );
-  }
-
-  const scheduledFor = new Date(scheduledForInput);
-
-  if (Number.isNaN(scheduledFor.getTime())) {
-    redirect(
-      buildPublishingPath(
-        "error",
-        "Enter a valid publish time before rescheduling this post.",
-        returnStatus,
-      ),
-    );
-  }
-
   const workspace = await requireWorkspaceWriteAccess();
   const db = getDb();
+  const publishDate = String(formData.get("publishDate") ?? "").trim();
+  const publishTime = String(formData.get("publishTime") ?? "").trim();
+  const publishTimezone = String(formData.get("publishTimezone") ?? workspace.timezone).trim();
+  let scheduledFor: Date;
+  let scheduledTimezone = workspace.timezone;
+
+  if (publishDate || publishTime) {
+    const scheduleResult = convertWorkspaceWallClockToUtc({
+      publishDate,
+      publishTime,
+      timezone: publishTimezone,
+    });
+
+    if (!scheduleResult.ok) {
+      redirect(
+        buildPublishingPath(
+          "error",
+          getPublishingScheduleErrorMessage(scheduleResult.error),
+          returnStatus,
+        ),
+      );
+    }
+
+    scheduledFor = scheduleResult.scheduledFor;
+    scheduledTimezone = scheduleResult.timezone;
+  } else {
+    if (!scheduledForInput) {
+      redirect(
+        buildPublishingPath(
+          "error",
+          "Choose a publish time before rescheduling this post.",
+          returnStatus,
+        ),
+      );
+    }
+
+    scheduledFor = new Date(scheduledForInput);
+
+    if (Number.isNaN(scheduledFor.getTime())) {
+      redirect(
+        buildPublishingPath(
+          "error",
+          "Enter a valid publish time before rescheduling this post.",
+          returnStatus,
+        ),
+      );
+    }
+  }
+
+  if (isScheduledTimeTooClose({ scheduledFor })) {
+    const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
+
+    redirect(
+      buildPublishingPath(
+        "error",
+        `Choose a publish time at least ${minimumLeadMinutes} minute${minimumLeadMinutes === 1 ? "" : "s"} in the future before rescheduling this post.`,
+        returnStatus,
+      ),
+    );
+  }
 
   const rows = await db
     .select({
@@ -352,6 +409,7 @@ export async function reschedulePublication(formData: FormData) {
       .set({
         status: "scheduled",
         scheduledFor,
+        scheduledTimezone,
         nextRetryAt: getInitialPublicationAttemptAt({
           scheduledFor,
           mediaKinds: mediaRows.map((media) => media.kind),
