@@ -16,7 +16,7 @@ export function FeedbackBanner({ title, children, actions, tone = "info" }: Feed
   return (
     <section
       aria-live={liveSetting}
-      className={`panel feedback-banner feedback-banner--${tone}`}
+      className={`feedback-banner feedback-banner--${tone}`}
       role={liveRole}
     >
       <p className="feedback-banner__title">{title}</p>

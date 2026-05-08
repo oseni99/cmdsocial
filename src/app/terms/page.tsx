@@ -41,68 +41,42 @@ const sections = [
 
 export default function TermsPage() {
   return (
-    <main>
-      <div className="shell workspace-page">
-        <section className="hero">
-          <div className="hero__content">
-            <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">CMD Social</p>
-              <h1 className="hero__title">Terms of Service</h1>
-              <p className="hero__copy">
-                These terms describe the basic rules for using CMD Social to manage,
-                connect, and publish content across supported social platforms.
-              </p>
-              <div className="hero__actions">
-                <Link className="button" href="/">
-                  Back to home
-                </Link>
-                <Link className="button--ghost" href="/privacy">
-                  View privacy policy
-                </Link>
-              </div>
-            </div>
-            <div className="stats">
-              <article className="stat">
-                <p className="stat__title">Responsibility</p>
-                <p className="stat__value">Users control their content</p>
-                <p className="stat__copy">
-                  The person connecting and publishing through the service remains
-                  responsible for what gets posted.
-                </p>
-              </article>
-              <article className="stat">
-                <p className="stat__title">Reality</p>
-                <p className="stat__value">Provider-dependent</p>
-                <p className="stat__copy">
-                  Some publishing capabilities depend on third-party APIs and can
-                  change as those platforms evolve.
-                </p>
-              </article>
-            </div>
+    <main className="legal-page">
+      <div className="legal-shell">
+        <section className="legal-hero">
+          <div className="legal-hero__glow" aria-hidden="true" />
+          <p className="legal-hero__brand">CMD Social</p>
+          <h1 className="legal-hero__title">Terms of Service</h1>
+          <p className="legal-hero__copy">
+            These terms describe the basic rules for using CMD Social to manage,
+            connect, and publish content across supported social platforms.
+          </p>
+          <div className="legal-hero__actions">
+            <Link className="legal-button legal-button--dark" href="/">
+              Back to home
+            </Link>
+            <Link className="legal-button legal-button--ghost" href="/privacy">
+              View privacy policy
+            </Link>
           </div>
-          <nav className="nav" aria-label="Legal navigation">
-            <Link className="nav__link" href="/">
-              Home
-            </Link>
-            <Link className="nav__link" href="/privacy">
-              Privacy
-            </Link>
-            <Link className="nav__link" href="/terms">
-              Terms
-            </Link>
-          </nav>
         </section>
 
-        <section className="panel section">
-          <p className="section__eyebrow">Terms summary</p>
-          <h2 className="section__title">The operating rules for using CMD Social</h2>
-          <div className="table">
+        <nav className="legal-nav" aria-label="Legal navigation">
+          <Link className="legal-nav__link" href="/">Home</Link>
+          <Link className="legal-nav__link" href="/privacy">Privacy</Link>
+          <Link className="legal-nav__link legal-nav__link--active" href="/terms">Terms</Link>
+        </nav>
+
+        <section className="legal-content">
+          <div className="legal-content__header">
+            <p className="legal-content__label">Terms summary</p>
+            <h2 className="legal-content__title">The operating rules for using CMD Social</h2>
+          </div>
+          <div className="legal-sections">
             {sections.map((section) => (
-              <article className="table__row" key={section.title}>
-                <div>
-                  <h3 className="table__title">{section.title}</h3>
-                </div>
-                <p className="table__copy">{section.body}</p>
+              <article className="legal-section" key={section.title}>
+                <h3 className="legal-section__title">{section.title}</h3>
+                <p className="legal-section__body">{section.body}</p>
               </article>
             ))}
           </div>

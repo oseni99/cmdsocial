@@ -36,19 +36,16 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
   const redirectTo = `/invite/${encodeURIComponent(token)}`;
 
   return (
-    <main>
-      <div className="shell workspace-page">
-        <section className="hero">
-          <div className="hero__content">
-            <div className="hero__copy-wrap">
-              <p className="hero__eyebrow">Team invite</p>
-              <h1 className="hero__title">Join the workspace you were invited to.</h1>
-              <p className="hero__copy">
-                Use the same email address the invite was sent to, and we&apos;ll place you
-                in the right workspace as soon as you accept it.
-              </p>
-            </div>
-          </div>
+    <main className="invite-page">
+      <div className="invite-shell">
+        <section className="invite-hero">
+          <div className="invite-hero__glow" aria-hidden="true" />
+          <p className="invite-hero__brand">CMD Social</p>
+          <h1 className="invite-hero__title">Join the workspace you were invited to.</h1>
+          <p className="invite-hero__copy">
+            Use the same email address the invite was sent to, and we&apos;ll place you
+            in the right workspace as soon as you accept it.
+          </p>
         </section>
 
         {message ? (
@@ -60,53 +57,59 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
           </FeedbackBanner>
         ) : null}
 
-        <section className="panel section split-layout">
-          <article className="card form-card auth-surface">
+        <div className="invite-cards">
+          <article className="invite-card">
             {!invitation ? (
               <>
-                <div>
-                  <p className="section__eyebrow">Unavailable</p>
-                  <h2 className="section__title form-card__title">This invite is no longer available.</h2>
-                </div>
-                <p className="card__copy">
+                <p className="invite-card__label">Unavailable</p>
+                <h2 className="invite-card__title">This invite is no longer available.</h2>
+                <p className="invite-card__copy">
                   The link may be incorrect, expired, or already revoked by the workspace owner.
                 </p>
+                <div className="invite-card__actions">
+                  <Link className="invite-button invite-button--dark" href="/">
+                    Back to home
+                  </Link>
+                </div>
               </>
             ) : (
               <>
-                <div>
-                  <p className="section__eyebrow">{invitation.status}</p>
-                  <h2 className="section__title form-card__title">
-                    Join {invitation.workspaceName}
-                  </h2>
-                </div>
-                <p className="card__copy">
-                  Invited email: <strong>{invitation.invitedEmail}</strong>
-                </p>
-                <p className="card__copy">
-                  Role on join: <strong>{getWorkspaceRoleLabel(invitation.role)}</strong>
-                </p>
-                <p className="card__copy">
-                  Sent by: {invitation.ownerName ?? invitation.ownerEmail}
-                </p>
+                <p className="invite-card__label">{invitation.status}</p>
+                <h2 className="invite-card__title">
+                  Join {invitation.workspaceName}
+                </h2>
+                <dl className="invite-card__details">
+                  <div className="invite-card__detail">
+                    <dt>Invited email</dt>
+                    <dd>{invitation.invitedEmail}</dd>
+                  </div>
+                  <div className="invite-card__detail">
+                    <dt>Role on join</dt>
+                    <dd>{getWorkspaceRoleLabel(invitation.role)}</dd>
+                  </div>
+                  <div className="invite-card__detail">
+                    <dt>Sent by</dt>
+                    <dd>{invitation.ownerName ?? invitation.ownerEmail}</dd>
+                  </div>
+                </dl>
                 {session ? (
                   <>
-                    <p className="card__copy">
+                    <p className="invite-card__signed-in">
                       Signed in as <strong>{session.email}</strong>
                     </p>
-                    <form action={acceptInvitationAction} className="form-stack">
+                    <form action={acceptInvitationAction} className="invite-card__actions">
                       <input name="token" type="hidden" value={token} />
-                      <button className="button" type="submit">
+                      <button className="invite-button invite-button--dark" type="submit">
                         Accept invitation
                       </button>
                     </form>
                   </>
                 ) : (
-                  <div className="content-card__actions">
-                    <Link className="button" href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}>
+                  <div className="invite-card__actions">
+                    <Link className="invite-button invite-button--dark" href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}>
                       Log in to accept
                     </Link>
-                    <Link className="button--ghost" href={`/signup?redirectTo=${encodeURIComponent(redirectTo)}`}>
+                    <Link className="invite-button invite-button--ghost" href={`/signup?redirectTo=${encodeURIComponent(redirectTo)}`}>
                       Create account first
                     </Link>
                   </div>
@@ -115,21 +118,19 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
             )}
           </article>
 
-          <article className="panel section auth-surface">
-            <div>
-              <p className="section__eyebrow">How it works</p>
-              <h2 className="section__title form-card__title">What to expect before you join.</h2>
-            </div>
-            <p className="card__copy">
+          <article className="invite-card invite-card--muted">
+            <p className="invite-card__label">How it works</p>
+            <h2 className="invite-card__title">What to expect before you join.</h2>
+            <p className="invite-card__copy">
               This invite is tied to one email address. Sign in or create your account with
               that same email so CMD Social can place you in the correct workspace.
             </p>
-            <p className="card__copy">
+            <p className="invite-card__copy">
               Once you accept, CMD Social switches you straight into the invited workspace
               so you can start working with the team right away.
             </p>
           </article>
-        </section>
+        </div>
       </div>
     </main>
   );

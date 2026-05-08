@@ -31,7 +31,8 @@ type PublishingHistoryTab =
 type PublishingHistorySort = "recent" | "oldest";
 
 type PublishingHistoryRow = {
-  id: number;
+  id: string;
+  publicationIds: number[];
   title: string;
   snippet: string | null;
   statusDetail: string | null;
@@ -246,24 +247,26 @@ export function PublishingHistoryTable({
   tabs: PublishingTabDefinition[];
   workspaceName: string;
 }) {
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const visibleIds = rows.map((row) => row.id);
+  const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
+  const visibleRowIds = rows.map((row) => row.id);
   const allVisibleSelected =
-    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+    visibleRowIds.length > 0 && visibleRowIds.every((id) => selectedRowIds.includes(id));
+  const selectedRows = rows.filter((row) => selectedRowIds.includes(row.id));
+  const selectedPublicationIds = selectedRows.flatMap((row) => row.publicationIds);
 
-  const toggleSelection = (id: number) => {
-    setSelectedIds((current) =>
+  const toggleSelection = (id: string) => {
+    setSelectedRowIds((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
     );
   };
 
   const toggleAllVisible = () => {
-    setSelectedIds((current) => {
+    setSelectedRowIds((current) => {
       if (allVisibleSelected) {
-        return current.filter((id) => !visibleIds.includes(id));
+        return current.filter((id) => !visibleRowIds.includes(id));
       }
 
-      return Array.from(new Set([...current, ...visibleIds]));
+      return Array.from(new Set([...current, ...visibleRowIds]));
     });
   };
 
@@ -360,7 +363,7 @@ export function PublishingHistoryTable({
                     <td className="publishing-history__checkbox-cell">
                       <input
                         aria-label={`Select ${row.title}`}
-                        checked={selectedIds.includes(row.id)}
+                        checked={selectedRowIds.includes(row.id)}
                         onChange={() => toggleSelection(row.id)}
                         type="checkbox"
                       />
@@ -418,20 +421,20 @@ export function PublishingHistoryTable({
       </div>
 
       <div
-        aria-hidden={selectedIds.length === 0}
+        aria-hidden={selectedRowIds.length === 0}
         className={`publishing-bulk-bar ${
-          selectedIds.length > 0 ? "publishing-bulk-bar--visible" : ""
+          selectedRowIds.length > 0 ? "publishing-bulk-bar--visible" : ""
         }`}
       >
         {!readOnly && bulkPauseAction && bulkRescheduleAction && bulkDeleteAction ? (
           <>
             <div className="publishing-bulk-bar__summary">
               <span>
-                {selectedIds.length} selected in {workspaceName}
+                {selectedRowIds.length} selected in {workspaceName}
               </span>
             </div>
             <form action={bulkPauseAction} className="publishing-bulk-bar__form">
-              {selectedIds.map((id) => (
+              {selectedPublicationIds.map((id) => (
                 <input key={`pause-${id}`} name="publicationIds" type="hidden" value={id} />
               ))}
               <button className="button--ghost" type="submit">
@@ -439,7 +442,7 @@ export function PublishingHistoryTable({
               </button>
             </form>
             <form action={bulkRescheduleAction} className="publishing-bulk-bar__form">
-              {selectedIds.map((id) => (
+              {selectedPublicationIds.map((id) => (
                 <input key={`reschedule-${id}`} name="publicationIds" type="hidden" value={id} />
               ))}
               <input
@@ -453,7 +456,7 @@ export function PublishingHistoryTable({
               </button>
             </form>
             <form action={bulkDeleteAction} className="publishing-bulk-bar__form">
-              {selectedIds.map((id) => (
+              {selectedPublicationIds.map((id) => (
                 <input key={`delete-${id}`} name="publicationIds" type="hidden" value={id} />
               ))}
               <button className="button--ghost publishing-bulk-bar__danger" type="submit">
