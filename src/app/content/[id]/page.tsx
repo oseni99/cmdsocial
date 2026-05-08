@@ -9,6 +9,7 @@ import { BaseContentAutosaveForm } from "./base-content-autosave-form";
 import { ContentMediaDropzone } from "./content-media-dropzone";
 import { MediaLightboxTrigger } from "./media-lightbox-trigger";
 import { PlatformEditorAutosaveForm } from "./platform-editor-autosave-form";
+import { ScheduleAllTrigger } from "./schedule-all-trigger";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
@@ -37,6 +38,7 @@ import {
   type YouTubePlaylistOption,
 } from "@/lib/connections/youtube-api";
 import { getPlatformMediaSelectionLimit } from "@/lib/content/variant-validation";
+import { getWorkspaceAccentTheme, getWorkspaceInitials } from "@/lib/workspaces/settings";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
@@ -327,14 +329,6 @@ export function buildScheduleAllPreflightChecks(params: {
   const platformSafeguardsPass = !(
     params.platform === "x" && params.effectiveAccountCount > 1
   );
-  const scopePass =
-    rulesPass
-    && accountsPass
-    && approvalPass
-    && liveQueuePass
-    && platformSafeguardsPass
-    && params.eligiblePublicationCount > 0;
-
   return [
     {
       label: "Content and media rules",
@@ -372,13 +366,6 @@ export function buildScheduleAllPreflightChecks(params: {
       detail: platformSafeguardsPass
         ? `Pass. ${params.platformLabel} safeguards clear.`
         : "Fail. X allows only one account per version.",
-    },
-    {
-      label: "Publish scope",
-      passed: scopePass,
-      detail: scopePass
-        ? `Pass. ${params.eligiblePublicationCount} publication${params.eligiblePublicationCount === 1 ? "" : "s"} ready.`
-        : "Fail. Fix issues above first.",
     },
   ];
 }
@@ -1273,6 +1260,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     label: getPlatformLabel(platform),
                   }))}
                   youtubePlaylistLoadStates={Object.fromEntries(youtubePlaylistOptionsByAccountId)}
+                  scheduleAllAction={scheduleAllPublications}
                   scheduleAllEligiblePlatformCount={scheduleAllEligiblePlatformCount}
                   scheduleAllEligiblePublicationCount={scheduleAllEligiblePublicationCount}
                   scheduleAllErrorMessage={message}
@@ -1641,6 +1629,36 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
             </div>
             {!isReadOnly ? (
               <div className="content-sticky-actions__side content-sticky-actions__side--primary">
+                <span
+                  className="workspace-action-identity"
+                  style={(() => {
+                    const t = getWorkspaceAccentTheme(workspace.accentToken);
+                    return {
+                      "--workspace-accent-badge-background": t.badgeBackground,
+                      "--workspace-accent-badge-border": t.badgeBorder,
+                      "--workspace-accent-badge-foreground": t.badgeForeground,
+                      "--workspace-accent-surface-background": t.surfaceBackground,
+                      "--workspace-accent-surface-border": t.surfaceBorder,
+                    } as React.CSSProperties;
+                  })()}
+                >
+                  {workspace.logoMediaAssetId ? (
+                    <img
+                      alt=""
+                      aria-hidden="true"
+                      className="workspace-action-identity__logo"
+                      src={`/api/media/${workspace.logoMediaAssetId}`}
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="workspace-action-identity__badge">
+                      {getWorkspaceInitials(workspaceName)}
+                    </span>
+                  )}
+                  <span className="workspace-action-identity__copy">
+                    <span className="workspace-action-identity__label">Workspace</span>
+                    <span className="workspace-action-identity__name">{workspaceName}</span>
+                  </span>
+                </span>
                 <button
                   className="button--ghost content-sticky-actions__ghost"
                   form="base-content-form"
@@ -1650,15 +1668,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                 >
                   Save Draft
                 </button>
-                <button
-                  className="button content-sticky-actions__primary"
-                  disabled={scheduleAllEligiblePlatformCount === 0}
-                  form="platform-editor-form"
-                  formAction={scheduleAllPublications}
-                  type="submit"
-                >
-                  Schedule all
-                </button>
+                <ScheduleAllTrigger disabled={scheduleAllEligiblePlatformCount === 0} />
               </div>
             ) : null}
           </div>

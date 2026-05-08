@@ -1,7 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
+
+import {
+  type WorkspaceAccentToken,
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
+} from "@/lib/workspaces/settings";
+
+function getBulkBarWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken) {
+  const theme = getWorkspaceAccentTheme(accentToken);
+  return {
+    "--workspace-accent-badge-background": theme.badgeBackground,
+    "--workspace-accent-badge-border": theme.badgeBorder,
+    "--workspace-accent-badge-foreground": theme.badgeForeground,
+    "--workspace-accent-surface-background": theme.surfaceBackground,
+    "--workspace-accent-surface-border": theme.surfaceBorder,
+  } as CSSProperties;
+}
 
 type PublishingPlatform =
   | "linkedin"
@@ -233,6 +250,8 @@ export function PublishingHistoryTable({
   rows,
   sortHref,
   tabs,
+  workspaceAccentToken,
+  workspaceLogoMediaAssetId,
   workspaceName,
 }: {
   bulkDeleteAction?: (formData: FormData) => Promise<void>;
@@ -245,6 +264,8 @@ export function PublishingHistoryTable({
   rows: PublishingHistoryRow[];
   sortHref: string;
   tabs: PublishingTabDefinition[];
+  workspaceAccentToken: WorkspaceAccentToken | null;
+  workspaceLogoMediaAssetId: number | null;
   workspaceName: string;
 }) {
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
@@ -430,8 +451,31 @@ export function PublishingHistoryTable({
           <>
             <div className="publishing-bulk-bar__summary">
               <span>
-                {selectedRowIds.length} selected in {workspaceName}
+                {selectedRowIds.length} selected
               </span>
+              {workspaceAccentToken ? (
+                <span
+                  className="workspace-action-identity workspace-action-identity--compact"
+                  style={getBulkBarWorkspaceIdentityStyle(workspaceAccentToken)}
+                >
+                  {workspaceLogoMediaAssetId ? (
+                    <img
+                      alt=""
+                      aria-hidden="true"
+                      className="workspace-action-identity__logo"
+                      src={`/api/media/${workspaceLogoMediaAssetId}`}
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="workspace-action-identity__badge">
+                      {getWorkspaceInitials(workspaceName)}
+                    </span>
+                  )}
+                  <span className="workspace-action-identity__copy">
+                    <span className="workspace-action-identity__label">Workspace</span>
+                    <span className="workspace-action-identity__name">{workspaceName}</span>
+                  </span>
+                </span>
+              ) : null}
             </div>
             <form action={bulkPauseAction} className="publishing-bulk-bar__form">
               {selectedPublicationIds.map((id) => (

@@ -27,6 +27,7 @@ import {
 } from "@/lib/workspaces/invitations";
 import {
   getWorkspaceNameKey,
+  hasWorkspaceNameConflict,
   pickWorkspaceAccentToken,
   getWorkspaceRoleLabel,
   isValidWorkspaceName,
@@ -69,16 +70,6 @@ function getLocalRedirectTarget(formData: FormData) {
   }
 
   return "/content";
-}
-
-function hasWorkspaceNameConflict(
-  workspaceName: string,
-  ownedWorkspaces: Array<{ workspaceName: string }>,
-) {
-  const nextNameKey = getWorkspaceNameKey(workspaceName);
-  return ownedWorkspaces.some(
-    (workspace) => getWorkspaceNameKey(workspace.workspaceName) === nextNameKey,
-  );
 }
 
 export async function createWorkspace(formData: FormData) {

@@ -1487,9 +1487,12 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                       } blocking delivery`}
                     </h2>
                   </div>
-                  <a className="publishing-inline-link" href="#publishing-history">
-                    Resolve all
-                  </a>
+                  <div className="publishing-alerts__actions">
+                    {workspaceIdentityProps ? <WorkspaceActionIdentity {...workspaceIdentityProps} /> : null}
+                    <a className="publishing-inline-link" href="#publishing-history">
+                      Resolve all
+                    </a>
+                  </div>
                 </div>
                 <div className="publishing-alerts__list">
                   {attentionItems.slice(0, 2).map((publication) => (
@@ -1569,6 +1572,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 query={query}
                 readOnly={isReadOnly}
                 rows={historyRows}
+                workspaceAccentToken={workspaceIdentityProps?.accentToken ?? null}
+                workspaceLogoMediaAssetId={workspaceIdentityProps?.logoMediaAssetId ?? null}
                 workspaceName={workspaceName}
                 tabs={PUBLISHING_HISTORY_TABS.map((tab) => ({
                   ...tab,
