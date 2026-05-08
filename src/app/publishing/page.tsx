@@ -356,12 +356,12 @@ function getGroupedPublishingHistorySecondaryAction(publications: PublicationIte
 }
 
 function getGroupedPublishingHistoryOpenHref(publications: PublicationItem[]) {
-  const historyPublication =
-    publications.find((publication) =>
-      ["published", "failed", "reconnect_needed", "canceled"].includes(publication.status),
-    ) ?? publications[0];
+  if (publications.length > 1) {
+    const bucket = Math.floor(publications[0].scheduledFor.getTime() / 300_000);
+    return `/history/publication/group?contentItemId=${publications[0].contentItemId}&bucket=${bucket}`;
+  }
 
-  return getPublicationHistoryOpenHref(historyPublication);
+  return getPublicationHistoryOpenHref(publications[0]);
 }
 
 export function buildPublishingHistoryRows(params: {
