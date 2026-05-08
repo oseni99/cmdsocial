@@ -7,6 +7,7 @@ import {
   getWorkspaceAccentLabel,
   getWorkspaceInitials,
   getWorkspaceNameKey,
+  hasWorkspaceNameConflict,
   canWriteWorkspace,
   isStarterWorkspaceName,
   isValidWorkspaceLogoSize,
@@ -87,4 +88,42 @@ test("workspace logo uploads enforce the 5 MB limit", () => {
   assert.equal(isValidWorkspaceLogoSize(1024), true);
   assert.equal(isValidWorkspaceLogoSize(WORKSPACE_LOGO_MAX_BYTES), true);
   assert.equal(isValidWorkspaceLogoSize(WORKSPACE_LOGO_MAX_BYTES + 1), false);
+});
+
+test("hasWorkspaceNameConflict detects an exact name match", () => {
+  const existing = [{ workspaceName: "Acme Studio" }];
+  assert.equal(hasWorkspaceNameConflict("Acme Studio", existing), true);
+});
+
+test("hasWorkspaceNameConflict is case-insensitive", () => {
+  const existing = [{ workspaceName: "Acme Studio" }];
+  assert.equal(hasWorkspaceNameConflict("acme studio", existing), true);
+  assert.equal(hasWorkspaceNameConflict("ACME STUDIO", existing), true);
+});
+
+test("hasWorkspaceNameConflict ignores whitespace differences", () => {
+  const existing = [{ workspaceName: "Acme Studio" }];
+  assert.equal(hasWorkspaceNameConflict("  Acme   Studio  ", existing), true);
+});
+
+test("hasWorkspaceNameConflict returns false for unique names", () => {
+  const existing = [
+    { workspaceName: "Acme Studio" },
+    { workspaceName: "North Labs" },
+  ];
+  assert.equal(hasWorkspaceNameConflict("Brand New Team", existing), false);
+});
+
+test("hasWorkspaceNameConflict returns false for an empty workspace list", () => {
+  assert.equal(hasWorkspaceNameConflict("Acme Studio", []), false);
+});
+
+test("hasWorkspaceNameConflict finds the conflict among multiple workspaces", () => {
+  const existing = [
+    { workspaceName: "Alpha" },
+    { workspaceName: "Beta" },
+    { workspaceName: "Gamma" },
+  ];
+  assert.equal(hasWorkspaceNameConflict("beta", existing), true);
+  assert.equal(hasWorkspaceNameConflict("Delta", existing), false);
 });

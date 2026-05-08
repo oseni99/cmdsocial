@@ -88,6 +88,16 @@ export function getWorkspaceNameKey(name: string) {
   return normalizeWorkspaceName(name).toLocaleLowerCase("en-US");
 }
 
+export function hasWorkspaceNameConflict(
+  candidateName: string,
+  existingWorkspaces: Array<{ workspaceName: string }>,
+) {
+  const candidateKey = getWorkspaceNameKey(candidateName);
+  return existingWorkspaces.some(
+    (workspace) => getWorkspaceNameKey(workspace.workspaceName) === candidateKey,
+  );
+}
+
 export function isValidWorkspaceName(name: string) {
   const normalized = normalizeWorkspaceName(name);
   return (

@@ -69,6 +69,7 @@ type PlatformEditorAutosaveFormProps = {
   availableAccounts: AvailableAccount[];
   initialSelectedConnectedAccountIds: number[];
   platformOptions: PlatformOption[];
+  scheduleAllAction: (formData: FormData) => Promise<void>;
   scheduleAllRows: ScheduleAllRow[];
   scheduleAllEligiblePlatformCount: number;
   scheduleAllEligiblePublicationCount: number;
@@ -236,6 +237,25 @@ function WorkspaceSchedulingIdentity({
       </span>
     </span>
   );
+}
+
+function getPrimaryBlockingReason(row: ScheduleAllRow): string {
+  const accountCheck = row.preflightChecks.find((c) => c.label === "Account readiness");
+  if (accountCheck && !accountCheck.passed) return "No account connected";
+
+  const rulesCheck = row.preflightChecks.find((c) => c.label === "Content and media rules");
+  if (rulesCheck && !rulesCheck.passed) return "Content needs fixes";
+
+  const approvalCheck = row.preflightChecks.find((c) => c.label === "Approval policy");
+  if (approvalCheck && !approvalCheck.passed) return "Needs approval";
+
+  const queueCheck = row.preflightChecks.find((c) => c.label === "Live queue conflicts");
+  if (queueCheck && !queueCheck.passed) return "Already queued";
+
+  const safeguardCheck = row.preflightChecks.find((c) => c.label === "Platform safeguards");
+  if (safeguardCheck && !safeguardCheck.passed) return "Platform limit reached";
+
+  return "Needs attention";
 }
 
 function endOfScheduleMonth(date: Date) {
@@ -770,6 +790,7 @@ export function PlatformEditorAutosaveForm({
   availableAccounts,
   initialSelectedConnectedAccountIds,
   platformOptions,
+  scheduleAllAction,
   scheduleAllRows,
   scheduleAllEligiblePlatformCount,
   scheduleAllEligiblePublicationCount,
@@ -830,6 +851,19 @@ export function PlatformEditorAutosaveForm({
   const [bulkScheduleOpen, setBulkScheduleOpen] = useState(showScheduleAllError);
   const [bulkDatePopoverOpen, setBulkDatePopoverOpen] = useState(false);
   const [bulkTimePopoverOpen, setBulkTimePopoverOpen] = useState(false);
+  const bulkScheduleRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    function handleScheduleAllOpen() {
+      setActiveTab("schedule");
+      setBulkScheduleOpen(true);
+      requestAnimationFrame(() => {
+        bulkScheduleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+    window.addEventListener("schedule-all-open", handleScheduleAllOpen);
+    return () => window.removeEventListener("schedule-all-open", handleScheduleAllOpen);
+  }, [setActiveTab]);
 
   const currentSnapshot = useMemo(
     () =>
@@ -871,6 +905,26 @@ export function PlatformEditorAutosaveForm({
     activePlatform,
     selectedConnectedAccountCount: selectedConnectedAccountIds.length,
   });
+
+  const readyRows = scheduleAllRows.filter((row) => row.preflightStatus === "pass");
+  const blockedRows = scheduleAllRows.filter((row) => row.preflightStatus === "fail");
+  const readyPlatformNames = readyRows.map((r) => r.label).join(", ");
+
+  const [blockedDetailOpen, setBlockedDetailOpen] = useState(false);
+
+  const blockedByReason = useMemo(() => {
+    const groups = new Map<string, ScheduleAllRow[]>();
+    for (const row of blockedRows) {
+      const reason = getPrimaryBlockingReason(row);
+      const existing = groups.get(reason) ?? [];
+      existing.push(row);
+      groups.set(reason, existing);
+    }
+    return Array.from(groups.entries()).map(([reason, platforms]) => ({
+      reason,
+      platforms,
+    }));
+  }, [blockedRows]);
 
   function updateDirtyState(
     nextTitle: string,
@@ -1385,7 +1439,7 @@ export function PlatformEditorAutosaveForm({
           </button>
         </section>
 
-        <section className="schedule-all-panel schedule-all-panel--compact">
+        <section className="schedule-all-panel schedule-all-panel--compact" ref={bulkScheduleRef}>
           <button
             aria-expanded={bulkScheduleOpen}
             className="schedule-all-panel__toggle"
@@ -1396,13 +1450,27 @@ export function PlatformEditorAutosaveForm({
               <span className="schedule-all-panel__summary-copy">
                 <span className="schedule-all-panel__summary-title">Bulk schedule</span>
                 <span className="schedule-all-panel__summary-meta">
-                  All ready channels at once.
+                  {scheduleAllEligiblePlatformCount === 0
+                    ? "Connect accounts and fix issues to unlock."
+                    : scheduleAllEligiblePlatformCount === scheduleAllRows.length
+                      ? "Every channel is set to go."
+                      : `${readyPlatformNames} ${readyRows.length === 1 ? "is" : "are"} ready to schedule.`}
                 </span>
               </span>
               <span className="schedule-all-panel__summary-side">
-                <span className="schedule-all-stats">
-                  <span className="pill pill--muted">Ready {scheduleAllEligiblePlatformCount}</span>
-                  <span className="pill pill--muted">{scheduleAllEligiblePublicationCount} posts</span>
+                <span
+                  className="schedule-all-panel__ready-count"
+                  data-tone={
+                    scheduleAllEligiblePlatformCount === 0
+                      ? "blocked"
+                      : scheduleAllEligiblePlatformCount === scheduleAllRows.length
+                        ? "all-ready"
+                        : "partial"
+                  }
+                >
+                  {scheduleAllEligiblePlatformCount === scheduleAllRows.length
+                    ? `All ${scheduleAllRows.length} ready`
+                    : `${scheduleAllEligiblePlatformCount} of ${scheduleAllRows.length} ready`}
                 </span>
                 <span
                   aria-hidden="true"
@@ -1430,62 +1498,101 @@ export function PlatformEditorAutosaveForm({
             }`}
           >
             <div className="schedule-all-panel__body">
-            <div className="schedule-all-list">
-              {scheduleAllRows.map((row) => {
-                const failedChecks = row.preflightChecks.filter((c) => !c.passed);
-                const hasFailures = failedChecks.length > 0;
-                return (
-                <label className={`schedule-all-choice ${hasFailures ? "schedule-all-choice--disabled" : ""}`} htmlFor={`include-${row.platform}`} key={row.platform}>
-                  <input
-                    checked={!hasFailures && scheduleAllIncludedPlatforms.has(row.platform)}
-                    disabled={hasFailures}
-                    id={`include-${row.platform}`}
-                    name="includedPlatforms"
-                    onChange={(event) => {
-                      setScheduleAllOverrides((currentOverrides) =>
-                        normalizeScheduleAllOverrides(scheduleAllRows, {
-                          ...currentOverrides,
-                          [row.platform]: event.target.checked,
-                        }),
-                      );
-                    }}
-                    type="checkbox"
-                    value={row.platform}
-                  />
-                  <span aria-hidden="true" className="schedule-all-choice__indicator">
-                    <CheckIcon />
-                  </span>
-                  <span className="schedule-all-choice__body">
-                    <span className="schedule-all-choice__top">
-                      <span className="schedule-all-choice__heading">
-                        <span aria-hidden="true" className="schedule-all-choice__logo">
-                          <PlatformLogo platform={row.platform} />
-                        </span>
-                        <span className="schedule-all-choice__label">{row.label}</span>
+            {readyRows.length > 0 ? (
+              <div className="schedule-all-group">
+                <p className="schedule-all-group__label">Ready to schedule</p>
+                <div className="schedule-all-list">
+                  {readyRows.map((row) => (
+                    <label className="schedule-all-choice" htmlFor={`include-${row.platform}`} key={row.platform}>
+                      <input
+                        checked={scheduleAllIncludedPlatforms.has(row.platform)}
+                        id={`include-${row.platform}`}
+                        name="includedPlatforms"
+                        onChange={(event) => {
+                          setScheduleAllOverrides((currentOverrides) =>
+                            normalizeScheduleAllOverrides(scheduleAllRows, {
+                              ...currentOverrides,
+                              [row.platform]: event.target.checked,
+                            }),
+                          );
+                        }}
+                        type="checkbox"
+                        value={row.platform}
+                      />
+                      <span aria-hidden="true" className="schedule-all-choice__indicator">
+                        <CheckIcon />
                       </span>
-                      <span className={getScheduleBadgeClassName(row.badgeTone)}>{row.badgeLabel}</span>
-                    </span>
-                    <span className="schedule-all-choice__meta">{row.summary}</span>
-                    {failedChecks.length > 0 ? (
-                      <span className="schedule-all-preflight">
-                        {failedChecks.map((check) => (
-                          <span
-                            className="schedule-all-preflight__item schedule-all-preflight__item--fail"
-                            key={`${row.platform}-${check.label}`}
-                          >
-                            <span aria-hidden="true" className="schedule-all-preflight__icon">
-                              <AlertIcon />
+                      <span className="schedule-all-choice__body">
+                        <span className="schedule-all-choice__top">
+                          <span className="schedule-all-choice__heading">
+                            <span aria-hidden="true" className="schedule-all-choice__logo">
+                              <PlatformLogo platform={row.platform} />
                             </span>
-                            <span className="schedule-all-preflight__detail">{check.detail}</span>
+                            <span className="schedule-all-choice__label">{row.label}</span>
                           </span>
-                        ))}
+                          <span className={getScheduleBadgeClassName(row.badgeTone)}>{row.badgeLabel}</span>
+                        </span>
+                        <span className="schedule-all-choice__meta">{row.summary}</span>
                       </span>
-                    ) : null}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="schedule-all-empty">
+                <p className="schedule-all-empty__text">
+                  No channels are ready yet. Connect accounts and fix content issues above.
+                </p>
+              </div>
+            )}
+
+            {blockedRows.length > 0 ? (
+              <div className="schedule-all-group schedule-all-group--blocked">
+                <button
+                  className="schedule-all-group__toggle"
+                  onClick={() => setBlockedDetailOpen((v) => !v)}
+                  type="button"
+                >
+                  <span className="schedule-all-group__label schedule-all-group__label--muted">
+                    {blockedRows.length} channel{blockedRows.length === 1 ? "" : "s"} blocked
                   </span>
-                </label>
-                );
-              })}
-            </div>
+                  <span
+                    aria-hidden="true"
+                    className={`schedule-all-group__chevron ${blockedDetailOpen ? "schedule-all-group__chevron--open" : ""}`}
+                  >
+                    <svg fill="none" height="14" viewBox="0 0 20 20" width="14">
+                      <path
+                        d="M5 7.5L10 12.5L15 7.5"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.75"
+                      />
+                    </svg>
+                  </span>
+                </button>
+                {blockedDetailOpen ? (
+                  <div className="schedule-all-blocked-detail">
+                    {blockedByReason.map(({ reason, platforms }) => (
+                      <div className="schedule-all-blocked-reason" key={reason}>
+                        <span className="schedule-all-blocked-reason__text">{reason}</span>
+                        <span className="schedule-all-blocked-reason__platforms">
+                          {platforms.map((p) => (
+                            <span
+                              className="schedule-all-blocked-reason__icon"
+                              key={p.platform}
+                              title={p.label}
+                            >
+                              <PlatformLogo platform={p.platform} />
+                            </span>
+                          ))}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="schedule-all-footer">
               <div
                 className={`schedule-fields ${
@@ -1516,6 +1623,16 @@ export function PlatformEditorAutosaveForm({
               <p className="schedule-all-footer__note">
                 Duplicate schedules are skipped automatically.
               </p>
+              <button
+                className="button schedule-all-footer__submit"
+                disabled={scheduleAllIncludedPlatforms.size === 0}
+                formAction={scheduleAllAction}
+                type="submit"
+              >
+                {scheduleAllIncludedPlatforms.size === 0
+                  ? "Schedule"
+                  : `Schedule ${scheduleAllIncludedPlatforms.size} channel${scheduleAllIncludedPlatforms.size === 1 ? "" : "s"}`}
+              </button>
             </div>
             {showScheduleAllError ? (
               <p className="form-feedback form-feedback--error">{scheduleAllErrorMessage}</p>
