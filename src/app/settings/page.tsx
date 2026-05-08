@@ -78,6 +78,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       <div className="shell workspace-page settings-page">
         <header className="settings-page__header">
           <div>
+            <p className="settings-page__eyebrow">Workspace</p>
             <h1 className="settings-page__title">Settings</h1>
             <p className="settings-page__subtitle">
               {isOwner
