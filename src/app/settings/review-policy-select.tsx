@@ -12,10 +12,10 @@ export function ReviewPolicySelect({ action, currentValue }: ReviewPolicySelectP
 
   return (
     <form action={action} ref={formRef}>
-      <label className="field" style={{ maxWidth: "28rem", width: "100%" }}>
-        <span className="field__label">Approval policy</span>
+      <label className="settings-field">
+        <span className="settings-field__label">Review workflow</span>
         <select
-          className="field__input"
+          className="settings-field__input"
           defaultValue={currentValue}
           name="reviewPolicy"
           onChange={() => formRef.current?.requestSubmit()}

@@ -59,44 +59,42 @@ export function PendingInviteActions({ invitationId }: PendingInviteActionsProps
   }
 
   return (
-    <div className="settings-row__actions-inline">
-      <div className="settings-row__actions">
-        <button
-          className="button--ghost"
-          onClick={() => {
-            startTransition(async () => {
-              await runAction({
-                path: `/api/workspace/invitations/${invitationId}/copy`,
-                successMessage: "Fresh invite link copied.",
-                pendingMessage: "We could not copy that invite link right now.",
-                expectInviteLink: true,
-              });
+    <div className="settings-invite-actions">
+      <button
+        className="settings-text-btn"
+        disabled={isPending}
+        onClick={() => {
+          startTransition(async () => {
+            await runAction({
+              path: `/api/workspace/invitations/${invitationId}/copy`,
+              successMessage: "Fresh invite link copied.",
+              pendingMessage: "We could not copy that invite link right now.",
+              expectInviteLink: true,
             });
-          }}
-          type="button"
-        >
-          {isPending ? "Working..." : "Copy link"}
-        </button>
-        <button
-          className="button--ghost"
-          onClick={() => {
-            startTransition(async () => {
-              await runAction({
-                path: `/api/workspace/invitations/${invitationId}/resend`,
-                successMessage: "Invitation resent.",
-                pendingMessage: "We could not resend that invitation right now.",
-              });
+          });
+        }}
+        type="button"
+      >
+        {isPending ? "Working..." : "Copy link"}
+      </button>
+      <button
+        className="settings-text-btn"
+        disabled={isPending}
+        onClick={() => {
+          startTransition(async () => {
+            await runAction({
+              path: `/api/workspace/invitations/${invitationId}/resend`,
+              successMessage: "Invitation resent.",
+              pendingMessage: "We could not resend that invitation right now.",
             });
-          }}
-          type="button"
-        >
-          {isPending ? "Working..." : "Resend"}
-        </button>
-      </div>
+          });
+        }}
+        type="button"
+      >
+        {isPending ? "Working..." : "Resend"}
+      </button>
       {status ? (
-        <p
-          className={`table__copy settings-row__inline-feedback settings-row__inline-feedback--${status.tone}`}
-        >
+        <p className={`settings-invite-actions__feedback settings-invite-actions__feedback--${status.tone}`}>
           {status.message}
         </p>
       ) : null}

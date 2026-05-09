@@ -15,7 +15,7 @@ export function DeleteWorkspaceDialog({ action, workspaceName }: DeleteWorkspace
   return (
     <>
       <button
-        className="button--ghost settings-danger-action__btn"
+        className="settings-text-btn settings-text-btn--danger"
         onClick={() => dialogRef.current?.showModal()}
         type="button"
       >
@@ -29,13 +29,13 @@ export function DeleteWorkspaceDialog({ action, workspaceName }: DeleteWorkspace
             This action cannot be undone.
           </p>
           <form action={action} className="delete-workspace-dialog__form">
-            <label className="field">
-              <span className="field__label">
+            <label className="settings-field">
+              <span className="settings-field__label">
                 Type <strong>{workspaceName}</strong> to confirm
               </span>
               <input
                 autoComplete="off"
-                className="field__input"
+                className="settings-field__input"
                 name="confirmationName"
                 onChange={(e) => setConfirmValue(e.target.value)}
                 required
@@ -45,7 +45,7 @@ export function DeleteWorkspaceDialog({ action, workspaceName }: DeleteWorkspace
             </label>
             <div className="delete-workspace-dialog__actions">
               <button
-                className="button--ghost"
+                className="delete-workspace-dialog__cancel-btn"
                 onClick={() => {
                   setConfirmValue("");
                   dialogRef.current?.close();
@@ -55,7 +55,7 @@ export function DeleteWorkspaceDialog({ action, workspaceName }: DeleteWorkspace
                 Cancel
               </button>
               <button
-                className="button delete-workspace-dialog__delete-btn"
+                className="delete-workspace-dialog__delete-btn"
                 disabled={!isConfirmed}
                 type="submit"
               >

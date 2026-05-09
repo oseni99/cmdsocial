@@ -95,13 +95,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     <main>
       <div className="shell workspace-page settings-page">
         <header className="settings-page__header">
-          <div>
-            <p className="settings-page__eyebrow">Workspace</p>
-            <h1 className="settings-page__title">Settings</h1>
-            <p className="settings-page__subtitle">
-              Manage your personal account and the active workspace from one place.
-            </p>
-          </div>
+          <h1 className="settings-page__title">Settings</h1>
+          <p className="settings-page__subtitle">
+            Manage your personal account and workspace from one place.
+          </p>
         </header>
 
         <RouteFeedbackToast
@@ -118,258 +115,189 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </FeedbackBanner>
         ) : null}
 
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <p className="settings-page__eyebrow">Account</p>
-              <h2 className="settings-card__title">Personal Account</h2>
-              <p className="settings-card__description">
-                This identity follows you across every workspace you can access. Your email is fixed
-                after signup and is the address CMD Social uses for magic links.
-              </p>
-            </div>
+        {/* ── Account ── */}
+        <section className="settings-section">
+          <div className="settings-section__header">
+            <h2 className="settings-section__title">Account</h2>
           </div>
-          <form action={updateAccountDisplayName} className="settings-inline-form">
-            <label className="field settings-inline-form__field">
-              <span className="field__label">Display name</span>
-              <input
-                className="field__input"
-                defaultValue={account.displayName ?? ""}
-                maxLength={255}
-                name="displayName"
-                placeholder="Your name"
-                type="text"
-              />
-            </label>
-            <button className="button settings-inline-form__button" type="submit">
-              Save account
-            </button>
-          </form>
-          <div className="settings-list">
-            <article className="settings-row">
-              <div className="settings-row__main">
-                <div className="settings-row__copy">
-                  <h4 className="card__title">Email</h4>
-                  <p className="table__copy">
-                    {account.email}
-                    <br />
-                    This address cannot be changed in-app.
-                  </p>
-                </div>
+
+          <div className="settings-field-group">
+            <form action={updateAccountDisplayName} className="settings-field-row">
+              <label className="settings-field">
+                <span className="settings-field__label">Display name</span>
+                <input
+                  className="settings-field__input"
+                  defaultValue={account.displayName ?? ""}
+                  maxLength={255}
+                  name="displayName"
+                  placeholder="Your name"
+                  type="text"
+                />
+              </label>
+              <button className="settings-action-btn" type="submit">Save</button>
+            </form>
+          </div>
+
+          <div className="settings-field-group">
+            <div className="settings-field-row settings-field-row--static">
+              <div className="settings-field">
+                <span className="settings-field__label">Email</span>
+                <span className="settings-field__value">{account.email}</span>
               </div>
-            </article>
-            <article className="settings-row">
-              <div className="settings-row__main">
-                <div className="settings-row__copy">
-                  <h4 className="card__title">Sessions</h4>
-                  <p className="table__copy">
-                    Sign-in sessions are managed by Clerk. Use the account menu to log out of this
-                    browser.
-                  </p>
-                </div>
-                <span className="status-pill status-pill--ready">Clerk managed</span>
-              </div>
-            </article>
+            </div>
           </div>
         </section>
 
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <p className="settings-page__eyebrow">Workspace</p>
-              <h2 className="settings-card__title">Workspace Identity</h2>
-              <p className="settings-card__description">
-                Set the visible workspace name and logo so switching stays immediate and safe.
-              </p>
-            </div>
+        {/* ── Workspace ── */}
+        <section className="settings-section">
+          <div className="settings-section__header">
+            <h2 className="settings-section__title">Workspace</h2>
           </div>
-          {isOwner ? (
-            <div className="settings-identity-row">
-              <LogoUpload
-                currentLogoUrl={
-                  state.workspace.logoMediaAssetId
-                    ? `/api/media/${state.workspace.logoMediaAssetId}`
-                    : null
-                }
-                initials={getWorkspaceInitials(state.workspace.name)}
-                uploadAction={updateWorkspaceLogo}
-              />
-              <form action={renameWorkspace} className="settings-inline-form">
-                <label className="field settings-inline-form__field">
-                  <span className="field__label">Name</span>
-                  <input
-                    className="field__input"
-                    defaultValue={state.workspace.name}
-                    maxLength={WORKSPACE_NAME_MAX_LENGTH}
-                    name="name"
-                    placeholder="Acme Studio"
-                    required
-                    type="text"
-                  />
-                </label>
-                <button className="button settings-inline-form__button" type="submit">
-                  Save name
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div className="settings-note-row">
-              <p className="table__copy">
+
+          <div className="settings-field-group">
+            {isOwner ? (
+              <div className="settings-identity-row">
+                <LogoUpload
+                  currentLogoUrl={
+                    state.workspace.logoMediaAssetId
+                      ? `/api/media/${state.workspace.logoMediaAssetId}`
+                      : null
+                  }
+                  initials={getWorkspaceInitials(state.workspace.name)}
+                  uploadAction={updateWorkspaceLogo}
+                />
+                <form action={renameWorkspace} className="settings-field-row">
+                  <label className="settings-field">
+                    <span className="settings-field__label">Name</span>
+                    <input
+                      className="settings-field__input"
+                      defaultValue={state.workspace.name}
+                      maxLength={WORKSPACE_NAME_MAX_LENGTH}
+                      name="name"
+                      placeholder="Acme Studio"
+                      required
+                      type="text"
+                    />
+                  </label>
+                  <button className="settings-action-btn" type="submit">Save</button>
+                </form>
+              </div>
+            ) : (
+              <p className="settings-hint">
                 {isStarterName
                   ? "Only workspace admins can replace the starter workspace name and adjust identity."
                   : "Only workspace admins can update this workspace identity."}
               </p>
-            </div>
-          )}
-        </section>
-
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <h2 className="settings-card__title">Scheduling Timezone</h2>
-              <p className="settings-card__description">
-                Choose the workspace time used when teammates schedule posts.
-              </p>
-            </div>
+            )}
           </div>
-          {isOwner ? (
-            <form action={updateWorkspaceTimezone} className="settings-inline-form">
-              <label className="field settings-inline-form__field">
-                <span className="field__label">Timezone</span>
-                <select className="field__input" defaultValue={state.workspace.timezone} name="timezone">
-                  {CURATED_WORKSPACE_TIMEZONE_OPTIONS.map((timezone) => (
-                    <option key={timezone} value={timezone}>
-                      {timezone}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="button settings-inline-form__button" type="submit">
-                Save timezone
-              </button>
-            </form>
-          ) : (
-            <div className="settings-note-row">
-              <p className="table__copy">
-                Posts are scheduled in {state.workspace.timezone}. Only workspace admins can change it.
-              </p>
-            </div>
-          )}
-        </section>
 
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <h2 className="settings-card__title">Review Workflow</h2>
-              <p className="settings-card__description">
-                Decide whether channel versions need admin approval before they can be scheduled.
-              </p>
-            </div>
+          <div className="settings-field-group">
+            {isOwner ? (
+              <form action={updateWorkspaceTimezone} className="settings-field-row">
+                <label className="settings-field">
+                  <span className="settings-field__label">Timezone</span>
+                  <select className="settings-field__input" defaultValue={state.workspace.timezone} name="timezone">
+                    {CURATED_WORKSPACE_TIMEZONE_OPTIONS.map((timezone) => (
+                      <option key={timezone} value={timezone}>
+                        {timezone}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="settings-action-btn" type="submit">Save</button>
+              </form>
+            ) : (
+              <div className="settings-field-row settings-field-row--static">
+                <div className="settings-field">
+                  <span className="settings-field__label">Timezone</span>
+                  <span className="settings-field__value">{state.workspace.timezone}</span>
+                </div>
+              </div>
+            )}
           </div>
-          {isOwner ? (
-            <div className="settings-note-row">
+
+          <div className="settings-field-group">
+            {isOwner ? (
               <ReviewPolicySelect
                 action={updateWorkspaceReviewPolicy}
                 currentValue={state.workspace.requireReviewApproval ? "required" : "optional"}
               />
-            </div>
-          ) : (
-            <div className="settings-note-row">
-              <p className="table__copy">
-                {state.workspace.requireReviewApproval
-                  ? "This workspace requires admin approval before channel versions can be scheduled."
-                  : "This workspace keeps approval optional, so ready channel versions can be scheduled without admin signoff."}
-              </p>
-            </div>
-          )}
+            ) : (
+              <div className="settings-field-row settings-field-row--static">
+                <div className="settings-field">
+                  <span className="settings-field__label">Review workflow</span>
+                  <span className="settings-field__value">
+                    {state.workspace.requireReviewApproval ? "Approval required" : "Approval optional"}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
-        <section className="settings-card">
-          <div className="settings-card__header">
-            <div>
-              <h2 className="settings-card__title">Team Members</h2>
-              <p className="settings-card__description">Invite teammates and manage access.</p>
-            </div>
+        {/* ── Team ── */}
+        <section className="settings-section">
+          <div className="settings-section__header">
+            <h2 className="settings-section__title">Team</h2>
           </div>
 
           {isOwner ? (
-            <>
-              <form action={createWorkspaceInvitation} className="settings-team-invite-row">
-                <label className="field settings-team-invite-row__email">
-                  <span className="field__label">Email</span>
-                  <input className="field__input" name="email" required type="email" />
-                </label>
-                <label className="field settings-team-invite-row__role">
-                  <span className="field__label">Role</span>
-                  <select className="field__input" defaultValue="member" name="role">
-                    <option value="owner">Admin</option>
-                    <option value="member">Member</option>
-                    <option value="viewer">Viewer</option>
-                  </select>
-                </label>
-                <button className="button settings-team-invite-row__button" type="submit">
-                  Invite
-                </button>
-              </form>
-            </>
+            <form action={createWorkspaceInvitation} className="settings-invite-row">
+              <label className="settings-field settings-invite-row__email">
+                <span className="settings-field__label">Email</span>
+                <input className="settings-field__input" name="email" required type="email" />
+              </label>
+              <label className="settings-field settings-invite-row__role">
+                <span className="settings-field__label">Role</span>
+                <select className="settings-field__input" defaultValue="member" name="role">
+                  <option value="owner">Admin</option>
+                  <option value="member">Member</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+              </label>
+              <button className="settings-action-btn" type="submit">Invite</button>
+            </form>
           ) : (
-            <div className="settings-note-row">
-              <p className="table__copy">Only workspace admins can invite teammates.</p>
-            </div>
+            <p className="settings-hint">Only workspace admins can invite teammates.</p>
           )}
 
           {inviteLink ? (
-            <div className="settings-note-row">
-              <p className="table__copy settings-note-row__copy">
-                Invite link: <code className="settings-inline-code">{inviteLink}</code>
-              </p>
-            </div>
+            <p className="settings-hint">
+              Invite link: <code className="settings-inline-code">{inviteLink}</code>
+            </p>
           ) : null}
 
-          <div className="settings-list">
-            <div className="settings-list__header">
-              <h3 className="settings-list__title">Members</h3>
-            </div>
+          <div className="settings-member-list">
             {state.members.map((member) => {
               const isSelf = member.userId === state.workspace.currentUserId;
 
               return (
-                <article className="settings-row" key={member.membershipId}>
-                  <div className="settings-row__main">
-                    <div className="settings-row__copy">
-                      <h4 className="card__title">{member.displayName ?? member.email}</h4>
-                      <p className="table__copy">
-                        {member.email}
-                        {isSelf ? " · You" : ""}
-                      </p>
-                    </div>
-                    <div className="settings-row__actions">
-                      {isOwner ? (
-                        <>
-                          <MemberRoleSelect
-                            action={updateWorkspaceMemberRole}
-                            currentRole={member.role}
-                            membershipId={member.membershipId}
-                          />
-                          {!isSelf ? (
-                            <form action={removeWorkspaceMember}>
-                              <input name="membershipId" type="hidden" value={member.membershipId} />
-                              <button className="button--ghost" type="submit">
-                                Remove
-                              </button>
-                            </form>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span
-                          className={`status-pill status-pill--${
-                            member.role === "owner" ? "ready" : "draft"
-                          }`}
-                        >
-                          {getWorkspaceRoleLabel(member.role)}
-                        </span>
-                      )}
-                    </div>
+                <article className="settings-member" key={member.membershipId}>
+                  <div className="settings-member__info">
+                    <span className="settings-member__name">{member.displayName ?? member.email}</span>
+                    <span className="settings-member__meta">
+                      {member.email}
+                      {isSelf ? " · You" : ""}
+                    </span>
+                  </div>
+                  <div className="settings-member__actions">
+                    {isOwner ? (
+                      <>
+                        <MemberRoleSelect
+                          action={updateWorkspaceMemberRole}
+                          currentRole={member.role}
+                          membershipId={member.membershipId}
+                        />
+                        {!isSelf ? (
+                          <form action={removeWorkspaceMember}>
+                            <input name="membershipId" type="hidden" value={member.membershipId} />
+                            <button className="settings-text-btn" type="submit">Remove</button>
+                          </form>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="settings-role-badge">{getWorkspaceRoleLabel(member.role)}</span>
+                    )}
                   </div>
                 </article>
               );
@@ -377,52 +305,41 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </div>
 
           {pendingInvitations.length > 0 ? (
-          <div className="settings-list">
-            <div className="settings-list__header">
-              <h3 className="settings-list__title">Pending invites</h3>
-            </div>
+            <div className="settings-member-list">
+              <p className="settings-member-list__label">Pending invites</p>
               {pendingInvitations.map((invitation) => (
-                <article className="settings-row" key={invitation.id}>
-                  <div className="settings-row__main">
-                    <div className="settings-row__copy">
-                      <h4 className="card__title">{invitation.invitedEmail}</h4>
-                      <p className="table__copy">
-                        {getWorkspaceRoleLabel(invitation.role)} · Expires {formatDate(invitation.expiresAt)}
-                      </p>
-                    </div>
-                    <div className="settings-row__actions">
-                      {isOwner ? (
-                        <>
-                          <PendingInviteActions invitationId={invitation.id} />
-                          <form action={revokeWorkspaceInvitation}>
-                            <input name="invitationId" type="hidden" value={invitation.id} />
-                            <button className="button--ghost" type="submit">
-                              Revoke
-                            </button>
-                          </form>
-                        </>
-                      ) : (
-                        <span className="status-pill status-pill--draft">Pending</span>
-                      )}
-                    </div>
+                <article className="settings-member" key={invitation.id}>
+                  <div className="settings-member__info">
+                    <span className="settings-member__name">{invitation.invitedEmail}</span>
+                    <span className="settings-member__meta">
+                      {getWorkspaceRoleLabel(invitation.role)} · Expires {formatDate(invitation.expiresAt)}
+                    </span>
+                  </div>
+                  <div className="settings-member__actions">
+                    {isOwner ? (
+                      <>
+                        <PendingInviteActions invitationId={invitation.id} />
+                        <form action={revokeWorkspaceInvitation}>
+                          <input name="invitationId" type="hidden" value={invitation.id} />
+                          <button className="settings-text-btn" type="submit">Revoke</button>
+                        </form>
+                      </>
+                    ) : (
+                      <span className="settings-role-badge">Pending</span>
+                    )}
                   </div>
                 </article>
               ))}
-          </div>
+            </div>
           ) : null}
 
           {isOwner && ownershipCandidates.length > 0 ? (
-            <div className="settings-list">
-              <div className="settings-list__header">
-                <h3 className="settings-list__title">Transfer ownership</h3>
-              </div>
-              <form action={transferWorkspaceOwnership} className="settings-inline-form">
-                <label className="field settings-inline-form__field">
-                  <span className="field__label">New owner</span>
-                  <select className="field__input" defaultValue="" name="membershipId" required>
-                    <option disabled value="">
-                      Select teammate
-                    </option>
+            <div className="settings-field-group">
+              <form action={transferWorkspaceOwnership} className="settings-field-row">
+                <label className="settings-field">
+                  <span className="settings-field__label">Transfer ownership</span>
+                  <select className="settings-field__input" defaultValue="" name="membershipId" required>
+                    <option disabled value="">Select teammate</option>
                     {ownershipCandidates.map((member) => (
                       <option key={member.membershipId} value={member.membershipId}>
                         {`${member.displayName ?? member.email} (${getWorkspaceRoleLabel(member.role)})`}
@@ -430,56 +347,46 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                     ))}
                   </select>
                 </label>
-                <button className="button settings-inline-form__button" type="submit">
-                  Transfer
-                </button>
+                <button className="settings-action-btn" type="submit">Transfer</button>
               </form>
             </div>
           ) : null}
         </section>
 
-        <section className="settings-card settings-card--danger">
-          <div className="settings-card__header">
-            <div>
-              <h2 className="settings-card__title">Danger Zone</h2>
-              <p className="settings-card__description">
-                Irreversible actions for this workspace.
+        {/* ── Danger ── */}
+        <section className="settings-section settings-section--danger">
+          <div className="settings-section__header">
+            <h2 className="settings-section__title">Danger zone</h2>
+          </div>
+
+          <div className="settings-danger-row">
+            <div className="settings-danger-row__copy">
+              <h3 className="settings-danger-row__title">Leave workspace</h3>
+              <p className="settings-danger-row__desc">
+                {isLastAdmin
+                  ? "Add or promote another admin before leaving this workspace."
+                  : "Switch to another workspace you belong to."}
               </p>
             </div>
+            <form action={leaveWorkspace}>
+              <button className="settings-text-btn settings-text-btn--danger" disabled={isLastAdmin} type="submit">
+                Leave
+              </button>
+            </form>
           </div>
-          <div className="settings-danger-actions">
-            <div className="settings-danger-action">
-              <div className="settings-danger-action__copy">
-                <h3 className="settings-danger-action__title">Leave workspace</h3>
-                <p className="table__copy">
-                  {isLastAdmin
-                    ? "Add or promote another admin before leaving this workspace."
-                    : "Switch to another workspace you belong to."}
-                </p>
+
+          {isOwner ? (
+            <div className="settings-danger-row">
+              <div className="settings-danger-row__copy">
+                <h3 className="settings-danger-row__title">Delete workspace</h3>
+                <p className="settings-danger-row__desc">Permanently remove all content, connections, and history.</p>
               </div>
-              <form action={leaveWorkspace}>
-                <button
-                  className="button--ghost settings-danger-action__btn"
-                  disabled={isLastAdmin}
-                  type="submit"
-                >
-                  Leave
-                </button>
-              </form>
+              <DeleteWorkspaceDialog
+                action={deleteWorkspace}
+                workspaceName={state.workspace.name}
+              />
             </div>
-            {isOwner ? (
-              <div className="settings-danger-action">
-                <div className="settings-danger-action__copy">
-                  <h3 className="settings-danger-action__title">Delete workspace</h3>
-                  <p className="table__copy">Permanently remove all content, connections, and history.</p>
-                </div>
-                <DeleteWorkspaceDialog
-                  action={deleteWorkspace}
-                  workspaceName={state.workspace.name}
-                />
-              </div>
-            ) : null}
-          </div>
+          ) : null}
         </section>
       </div>
     </main>
