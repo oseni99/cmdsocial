@@ -422,11 +422,11 @@ export default async function DashboardPage() {
         secondaryAction: canWrite
           ? {
               href: "/publishing",
-              label: "View publishing queue ↗",
+              label: "View publishing queue",
             }
           : {
               href: "/publishing",
-              label: "Review publishing queue ↗",
+              label: "Review publishing queue",
             },
         subtitle: getDashboardHeroCopy({
           draftsWaiting,
