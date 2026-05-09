@@ -7,7 +7,6 @@ import {
   isValidOptionalDisplayName,
   isValidWorkspaceTeammateEmail,
   normalizeOptionalDisplayNameForStorage,
-  parseAuthFormSource,
   parseArchiveState,
   parseContentListStatus,
   parseContentStage,
@@ -72,13 +71,6 @@ test("variant statuses are parsed through one shared server-side allowlist", () 
   assert.equal(parseVariantStatus("invalid"), "invalid");
   assert.equal(parseVariantStatus("scheduled"), null);
   assert.equal(parseVariantStatus(""), null);
-});
-
-test("auth form sources are parsed through one shared server-side helper", () => {
-  assert.equal(parseAuthFormSource("login"), "login");
-  assert.equal(parseAuthFormSource("signup"), "signup");
-  assert.equal(parseAuthFormSource("magic-link"), "login");
-  assert.equal(parseAuthFormSource(""), "login");
 });
 
 test("workspace member roles are parsed through one shared server-side helper", () => {

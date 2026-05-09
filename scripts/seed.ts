@@ -1,6 +1,5 @@
 import { and, eq } from "drizzle-orm";
 
-import { hashPassword } from "../src/lib/auth/password";
 import { normalizeEmail } from "../src/lib/auth/user-provisioning";
 import { getDb } from "../src/lib/db/client";
 import {
@@ -17,8 +16,6 @@ import {
 async function seed() {
   const db = getDb();
   const seededEmail = normalizeEmail("demo@cmdsocial.app");
-  const demoPassword = process.env.DEMO_USER_PASSWORD?.trim() || "demo12345";
-  const demoPasswordHash = await hashPassword(demoPassword);
   const demoXAccessToken = process.env.DEMO_X_ACCESS_TOKEN?.trim() || null;
   const demoXRefreshToken = process.env.DEMO_X_REFRESH_TOKEN?.trim() || null;
   const demoXTokenExpiresAt = process.env.DEMO_X_TOKEN_EXPIRES_AT
@@ -41,7 +38,6 @@ async function seed() {
       .values({
         email: seededEmail,
         displayName: "Demo Creator",
-        passwordHash: demoPasswordHash,
         timezone: "America/Chicago",
       })
       .returning({ id: users.id });
@@ -77,7 +73,6 @@ async function seed() {
     .update(users)
     .set({
       activeWorkspaceId: workspaceId,
-      passwordHash: demoPasswordHash,
     })
     .where(eq(users.id, userId));
 

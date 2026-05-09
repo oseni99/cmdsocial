@@ -19,6 +19,6 @@ export function buildDefaultWorkspaceName(params: {
   displayName: string | null | undefined;
   email: string;
 }) {
-  void params;
-  return "default-cmd";
+  const name = params.displayName?.trim() || params.email.split("@")[0] || "My";
+  return `${name}'s workspace`;
 }

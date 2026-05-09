@@ -143,10 +143,10 @@ export const users = pgTable(
   {
     id: serial("id").primaryKey(),
     email: varchar("email", { length: 255 }).notNull(),
+    clerkUserId: varchar("clerk_user_id", { length: 255 }),
     displayName: varchar("display_name", { length: 255 }),
-    googleSubject: varchar("google_subject", { length: 255 }),
-    passwordHash: text("password_hash"),
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
     activeWorkspaceId: integer("active_workspace_id"),
     timezone: varchar("timezone", { length: 100 }).notNull().default("UTC"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -158,54 +158,7 @@ export const users = pgTable(
   },
   (table) => ({
     emailUnique: uniqueIndex("users_email_unique").on(table.email),
-    googleSubjectUnique: uniqueIndex("users_google_subject_unique").on(table.googleSubject),
-  }),
-);
-
-export const userSessions = pgTable(
-  "user_sessions",
-  {
-    id: serial("id").primaryKey(),
-    userId: integer("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => ({
-    userIdx: index("user_sessions_user_idx").on(table.userId),
-    expiresAtIdx: index("user_sessions_expires_at_idx").on(table.expiresAt),
-    tokenHashUnique: uniqueIndex("user_sessions_token_hash_unique").on(
-      table.tokenHash,
-    ),
-  }),
-);
-
-export const authMagicLinks = pgTable(
-  "auth_magic_links",
-  {
-    id: serial("id").primaryKey(),
-    email: varchar("email", { length: 255 }).notNull(),
-    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
-    redirectTo: varchar("redirect_to", { length: 1024 }).notNull().default("/content"),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    usedAt: timestamp("used_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => ({
-    emailIdx: index("auth_magic_links_email_idx").on(table.email),
-    expiresAtIdx: index("auth_magic_links_expires_at_idx").on(table.expiresAt),
-    tokenHashUnique: uniqueIndex("auth_magic_links_token_hash_unique").on(
-      table.tokenHash,
-    ),
+    clerkUserIdUnique: uniqueIndex("users_clerk_user_id_unique").on(table.clerkUserId),
   }),
 );
 

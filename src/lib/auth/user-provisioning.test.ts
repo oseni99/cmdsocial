@@ -17,19 +17,26 @@ test("isValidEmail requires basic email shape", () => {
   assert.equal(isValidEmail(`${"a".repeat(245)}@example.com`), false);
 });
 
-test("buildDefaultWorkspaceName always uses the standard default workspace name", () => {
+test("buildDefaultWorkspaceName prefers display name, falls back to email prefix", () => {
   assert.equal(
     buildDefaultWorkspaceName({
       displayName: "Oluwatosin",
       email: "creator@example.com",
     }),
-    "default-cmd",
+    "Oluwatosin's workspace",
+  );
+  assert.equal(
+    buildDefaultWorkspaceName({
+      displayName: null,
+      email: "creator@example.com",
+    }),
+    "creator's workspace",
   );
   assert.equal(
     buildDefaultWorkspaceName({
       displayName: "",
       email: "cmd.social@example.com",
     }),
-    "default-cmd",
+    "cmd.social's workspace",
   );
 });

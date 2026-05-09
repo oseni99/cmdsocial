@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { users, workspaceMemberships, workspaces } from "@/lib/db/schema";
@@ -12,10 +12,9 @@ import {
 import { buildDefaultWorkspaceName, isValidEmail, normalizeEmail } from "./user-provisioning";
 
 async function createWorkspaceOwnerUser(params: {
+  clerkUserId?: string | null;
   email: string;
   displayName: string | null;
-  passwordHash?: string | null;
-  googleSubject?: string | null;
   emailVerifiedAt?: Date | null;
 }) {
   const db = getDb();
@@ -30,9 +29,8 @@ async function createWorkspaceOwnerUser(params: {
     .insert(users)
     .values({
       email: normalizedEmail,
+      clerkUserId: params.clerkUserId ?? null,
       displayName: normalizedDisplayName,
-      passwordHash: params.passwordHash ?? null,
-      googleSubject: params.googleSubject ?? null,
       emailVerifiedAt: params.emailVerifiedAt ?? null,
       timezone: "America/Chicago",
     })
@@ -87,6 +85,16 @@ async function createWorkspaceOwnerUser(params: {
     workspaceId,
     action: "created" as const,
   };
+}
+
+function normalizeClerkUserId(clerkUserId: string) {
+  const normalizedClerkUserId = clerkUserId.trim();
+
+  if (!normalizedClerkUserId) {
+    throw new Error("invalid_clerk_user_id");
+  }
+
+  return normalizedClerkUserId;
 }
 
 async function createDefaultWorkspaceForExistingUser(params: {
@@ -198,67 +206,14 @@ async function ensureUserHasWorkspace(params: {
   });
 }
 
-export async function registerWorkspaceOwnerUser(params: {
+export async function findOrCreateClerkUser(params: {
+  clerkUserId: string;
   email: string;
   displayName: string | null;
-  passwordHash: string;
-}) {
-  return createWorkspaceOwnerUser({
-    email: params.email,
-    displayName: params.displayName,
-    passwordHash: params.passwordHash,
-  });
-}
-
-export async function findOrCreateEmailUser(params: {
-  email: string;
-}) {
-  const db = getDb();
-  const normalizedEmail = normalizeEmail(params.email);
-
-  if (!isValidEmail(normalizedEmail)) {
-    throw new Error("invalid_email");
-  }
-
-  const matchedUsers = await db
-    .select({
-      id: users.id,
-      displayName: users.displayName,
-    })
-    .from(users)
-    .where(eq(users.email, normalizedEmail))
-    .limit(1);
-
-  const matchedUser = matchedUsers[0];
-
-  if (matchedUser) {
-    const workspaceId = await ensureUserHasWorkspace({
-      userId: matchedUser.id,
-      email: normalizedEmail,
-      displayName: matchedUser.displayName,
-    });
-
-    return {
-      userId: matchedUser.id,
-      workspaceId,
-      action: "existing" as const,
-    };
-  }
-
-  return createWorkspaceOwnerUser({
-    email: normalizedEmail,
-    displayName: null,
-    emailVerifiedAt: new Date(),
-  });
-}
-
-export async function findOrCreateGoogleUser(params: {
-  email: string;
-  displayName: string | null;
-  googleSubject: string;
   emailVerifiedAt: Date;
 }) {
   const db = getDb();
+  const clerkUserId = normalizeClerkUserId(params.clerkUserId);
   const normalizedEmail = normalizeEmail(params.email);
   const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
 
@@ -266,57 +221,48 @@ export async function findOrCreateGoogleUser(params: {
     throw new Error("invalid_email");
   }
 
-  const matchedByGoogleSubject = await db
+  const matchedByClerkId = await db
     .select({
       id: users.id,
       email: users.email,
       displayName: users.displayName,
+      deactivatedAt: users.deactivatedAt,
     })
     .from(users)
-    .where(eq(users.googleSubject, params.googleSubject))
+    .where(eq(users.clerkUserId, clerkUserId))
     .limit(1);
+  const matchedClerkUser = matchedByClerkId[0];
 
-  const matchedGoogleUser = matchedByGoogleSubject[0];
+  if (matchedClerkUser) {
+    if (matchedClerkUser.deactivatedAt) {
+      throw new Error("account_deactivated");
+    }
 
-  if (matchedGoogleUser) {
-    const emailConflict = await db
-      .select({
-        id: users.id,
-      })
-      .from(users)
-      .where(
-        and(
-          eq(users.email, normalizedEmail),
-          ne(users.id, matchedGoogleUser.id),
-        ),
-      )
-      .limit(1);
-
-    if (emailConflict[0]) {
-      throw new Error("google_email_conflict");
+    if (matchedClerkUser.email !== normalizedEmail) {
+      throw new Error("clerk_email_conflict");
     }
 
     await db
       .update(users)
       .set({
-        email: normalizedEmail,
         emailVerifiedAt: params.emailVerifiedAt,
         displayName: normalizeOptionalDisplayNameForStorage(
-          matchedGoogleUser.displayName ?? normalizedDisplayName,
+          matchedClerkUser.displayName ?? normalizedDisplayName,
         ),
+        updatedAt: new Date(),
       })
-      .where(eq(users.id, matchedGoogleUser.id));
+      .where(eq(users.id, matchedClerkUser.id));
 
     const workspaceId = await ensureUserHasWorkspace({
-      userId: matchedGoogleUser.id,
+      userId: matchedClerkUser.id,
       email: normalizedEmail,
       displayName: normalizeOptionalDisplayNameForStorage(
-        matchedGoogleUser.displayName ?? normalizedDisplayName,
+        matchedClerkUser.displayName ?? normalizedDisplayName,
       ),
     });
 
     return {
-      userId: matchedGoogleUser.id,
+      userId: matchedClerkUser.id,
       workspaceId,
       action: "existing" as const,
     };
@@ -325,31 +271,33 @@ export async function findOrCreateGoogleUser(params: {
   const matchedByEmail = await db
     .select({
       id: users.id,
-      googleSubject: users.googleSubject,
+      clerkUserId: users.clerkUserId,
       displayName: users.displayName,
+      deactivatedAt: users.deactivatedAt,
     })
     .from(users)
     .where(eq(users.email, normalizedEmail))
     .limit(1);
-
   const matchedEmailUser = matchedByEmail[0];
 
   if (matchedEmailUser) {
-    if (
-      matchedEmailUser.googleSubject &&
-      matchedEmailUser.googleSubject !== params.googleSubject
-    ) {
-      throw new Error("google_subject_conflict");
+    if (matchedEmailUser.deactivatedAt) {
+      throw new Error("account_deactivated");
+    }
+
+    if (matchedEmailUser.clerkUserId && matchedEmailUser.clerkUserId !== clerkUserId) {
+      throw new Error("clerk_user_conflict");
     }
 
     await db
       .update(users)
       .set({
-        googleSubject: params.googleSubject,
+        clerkUserId,
         emailVerifiedAt: params.emailVerifiedAt,
         displayName: normalizeOptionalDisplayNameForStorage(
           matchedEmailUser.displayName ?? normalizedDisplayName,
         ),
+        updatedAt: new Date(),
       })
       .where(eq(users.id, matchedEmailUser.id));
 
@@ -369,9 +317,9 @@ export async function findOrCreateGoogleUser(params: {
   }
 
   return createWorkspaceOwnerUser({
+    clerkUserId,
     email: normalizedEmail,
     displayName: normalizedDisplayName,
-    googleSubject: params.googleSubject,
     emailVerifiedAt: params.emailVerifiedAt,
   });
 }

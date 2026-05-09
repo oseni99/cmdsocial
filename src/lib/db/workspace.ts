@@ -7,7 +7,6 @@ import {
   AuthRequiredError,
   getCurrentUserDefaultWorkspace,
   getCurrentSession,
-  getSessionCookieState,
 } from "@/lib/auth/session";
 import {
   canWriteWorkspace,
@@ -181,11 +180,10 @@ export async function getCurrentUserWorkspaceAccess() {
 }
 
 async function getDefaultWorkspace() {
-  const cookieState = await getSessionCookieState();
+  const session = await getCurrentSession();
 
-  if (cookieState.available) {
-    const workspace = await getCurrentUserDefaultWorkspace();
-    return workspace;
+  if (session) {
+    return getCurrentUserDefaultWorkspace();
   }
 
   return getSystemDefaultWorkspace();
@@ -197,9 +195,9 @@ export async function requireDefaultWorkspace(options?: {
   const workspace = await getDefaultWorkspace();
 
   if (!workspace) {
-    const cookieState = await getSessionCookieState();
+    const session = await getCurrentSession();
 
-    if (cookieState.available) {
+    if (session) {
       if (options?.onMissing === "throw") {
         throw new AuthRequiredError("No signed-in workspace found.");
       }
