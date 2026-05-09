@@ -50,7 +50,16 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.variable} ${geistMono.variable}`}>
-        <ClerkProvider>{appShell}</ClerkProvider>
+        <ClerkProvider
+          appearance={{
+            variables: {
+              colorPrimary: "#18E299",
+              fontFamily: "Inter, 'Inter Fallback', system-ui, sans-serif",
+            },
+          }}
+        >
+          {appShell}
+        </ClerkProvider>
         <AppToaster />
       </body>
     </html>
