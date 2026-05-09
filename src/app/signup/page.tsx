@@ -58,17 +58,27 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
 
   return (
     <main className="auth-page">
-      <div className="auth-page__shell">
+      <div className="auth-page__brand">
+        <div className="auth-page__brand-content">
+          <Link className="auth-page__wordmark" href="/">CMD Social</Link>
+          <h1 className="auth-page__headline">
+            Your content<br />
+            command center.
+          </h1>
+          <p className="auth-page__tagline">
+            Draft once, publish everywhere — TikTok, YouTube, LinkedIn, X, Threads, and Facebook from a single workspace.
+          </p>
+        </div>
+        <p className="auth-page__brand-footer">
+          <Link href="/">Back to home</Link>
+        </p>
+      </div>
+      <div className="auth-page__form">
         <SignUp
           fallbackRedirectUrl={redirectTo}
           routing="hash"
           signInUrl={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}
         />
-        <div className="auth-page__footer">
-          <p className="auth-page__footer-copy">
-            <Link href="/">Back to home</Link>
-          </p>
-        </div>
       </div>
     </main>
   );
