@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { eq } from "drizzle-orm";
+
+import { getDb } from "@/lib/db/client";
+import { users, workspaces } from "@/lib/db/schema";
 
 import {
   canManageWorkspace,
@@ -8,6 +12,7 @@ import {
   getWorkspaceInitials,
   getWorkspaceNameKey,
   hasWorkspaceNameConflict,
+  hasOwnedWorkspaceNameConflict,
   canWriteWorkspace,
   DEFAULT_WORKSPACE_TIMEZONE,
   isStarterWorkspaceName,
@@ -22,6 +27,12 @@ import {
   WORKSPACE_NAME_MAX_LENGTH,
   WORKSPACE_LOGO_MAX_BYTES,
 } from "./settings";
+
+test.after(async () => {
+  await globalThis.__cmdSocialSql?.end({ timeout: 0 });
+  globalThis.__cmdSocialSql = undefined;
+  globalThis.__cmdSocialDb = undefined;
+});
 
 test("normalizeWorkspaceName trims and collapses whitespace", () => {
   assert.equal(normalizeWorkspaceName("  CMD   Social   Team  "), "CMD Social Team");
@@ -144,4 +155,123 @@ test("hasWorkspaceNameConflict finds the conflict among multiple workspaces", ()
   ];
   assert.equal(hasWorkspaceNameConflict("beta", existing), true);
   assert.equal(hasWorkspaceNameConflict("Delta", existing), false);
+});
+
+test("hasOwnedWorkspaceNameConflict detects create conflicts only among owned workspaces", async () => {
+  const db = getDb();
+  const prefix = `wnc-${process.pid}-${Date.now()}`;
+  const ownerRows = await db
+    .insert(users)
+    .values({
+      email: `${prefix}-owner@example.com`,
+      timezone: "America/Chicago",
+    })
+    .returning({ id: users.id });
+  const joinedOwnerRows = await db
+    .insert(users)
+    .values({
+      email: `${prefix}-joined@example.com`,
+      timezone: "America/Chicago",
+    })
+    .returning({ id: users.id });
+  const ownerId = ownerRows[0]?.id;
+  const joinedOwnerId = joinedOwnerRows[0]?.id;
+
+  assert.ok(ownerId);
+  assert.ok(joinedOwnerId);
+
+  try {
+    await db.insert(workspaces).values([
+      {
+        userId: ownerId,
+        name: "Acme Studio",
+        timezone: "America/Chicago",
+        isDefault: false,
+      },
+      {
+        userId: joinedOwnerId,
+        name: "Client Studio",
+        timezone: "America/Chicago",
+        isDefault: false,
+      },
+    ]);
+
+    assert.equal(
+      await hasOwnedWorkspaceNameConflict({
+        db,
+        ownerUserId: ownerId,
+        candidateName: " acme   studio ",
+      }),
+      true,
+    );
+    assert.equal(
+      await hasOwnedWorkspaceNameConflict({
+        db,
+        ownerUserId: ownerId,
+        candidateName: "Client Studio",
+      }),
+      false,
+    );
+  } finally {
+    await db.delete(users).where(eq(users.id, joinedOwnerId));
+    await db.delete(users).where(eq(users.id, ownerId));
+  }
+});
+
+test("hasOwnedWorkspaceNameConflict excludes the current workspace for rename checks", async () => {
+  const db = getDb();
+  const prefix = `wrc-${process.pid}-${Date.now()}`;
+  const ownerRows = await db
+    .insert(users)
+    .values({
+      email: `${prefix}@example.com`,
+      timezone: "America/Chicago",
+    })
+    .returning({ id: users.id });
+  const ownerId = ownerRows[0]?.id;
+
+  assert.ok(ownerId);
+
+  try {
+    const workspaceRows = await db
+      .insert(workspaces)
+      .values([
+        {
+          userId: ownerId,
+          name: "Acme Studio",
+          timezone: "America/Chicago",
+          isDefault: false,
+        },
+        {
+          userId: ownerId,
+          name: "Second Studio",
+          timezone: "America/Chicago",
+          isDefault: false,
+        },
+      ])
+      .returning({ id: workspaces.id, name: workspaces.name });
+    const currentWorkspaceId = workspaceRows.find((row) => row.name === "Acme Studio")?.id;
+
+    assert.ok(currentWorkspaceId);
+    assert.equal(
+      await hasOwnedWorkspaceNameConflict({
+        db,
+        ownerUserId: ownerId,
+        candidateName: "Acme Studio",
+        excludeWorkspaceId: currentWorkspaceId,
+      }),
+      false,
+    );
+    assert.equal(
+      await hasOwnedWorkspaceNameConflict({
+        db,
+        ownerUserId: ownerId,
+        candidateName: " second  studio ",
+        excludeWorkspaceId: currentWorkspaceId,
+      }),
+      true,
+    );
+  } finally {
+    await db.delete(users).where(eq(users.id, ownerId));
+  }
 });
