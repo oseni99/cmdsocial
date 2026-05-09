@@ -1253,6 +1253,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                     activeYouTubePlaylistSelection?.connectedAccountId ?? null
                   }
                   workspaceName={workspaceName}
+                  workspaceTimezone={workspace.timezone}
                   workspaceAccentToken={workspace.accentToken}
                   workspaceLogoMediaAssetId={workspace.logoMediaAssetId}
                   platformOptions={EDITOR_PLATFORMS.map((platform) => ({

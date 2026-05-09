@@ -33,6 +33,7 @@ type WorkspaceSummary = {
   id: number;
   name: string;
   accentToken: WorkspaceAccentToken;
+  timezone: string;
   logoMediaAssetId: number | null;
   requireReviewApproval: boolean;
   ownerName: string | null;
@@ -74,6 +75,7 @@ async function getSystemDefaultWorkspace() {
       id: workspaces.id,
       name: workspaces.name,
       accentToken: workspaces.accentToken,
+      timezone: workspaces.timezone,
       logoMediaAssetId: workspaces.logoMediaAssetId,
       requireReviewApproval: workspaces.requireReviewApproval,
       ownerName: users.displayName,
@@ -102,6 +104,7 @@ export async function getCurrentUserWorkspaceAccess() {
       id: workspaces.id,
       name: workspaces.name,
       accentToken: workspaces.accentToken,
+      timezone: workspaces.timezone,
       logoMediaAssetId: workspaces.logoMediaAssetId,
       requireReviewApproval: workspaces.requireReviewApproval,
       ownerName: users.displayName,
@@ -132,6 +135,7 @@ export async function getCurrentUserWorkspaceAccess() {
         id: workspaces.id,
         name: workspaces.name,
         accentToken: workspaces.accentToken,
+        timezone: workspaces.timezone,
         logoMediaAssetId: workspaces.logoMediaAssetId,
         requireReviewApproval: workspaces.requireReviewApproval,
         ownerName: users.displayName,

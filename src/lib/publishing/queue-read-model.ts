@@ -44,6 +44,7 @@ export async function getQueuePublications(workspaceId: number) {
       id: publications.id,
       status: publications.status,
       scheduledFor: publications.scheduledFor,
+      scheduledTimezone: publications.scheduledTimezone,
       nextRetryAt: publications.nextRetryAt,
       lastAttemptedAt: publications.lastAttemptedAt,
       publishedAt: publications.publishedAt,

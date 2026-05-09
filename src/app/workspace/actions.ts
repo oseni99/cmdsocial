@@ -28,8 +28,10 @@ import {
 import {
   getWorkspaceNameKey,
   hasWorkspaceNameConflict,
+  normalizeWorkspaceTimezone,
   pickWorkspaceAccentToken,
   getWorkspaceRoleLabel,
+  isValidWorkspaceTimezone,
   isValidWorkspaceName,
   normalizeWorkspaceName,
   WORKSPACE_NAME_MAX_LENGTH,
@@ -108,6 +110,7 @@ export async function createWorkspace(formData: FormData) {
           userId: currentUser.userId,
           name: workspaceName,
           accentToken,
+          timezone: normalizeWorkspaceTimezone(currentUser.timezone),
           isDefault: false,
         })
         .returning({
@@ -260,6 +263,41 @@ export async function updateWorkspaceReviewPolicy(formData: FormData) {
     message: requireReviewApproval
       ? "Approval is now required before scheduling."
       : "Approval is now optional before scheduling.",
+  }));
+}
+
+export async function updateWorkspaceTimezone(formData: FormData) {
+  const db = getDb();
+  const workspace = await requireWorkspaceOwner();
+  const timezone = getTrimmedFormValue(formData, "timezone");
+
+  if (!isValidWorkspaceTimezone(timezone)) {
+    redirect(buildWorkspacePath({
+      feedback: "error",
+      message: "Choose a valid workspace timezone.",
+    }));
+  }
+
+  const nextTimezone = normalizeWorkspaceTimezone(timezone);
+
+  if (workspace.timezone === nextTimezone) {
+    redirect(buildWorkspacePath({
+      feedback: "success",
+      message: "Workspace timezone is already up to date.",
+    }));
+  }
+
+  await db
+    .update(workspaces)
+    .set({
+      timezone: nextTimezone,
+      updatedAt: new Date(),
+    })
+    .where(eq(workspaces.id, workspace.id));
+
+  redirect(buildWorkspacePath({
+    feedback: "success",
+    message: `Workspace timezone updated to ${nextTimezone}.`,
   }));
 }
 

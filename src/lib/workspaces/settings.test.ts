@@ -9,10 +9,13 @@ import {
   getWorkspaceNameKey,
   hasWorkspaceNameConflict,
   canWriteWorkspace,
+  DEFAULT_WORKSPACE_TIMEZONE,
   isStarterWorkspaceName,
   isValidWorkspaceLogoSize,
   isValidWorkspaceName,
+  isValidWorkspaceTimezone,
   getWorkspaceRoleLabel,
+  normalizeWorkspaceTimezone,
   normalizeWorkspaceName,
   parseWorkspaceAccentToken,
   pickWorkspaceAccentToken,
@@ -88,6 +91,21 @@ test("workspace logo uploads enforce the 5 MB limit", () => {
   assert.equal(isValidWorkspaceLogoSize(1024), true);
   assert.equal(isValidWorkspaceLogoSize(WORKSPACE_LOGO_MAX_BYTES), true);
   assert.equal(isValidWorkspaceLogoSize(WORKSPACE_LOGO_MAX_BYTES + 1), false);
+});
+
+test("workspace timezone validation accepts IANA timezone names", () => {
+  assert.equal(isValidWorkspaceTimezone("America/Chicago"), true);
+  assert.equal(isValidWorkspaceTimezone("Asia/Tokyo"), true);
+  assert.equal(isValidWorkspaceTimezone("Europe/London"), true);
+  assert.equal(isValidWorkspaceTimezone("Not/AZone"), false);
+});
+
+test("workspace timezone normalization falls back safely", () => {
+  assert.equal(normalizeWorkspaceTimezone(" America/Los_Angeles "), "America/Los_Angeles");
+  assert.equal(normalizeWorkspaceTimezone("Asia/Tokyo"), "Asia/Tokyo");
+  assert.equal(normalizeWorkspaceTimezone(""), DEFAULT_WORKSPACE_TIMEZONE);
+  assert.equal(normalizeWorkspaceTimezone("Not/AZone"), DEFAULT_WORKSPACE_TIMEZONE);
+  assert.equal(normalizeWorkspaceTimezone(null), DEFAULT_WORKSPACE_TIMEZONE);
 });
 
 test("hasWorkspaceNameConflict detects an exact name match", () => {

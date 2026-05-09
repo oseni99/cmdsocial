@@ -10,6 +10,14 @@ export type WorkspaceAccentToken =
 export const WORKSPACE_NAME_MIN_LENGTH = 3;
 export const WORKSPACE_NAME_MAX_LENGTH = 40;
 export const WORKSPACE_LOGO_MAX_BYTES = 5 * 1024 * 1024;
+export const DEFAULT_WORKSPACE_TIMEZONE = "America/Chicago";
+// Settings starts with a curated list, while storage and validation allow any valid IANA timezone.
+export const CURATED_WORKSPACE_TIMEZONE_OPTIONS = [
+  "America/Chicago",
+  "America/New_York",
+  "America/Los_Angeles",
+  "Europe/London",
+] as const;
 export const WORKSPACE_ACCENT_TOKENS = [
   "spruce",
   "ocean",
@@ -108,6 +116,25 @@ export function isValidWorkspaceName(name: string) {
 
 export function isValidWorkspaceLogoSize(byteSize: number) {
   return Number.isFinite(byteSize) && byteSize > 0 && byteSize <= WORKSPACE_LOGO_MAX_BYTES;
+}
+
+export function isValidWorkspaceTimezone(timezone: string) {
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeWorkspaceTimezone(timezone: string | null | undefined) {
+  const normalized = timezone?.trim();
+
+  if (!normalized || !isValidWorkspaceTimezone(normalized)) {
+    return DEFAULT_WORKSPACE_TIMEZONE;
+  }
+
+  return normalized;
 }
 
 export function parseWorkspaceAccentToken(value: string): WorkspaceAccentToken {

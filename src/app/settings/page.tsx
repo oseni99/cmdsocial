@@ -16,6 +16,7 @@ import {
   updateWorkspaceLogo,
   updateWorkspaceMemberRole,
   updateWorkspaceReviewPolicy,
+  updateWorkspaceTimezone,
 } from "../workspace/actions";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
@@ -23,6 +24,7 @@ import {
   getWorkspaceInitials,
   getWorkspaceRoleLabel,
   isStarterWorkspaceName,
+  CURATED_WORKSPACE_TIMEZONE_OPTIONS,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@/lib/workspaces/settings";
 
@@ -146,6 +148,40 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 {isStarterName
                   ? "Only workspace admins can replace the starter workspace name and adjust identity."
                   : "Only workspace admins can update this workspace identity."}
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <div>
+              <h2 className="settings-card__title">Scheduling Timezone</h2>
+              <p className="settings-card__description">
+                Choose the workspace time used when teammates schedule posts.
+              </p>
+            </div>
+          </div>
+          {isOwner ? (
+            <form action={updateWorkspaceTimezone} className="settings-inline-form">
+              <label className="field settings-inline-form__field">
+                <span className="field__label">Timezone</span>
+                <select className="field__input" defaultValue={state.workspace.timezone} name="timezone">
+                  {CURATED_WORKSPACE_TIMEZONE_OPTIONS.map((timezone) => (
+                    <option key={timezone} value={timezone}>
+                      {timezone}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="button settings-inline-form__button" type="submit">
+                Save timezone
+              </button>
+            </form>
+          ) : (
+            <div className="settings-note-row">
+              <p className="table__copy">
+                Posts are scheduled in {state.workspace.timezone}. Only workspace admins can change it.
               </p>
             </div>
           )}

@@ -28,7 +28,11 @@ import {
   variants,
 } from "@/lib/db/schema";
 import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
-import { getInitialPublicationAttemptAt } from "@/lib/publishing/lead-time";
+import {
+  getInitialPublicationAttemptAt,
+  getMinimumSchedulingLeadMs,
+  isScheduledTimeTooClose,
+} from "@/lib/publishing/lead-time";
 import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
@@ -48,6 +52,7 @@ import {
   getWorkspaceInitials,
   type WorkspaceAccentToken,
 } from "@/lib/workspaces/settings";
+import { convertWorkspaceWallClockToUtc } from "@/lib/scheduling/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -426,6 +431,7 @@ export function buildPublishingHistoryRows(params: {
         statusDetail: getGroupedPublishingHistoryStatusDetail(sortedGroup),
         status,
         timeIso: time.toISOString(),
+        scheduledTimezone: primaryPublication.scheduledTimezone,
         sortTime: time.getTime(),
         owner: params.owner,
         platforms,
@@ -627,6 +633,20 @@ function buildPublishingPath(feedback: "success" | "error", message: string) {
   return `/publishing?${searchParams.toString()}`;
 }
 
+function getPublishingBulkScheduleErrorMessage(error: Exclude<ReturnType<typeof convertWorkspaceWallClockToUtc>, { ok: true }>["error"]) {
+  switch (error) {
+    case "missing_schedule":
+      return "Choose a new publish date and time before rescheduling.";
+    case "invalid_date":
+    case "invalid_time":
+      return "Enter a valid publish date and time before rescheduling.";
+    case "invalid_timezone":
+      return "The workspace timezone is invalid. Update the workspace timezone before rescheduling.";
+    case "nonexistent_time":
+      return "That publish time does not exist in the workspace timezone because of daylight saving. Choose another time.";
+  }
+}
+
 function getSelectedPublicationIds(formData: FormData) {
   return Array.from(
     new Set(
@@ -731,7 +751,6 @@ async function bulkReschedulePublications(formData: FormData) {
   "use server";
 
   const publicationIds = getSelectedPublicationIds(formData);
-  const scheduledForInput = String(formData.get("scheduledFor") ?? "").trim();
 
   if (publicationIds.length === 0) {
     redirect(
@@ -739,20 +758,33 @@ async function bulkReschedulePublications(formData: FormData) {
     );
   }
 
-  if (!scheduledForInput) {
+  const workspace = await requireWorkspaceWriteAccess();
+  const db = getDb();
+  const scheduleResult = convertWorkspaceWallClockToUtc({
+    publishDate: String(formData.get("publishDate") ?? "").trim(),
+    publishTime: String(formData.get("publishTime") ?? "").trim(),
+    timezone: String(formData.get("publishTimezone") ?? workspace.timezone).trim(),
+  });
+
+  if (!scheduleResult.ok) {
     redirect(
-      buildPublishingPath("error", "Choose a new publish time before rescheduling."),
+      buildPublishingPath("error", getPublishingBulkScheduleErrorMessage(scheduleResult.error)),
     );
   }
 
-  const scheduledFor = new Date(scheduledForInput);
+  const scheduledFor = scheduleResult.scheduledFor;
+  const scheduledTimezone = scheduleResult.timezone;
 
-  if (Number.isNaN(scheduledFor.getTime())) {
-    redirect(buildPublishingPath("error", "Enter a valid publish time before rescheduling."));
+  if (isScheduledTimeTooClose({ scheduledFor })) {
+    const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
+
+    redirect(
+      buildPublishingPath(
+        "error",
+        `Choose a publish time at least ${minimumLeadMinutes} minute${minimumLeadMinutes === 1 ? "" : "s"} in the future before rescheduling.`,
+      ),
+    );
   }
-
-  const workspace = await requireWorkspaceWriteAccess();
-  const db = getDb();
 
   const rows = await db
     .select({
@@ -859,6 +891,7 @@ async function bulkReschedulePublications(formData: FormData) {
           .set({
             status: "scheduled",
             scheduledFor,
+            scheduledTimezone,
             nextRetryAt: getInitialPublicationAttemptAt({
               scheduledFor,
               mediaKinds: mediaByPublication.get(row.publicationId) ?? [],
@@ -1234,7 +1267,9 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           staleWorkerCount: workerHeartbeat.staleWorkerCount,
         })
       : null;
-  const targetTimezone = session?.timezone ?? "America/Chicago";
+  const targetTimezone = state.status === "ready"
+    ? state.workspace.timezone
+    : session?.timezone ?? "America/Chicago";
   const readOnlyHeroPrimaryAction = attentionCount > 0
     ? { href: "/notifications", label: "Review open issues" }
     : { href: "/content", label: "Browse content" };
@@ -1575,6 +1610,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 workspaceAccentToken={workspaceIdentityProps?.accentToken ?? null}
                 workspaceLogoMediaAssetId={workspaceIdentityProps?.logoMediaAssetId ?? null}
                 workspaceName={workspaceName}
+                workspaceTimezone={targetTimezone}
                 tabs={PUBLISHING_HISTORY_TABS.map((tab) => ({
                   ...tab,
                   count: historyCounts[tab.id],
