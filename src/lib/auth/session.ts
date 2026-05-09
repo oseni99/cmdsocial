@@ -1,20 +1,24 @@
-import { createHash, randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
+import { auth as getClerkAuth, currentUser as getClerkCurrentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
+import { findOrCreateClerkUser } from "@/lib/auth/accounts";
 import { getDb } from "@/lib/db/client";
 import { getDatabaseSetupHint } from "@/lib/db/config";
 import {
-  userSessions,
   users,
   workspaceMemberships,
   workspaces,
 } from "@/lib/db/schema";
 import type { WorkspaceAccentToken, WorkspaceRole } from "@/lib/workspaces/settings";
 
-const SESSION_COOKIE_NAME = "cmdsocial_session";
-const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30;
+type CurrentProductSession = {
+  userId: number;
+  email: string;
+  displayName: string | null;
+  activeWorkspaceId: number | null;
+  timezone: string;
+};
 
 export class AuthRequiredError extends Error {
   constructor(message = "Authentication required.") {
@@ -38,33 +42,52 @@ export function isDatabaseUnavailableError(error: unknown): error is DatabaseUna
   return error instanceof DatabaseUnavailableError;
 }
 
-function getSessionExpiryDate() {
-  return new Date(Date.now() + SESSION_DURATION_MS);
-}
-
-function hashSessionToken(token: string) {
-  return createHash("sha256").update(token).digest("hex");
-}
-
 function getWorkspaceDisplayName(name: string | null | undefined) {
   const trimmedName = name?.trim();
   return trimmedName ? trimmedName : "Workspace";
 }
 
-async function readSessionCookie() {
-  try {
-    const store = await cookies();
+function isMissingClerkMiddlewareError(error: unknown) {
+  return (
+    error instanceof Error &&
+    (error.message.includes("clerkMiddleware() was not run") ||
+      error.message.includes("can't detect usage of clerkMiddleware"))
+  );
+}
 
-    return {
-      available: true,
-      token: store.get(SESSION_COOKIE_NAME)?.value ?? null,
-    };
-  } catch {
-    return {
-      available: false,
-      token: null,
-    };
+function getClerkDisplayName(user: Awaited<ReturnType<typeof getClerkCurrentUser>>) {
+  if (!user) {
+    return null;
   }
+
+  const fullName = user.fullName?.trim();
+
+  if (fullName) {
+    return fullName;
+  }
+
+  const composedName = [user.firstName, user.lastName]
+    .map((value) => value?.trim())
+    .filter(Boolean)
+    .join(" ");
+
+  return composedName || null;
+}
+
+function getVerifiedClerkEmail(user: Awaited<ReturnType<typeof getClerkCurrentUser>>) {
+  if (!user) {
+    return null;
+  }
+
+  const primaryEmail = user.primaryEmailAddress;
+
+  if (primaryEmail?.emailAddress && primaryEmail.verification?.status === "verified") {
+    return primaryEmail.emailAddress;
+  }
+
+  return user.emailAddresses.find(
+    (emailAddress) => emailAddress.verification?.status === "verified",
+  )?.emailAddress ?? null;
 }
 
 export async function runSessionDbQuery<T>(operation: () => Promise<T>) {
@@ -79,125 +102,100 @@ export async function runSessionDbQuery<T>(operation: () => Promise<T>) {
   }
 }
 
-export async function getSessionCookieState() {
-  return readSessionCookie();
-}
+async function getClerkBackedSession(): Promise<CurrentProductSession | null> {
+  let clerkAuth: Awaited<ReturnType<typeof getClerkAuth>>;
 
-async function writeSessionCookie(token: string, expiresAt: Date) {
-  const store = await cookies();
+  try {
+    clerkAuth = await getClerkAuth();
+  } catch (error) {
+    if (isMissingClerkMiddlewareError(error)) {
+      return null;
+    }
 
-  store.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires: expiresAt,
-  });
-}
-
-export async function clearSessionCookie() {
-  const store = await cookies();
-
-  store.set(SESSION_COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 0,
-  });
-}
-
-export async function createUserSession(userId: number) {
-  const db = getDb();
-  const token = randomBytes(32).toString("base64url");
-  const tokenHash = hashSessionToken(token);
-  const expiresAt = getSessionExpiryDate();
-
-  await db.insert(userSessions).values({
-    userId,
-    tokenHash,
-    expiresAt,
-  });
-
-  await writeSessionCookie(token, expiresAt);
-
-  return {
-    token,
-    expiresAt,
-  };
-}
-
-export async function invalidateCurrentSession() {
-  const db = getDb();
-  const { token } = await readSessionCookie();
-
-  if (token) {
-    await db
-      .delete(userSessions)
-      .where(eq(userSessions.tokenHash, hashSessionToken(token)));
+    throw error;
   }
 
-  await clearSessionCookie();
+  if (!clerkAuth.userId) {
+    return null;
+  }
+
+  const clerkUser = await getClerkCurrentUser();
+
+  if (!clerkUser) {
+    return null;
+  }
+
+  const email = getVerifiedClerkEmail(clerkUser);
+
+  if (!email) {
+    return null;
+  }
+
+  const db = getDb();
+
+  const existingRows = await db
+    .select({
+      userId: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      activeWorkspaceId: users.activeWorkspaceId,
+      timezone: users.timezone,
+      deactivatedAt: users.deactivatedAt,
+    })
+    .from(users)
+    .where(eq(users.clerkUserId, clerkUser.id))
+    .limit(1);
+  const existingUser = existingRows[0];
+
+  if (existingUser) {
+    if (existingUser.deactivatedAt) {
+      return null;
+    }
+
+    return {
+      userId: existingUser.userId,
+      email: existingUser.email,
+      displayName: existingUser.displayName,
+      activeWorkspaceId: existingUser.activeWorkspaceId,
+      timezone: existingUser.timezone,
+    };
+  }
+
+  const mappedUser = await findOrCreateClerkUser({
+    clerkUserId: clerkUser.id,
+    displayName: getClerkDisplayName(clerkUser),
+    email,
+    emailVerifiedAt: new Date(),
+  });
+
+  const localRows = await db
+    .select({
+      userId: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      activeWorkspaceId: users.activeWorkspaceId,
+      timezone: users.timezone,
+    })
+    .from(users)
+    .where(eq(users.id, mappedUser.userId))
+    .limit(1);
+  const localUser = localRows[0];
+
+  if (!localUser) {
+    return null;
+  }
+
+  return {
+    userId: localUser.userId,
+    email: localUser.email,
+    displayName: localUser.displayName,
+    activeWorkspaceId: localUser.activeWorkspaceId ?? mappedUser.workspaceId,
+    timezone: localUser.timezone,
+  };
 }
 
 export async function getCurrentSession() {
-  const db = getDb();
-  const { available, token } = await readSessionCookie();
-
-  if (!available || !token) {
-    return null;
-  }
-
-  const tokenHash = hashSessionToken(token);
-  const now = new Date();
-  const rows = await runSessionDbQuery(() =>
-    db
-      .select({
-        sessionId: userSessions.id,
-        sessionUserId: userSessions.userId,
-        sessionExpiresAt: userSessions.expiresAt,
-        userId: users.id,
-        email: users.email,
-        displayName: users.displayName,
-        activeWorkspaceId: users.activeWorkspaceId,
-        timezone: users.timezone,
-      })
-      .from(userSessions)
-      .innerJoin(users, eq(users.id, userSessions.userId))
-      .where(
-        and(
-          eq(userSessions.tokenHash, tokenHash),
-          gt(userSessions.expiresAt, now),
-        ),
-      )
-      .limit(1),
-  );
-
-  const session = rows[0] ?? null;
-
-  if (!session) {
-    await clearSessionCookie();
-    return null;
-  }
-
-  await runSessionDbQuery(() =>
-    db
-      .update(userSessions)
-      .set({
-        lastSeenAt: now,
-      })
-      .where(eq(userSessions.id, session.sessionId)),
-  );
-
-  return {
-    id: session.sessionId,
-    userId: session.userId,
-    email: session.email,
-    displayName: session.displayName,
-    activeWorkspaceId: session.activeWorkspaceId,
-    timezone: session.timezone,
-    expiresAt: session.sessionExpiresAt,
-  };
+  return getClerkBackedSession();
 }
 
 export async function requireCurrentUser(options?: {
@@ -349,10 +347,4 @@ export async function setCurrentUserActiveWorkspace(workspaceId: number) {
       activeWorkspaceId: workspaceId,
     })
     .where(eq(users.id, session.userId));
-}
-
-export async function deleteExpiredSessions() {
-  const db = getDb();
-
-  await db.delete(userSessions).where(sql`${userSessions.expiresAt} <= now()`);
 }

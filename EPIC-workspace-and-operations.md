@@ -44,14 +44,9 @@ These are valid product directions, but they should not keep expanding the works
 
 ### Personal Account / Auth
 
-Potential scope:
+Moved to [EPIC-personal-account-auth-clerk.md](/Users/oluwatosin/cmd_soc/EPIC-personal-account-auth-clerk.md).
 
-- display name
-- notification preferences
-- session management
-- security/account controls
-- account-access polish from GitHub issue #14
-- production auth hardening from GitHub issue #15
+Do not keep expanding custom auth from this workspace epic.
 
 ### Content Planning / Calendar
 

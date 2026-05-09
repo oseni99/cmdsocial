@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -147,6 +148,34 @@ function NavIcon({
         </svg>
       );
   }
+}
+
+function LogoutIcon() {
+  return (
+    <svg fill="none" viewBox="0 0 16 16">
+      <path
+        d="M6.25 3.75H4.75C4.19772 3.75 3.75 4.19772 3.75 4.75V11.25C3.75 11.8023 4.19772 12.25 4.75 12.25H6.25"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M9.25 5.25L12 8L9.25 10.75"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M12 8H6.5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
 }
 
 function isNavItemActive(pathname: string, href: string) {
@@ -428,36 +457,14 @@ export function ShellVisibility({
               </span>
               <span>Settings</span>
             </Link>
-            <form action="/logout" method="post">
-              <button className="app-sidebar__utility-link" type="submit">
+            <SignOutButton redirectUrl="/login">
+              <button className="app-sidebar__utility-link" type="button">
                 <span aria-hidden="true" className="app-sidebar__utility-icon">
-                  <svg fill="none" viewBox="0 0 16 16">
-                    <path
-                      d="M6.25 3.75H4.75C4.19772 3.75 3.75 4.19772 3.75 4.75V11.25C3.75 11.8023 4.19772 12.25 4.75 12.25H6.25"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="1.4"
-                    />
-                    <path
-                      d="M9.25 5.25L12 8L9.25 10.75"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="1.4"
-                    />
-                    <path
-                      d="M12 8H6.5"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="1.4"
-                    />
-                  </svg>
+                  <LogoutIcon />
                 </span>
                 <span>Log out</span>
               </button>
-            </form>
+            </SignOutButton>
             <button
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               className="app-sidebar__collapse-toggle"

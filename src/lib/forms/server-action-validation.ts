@@ -5,7 +5,6 @@ const CONTENT_TITLE_MAX_LENGTH = 255;
 const DISPLAY_NAME_MAX_LENGTH = 255;
 const CONTENT_STAGES = ["draft", "ready"] as const;
 const VARIANT_STATUSES = ["draft", "ready", "invalid"] as const;
-const AUTH_FORM_SOURCES = ["login", "signup"] as const;
 const WORKSPACE_MEMBER_ROLES = ["member", "owner", "viewer"] as const;
 const TIKTOK_PHOTO_MUSIC_MODES = ["recommended", "none"] as const;
 const YOUTUBE_PRIVACY_STATUSES = ["public", "unlisted", "private"] as const;
@@ -16,7 +15,6 @@ const CONTENT_LIST_STATUSES = ["draft", "ready", "archived"] as const;
 
 export type ValidContentStage = (typeof CONTENT_STAGES)[number];
 export type ValidVariantStatus = (typeof VARIANT_STATUSES)[number];
-export type ValidAuthFormSource = (typeof AUTH_FORM_SOURCES)[number];
 export type ValidWorkspaceMemberRole = (typeof WORKSPACE_MEMBER_ROLES)[number];
 export type ValidTikTokPhotoMusicMode = (typeof TIKTOK_PHOTO_MUSIC_MODES)[number];
 export type ValidYouTubePrivacyStatus = (typeof YOUTUBE_PRIVACY_STATUSES)[number];
@@ -64,10 +62,6 @@ export function parseVariantStatus(value: string): ValidVariantStatus | null {
   return VARIANT_STATUSES.includes(value as ValidVariantStatus)
     ? (value as ValidVariantStatus)
     : null;
-}
-
-export function parseAuthFormSource(value: string): ValidAuthFormSource {
-  return value === "signup" ? "signup" : "login";
 }
 
 export function parseWorkspaceMemberRole(value: string): ValidWorkspaceMemberRole {

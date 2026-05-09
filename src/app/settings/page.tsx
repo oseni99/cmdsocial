@@ -3,6 +3,7 @@ import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { LogoUpload } from "./logo-upload";
 import { MemberRoleSelect } from "./member-role-select";
 import { ReviewPolicySelect } from "./review-policy-select";
+import { updateAccountDisplayName } from "@/app/auth/actions";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
@@ -18,6 +19,9 @@ import {
   updateWorkspaceReviewPolicy,
   updateWorkspaceTimezone,
 } from "../workspace/actions";
+import { getDb } from "@/lib/db/client";
+import { users } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { getWorkspaceMembersState } from "@/lib/workspaces/members";
 import { getWorkspaceInvitationsState } from "@/lib/workspaces/invitations";
 import {
@@ -45,7 +49,6 @@ function formatDate(date: Date | null) {
   }).format(date);
 }
 
-
 function getSingleParam(
   searchParams: Record<string, string | string[] | undefined>,
   key: string,
@@ -62,6 +65,19 @@ function getSingleParam(
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const state = await getWorkspaceMembersState();
   const invitations = await getWorkspaceInvitationsState();
+  const db = getDb();
+  const accountRows = await db
+    .select({
+      email: users.email,
+      displayName: users.displayName,
+    })
+    .from(users)
+    .where(eq(users.id, state.workspace.currentUserId))
+    .limit(1);
+  const account = accountRows[0] ?? {
+    email: "",
+    displayName: null,
+  };
   const resolvedSearchParams = (await searchParams) ?? {};
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
@@ -83,9 +99,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             <p className="settings-page__eyebrow">Workspace</p>
             <h1 className="settings-page__title">Settings</h1>
             <p className="settings-page__subtitle">
-              {isOwner
-                ? "Manage your workspace and team access."
-                : "Review workspace identity, teammate access, and invite history."}
+              Manage your personal account and the active workspace from one place.
             </p>
           </div>
         </header>
@@ -107,6 +121,62 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <section className="settings-card">
           <div className="settings-card__header">
             <div>
+              <p className="settings-page__eyebrow">Account</p>
+              <h2 className="settings-card__title">Personal Account</h2>
+              <p className="settings-card__description">
+                This identity follows you across every workspace you can access. Your email is fixed
+                after signup and is the address CMD Social uses for magic links.
+              </p>
+            </div>
+          </div>
+          <form action={updateAccountDisplayName} className="settings-inline-form">
+            <label className="field settings-inline-form__field">
+              <span className="field__label">Display name</span>
+              <input
+                className="field__input"
+                defaultValue={account.displayName ?? ""}
+                maxLength={255}
+                name="displayName"
+                placeholder="Your name"
+                type="text"
+              />
+            </label>
+            <button className="button settings-inline-form__button" type="submit">
+              Save account
+            </button>
+          </form>
+          <div className="settings-list">
+            <article className="settings-row">
+              <div className="settings-row__main">
+                <div className="settings-row__copy">
+                  <h4 className="card__title">Email</h4>
+                  <p className="table__copy">
+                    {account.email}
+                    <br />
+                    This address cannot be changed in-app.
+                  </p>
+                </div>
+              </div>
+            </article>
+            <article className="settings-row">
+              <div className="settings-row__main">
+                <div className="settings-row__copy">
+                  <h4 className="card__title">Sessions</h4>
+                  <p className="table__copy">
+                    Sign-in sessions are managed by Clerk. Use the account menu to log out of this
+                    browser.
+                  </p>
+                </div>
+                <span className="status-pill status-pill--ready">Clerk managed</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <div>
+              <p className="settings-page__eyebrow">Workspace</p>
               <h2 className="settings-card__title">Workspace Identity</h2>
               <p className="settings-card__description">
                 Set the visible workspace name and logo so switching stays immediate and safe.

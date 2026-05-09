@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Geist_Mono, Inter } from "next/font/google";
 
 import { listCurrentUserWorkspaces, getCurrentSession } from "@/lib/auth/session";
@@ -36,16 +37,20 @@ export default async function RootLayout({
     ? (await getWorkspaceNotificationsState()).unreadCount
     : 0;
 
+  const appShell = (
+    <ShellVisibility
+      hasSession={Boolean(session)}
+      unreadNotificationsCount={unreadNotificationsCount}
+      workspaces={workspaces}
+    >
+      {children}
+    </ShellVisibility>
+  );
+
   return (
     <html lang="en">
       <body className={`${inter.variable} ${geistMono.variable}`}>
-        <ShellVisibility
-          hasSession={Boolean(session)}
-          unreadNotificationsCount={unreadNotificationsCount}
-          workspaces={workspaces}
-        >
-          {children}
-        </ShellVisibility>
+        <ClerkProvider>{appShell}</ClerkProvider>
         <AppToaster />
       </body>
     </html>
