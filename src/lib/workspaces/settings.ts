@@ -1,3 +1,8 @@
+import { and, eq, ne } from "drizzle-orm";
+
+import type { getDb } from "@/lib/db/client";
+import { workspaces } from "@/lib/db/schema";
+
 export type WorkspaceRole = "owner" | "member" | "viewer";
 export type WorkspaceAccentToken =
   | "spruce"
@@ -104,6 +109,29 @@ export function hasWorkspaceNameConflict(
   return existingWorkspaces.some(
     (workspace) => getWorkspaceNameKey(workspace.workspaceName) === candidateKey,
   );
+}
+
+export async function hasOwnedWorkspaceNameConflict(params: {
+  db: ReturnType<typeof getDb>;
+  ownerUserId: number;
+  candidateName: string;
+  excludeWorkspaceId?: number;
+}) {
+  const ownedWorkspaces = await params.db
+    .select({
+      workspaceName: workspaces.name,
+    })
+    .from(workspaces)
+    .where(
+      params.excludeWorkspaceId
+        ? and(
+            eq(workspaces.userId, params.ownerUserId),
+            ne(workspaces.id, params.excludeWorkspaceId),
+          )
+        : eq(workspaces.userId, params.ownerUserId),
+    );
+
+  return hasWorkspaceNameConflict(params.candidateName, ownedWorkspaces);
 }
 
 export function isValidWorkspaceName(name: string) {

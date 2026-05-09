@@ -27,7 +27,7 @@ import {
 } from "@/lib/workspaces/invitations";
 import {
   getWorkspaceNameKey,
-  hasWorkspaceNameConflict,
+  hasOwnedWorkspaceNameConflict,
   normalizeWorkspaceTimezone,
   pickWorkspaceAccentToken,
   getWorkspaceRoleLabel,
@@ -88,14 +88,11 @@ export async function createWorkspace(formData: FormData) {
     }));
   }
 
-  const ownedWorkspaces = await db
-    .select({
-      workspaceName: workspaces.name,
-    })
-    .from(workspaces)
-    .where(eq(workspaces.userId, currentUser.userId));
-
-  if (hasWorkspaceNameConflict(workspaceName, ownedWorkspaces)) {
+  if (await hasOwnedWorkspaceNameConflict({
+    db,
+    ownerUserId: currentUser.userId,
+    candidateName: workspaceName,
+  })) {
     redirect(buildWorkspacePath({
       feedback: "error",
       message: DUPLICATE_WORKSPACE_NAME_MESSAGE,
@@ -188,17 +185,12 @@ export async function renameWorkspace(formData: FormData) {
   }
 
   if (getWorkspaceNameKey(previousName) !== getWorkspaceNameKey(nextName)) {
-    const ownedWorkspaces = await db
-      .select({
-        workspaceName: workspaces.name,
-      })
-      .from(workspaces)
-      .where(and(
-        eq(workspaces.userId, workspace.currentUserId),
-        ne(workspaces.id, workspace.id),
-      ));
-
-    if (hasWorkspaceNameConflict(nextName, ownedWorkspaces)) {
+    if (await hasOwnedWorkspaceNameConflict({
+      db,
+      ownerUserId: workspace.currentUserId,
+      candidateName: nextName,
+      excludeWorkspaceId: workspace.id,
+    })) {
       redirect(buildWorkspacePath({
         feedback: "error",
         message: DUPLICATE_WORKSPACE_NAME_MESSAGE,
