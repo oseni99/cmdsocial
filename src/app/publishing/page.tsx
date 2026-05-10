@@ -1358,6 +1358,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           <>
             <header className="publishing-active-header">
               <div className="publishing-active-header__copy">
+                <p className="publishing-active-header__eyebrow">Publishing</p>
                 <h1 className="publishing-active-header__title">
                   {getPublishingTitle(attentionCount)}
                 </h1>

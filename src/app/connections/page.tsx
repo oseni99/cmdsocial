@@ -270,10 +270,11 @@ export default async function ConnectionsPage({ searchParams }: ConnectionsPageP
     <main>
       <div className="shell workspace-page connections-page-shell">
         <header className="connections-page__header">
+          <p className="connections-page__eyebrow">Accounts</p>
           <h1 className="connections-page__title">Connections</h1>
-          <span className="connections-page__meta">
+          <p className="connections-page__subtitle">
             {connectedPlatformCount} connected · {(state.status === "ready" ? visiblePlatformCards.length : 7) - connectedPlatformCount} available
-          </span>
+          </p>
         </header>
 
         <RouteFeedbackToast
