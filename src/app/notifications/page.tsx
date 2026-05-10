@@ -95,12 +95,11 @@ export default async function NotificationsPage({
     <main>
       <div className="shell notifications-page">
         <header className="notifications-page__header">
-          <div>
-            <h1 className="notifications-page__title">Notifications</h1>
-            <p className="notifications-page__subtitle">
-              One place to clear the account, publishing, approval, and invite follow-up that still needs attention.
-            </p>
-          </div>
+          <p className="notifications-page__eyebrow">Follow-up</p>
+          <h1 className="notifications-page__title">Notifications</h1>
+          <p className="notifications-page__subtitle">
+            One place to clear the account, publishing, approval, and invite follow-up that still needs attention.
+          </p>
         </header>
 
         <nav aria-label="Notification filters" className="notifications-page__filters">
