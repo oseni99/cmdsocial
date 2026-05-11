@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildScheduleAllPlatformPlan } from "./schedule-all";
+import {
+  buildScheduleAllPlatformPlan,
+  getAutoCreatedPlatformVersionStatus,
+} from "./schedule-all";
 
 test("auto-generates an unsaved platform version from base content when one account is unambiguous", () => {
   const plan = buildScheduleAllPlatformPlan({
@@ -105,4 +108,12 @@ test("blocks schedule-all base-content fallback when an Instagram mixed carousel
     "Instagram carousels that include video need complete image and video metadata before scheduling. Re-upload the selected media and try again.",
   ]);
   assert.equal(plan.shouldAutoCreateVariant, false);
+});
+
+test("auto-created platform versions are ready only when validation passes", () => {
+  assert.equal(getAutoCreatedPlatformVersionStatus([]), "ready");
+  assert.equal(
+    getAutoCreatedPlatformVersionStatus(["TikTok direct posting requires selected media."]),
+    "invalid",
+  );
 });

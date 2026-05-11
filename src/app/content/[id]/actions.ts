@@ -17,15 +17,10 @@ import {
 } from "@/lib/media/assets";
 import { getActionErrorMessage, rethrowRedirectError } from "@/lib/navigation/action-redirects";
 import {
-  BLOCKING_X_DUPLICATE_PUBLICATION_STATUSES,
-  getBlockingXCrossAccountConflicts,
-} from "@/lib/publishing/x-conflicts";
-import {
   connectedAccounts,
   contentItems,
   contentMedia,
   mediaAssets,
-  publicationMedia,
   publications,
   variantPreferredAccounts,
   variantMedia,
@@ -42,12 +37,15 @@ import {
   type VariantReviewState,
   type VariantSettings,
 } from "@/lib/content/variant-settings";
-import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import {
-  buildPublicationMediaSnapshotRows,
-  type PublicationMediaSnapshotSource,
-  type SnapshotMediaMode,
-} from "@/lib/content/publication-media-snapshots";
+  buildScheduleAllPlatformPlan,
+  getAutoCreatedPlatformVersionStatus,
+} from "@/lib/content/schedule-all";
+import {
+  acceptSchedulingIntent,
+  resolveSchedulingTimePreflight,
+} from "@/lib/content/scheduling";
+import { getSchedulingPlatformPolicyFailure } from "@/lib/content/scheduling-platform-policies";
 import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
 import {
   isValidOptionalContentTitle,
@@ -66,17 +64,6 @@ import {
   type ValidYouTubePrivacyStatus,
 } from "@/lib/forms/server-action-validation";
 import { backfillMissingMediaMetadata } from "@/lib/media/media-metadata";
-import {
-  getInitialPublicationAttemptAt,
-  getMinimumSchedulingLeadMs,
-  isScheduledTimeTooClose,
-} from "@/lib/publishing/lead-time";
-import { appendPublicationEvents } from "@/lib/publishing/publication-events";
-import { convertWorkspaceWallClockToUtc } from "@/lib/scheduling/timezone";
-import {
-  findExistingExactDuplicatePublicationKeys,
-  getExactDuplicatePublicationKey,
-} from "@/lib/publishing/exact-duplicate-guards";
 import { appendWorkspaceActivityEvent } from "@/lib/workspaces/activity-events";
 
 type FeedbackKind = "success" | "error";
@@ -93,6 +80,17 @@ type SelectableConnectedAccount = {
   platform: string;
   accountLabel: string;
   status: string;
+};
+
+type ScheduleAllVariantState = {
+  variantId: number;
+  platform: EditablePlatform;
+  title: string | null;
+  body: string;
+  status: VariantStatus;
+  reviewState: VariantReviewState;
+  validationIssues: string[];
+  accounts: Array<{ id: number; label: string }>;
 };
 
 type ContentRedirectOptions = {
@@ -124,21 +122,6 @@ type AutosaveVariantResult =
       message: string;
     };
 
-type PublicationInsertInput = {
-  variantId: number;
-  connectedAccountId: number;
-  titleSnapshot: string | null;
-  bodySnapshot: string;
-  scheduledFor: Date;
-  scheduledTimezone: string;
-  nextRetryAt?: Date | null;
-  status: "scheduled";
-};
-
-type VariantMediaSnapshotSource = PublicationMediaSnapshotSource & {
-  variantId: number;
-};
-
 function readText(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
@@ -167,7 +150,7 @@ function readTextList(formData: FormData, key: string) {
 }
 
 function getScheduleErrorMessage(params: {
-  error: Exclude<ReturnType<typeof convertWorkspaceWallClockToUtc>, { ok: true }>["error"];
+  error: "missing_schedule" | "invalid_date" | "invalid_time" | "invalid_timezone" | "nonexistent_time";
   scope: "schedule" | "scheduleAll";
   platformLabel?: string;
 }) {
@@ -528,78 +511,6 @@ async function refreshContentItemVariantValidations(contentItemId: number) {
   }
 }
 
-async function getVariantMediaSnapshotSources(variantIds: number[]) {
-  if (variantIds.length === 0) {
-    return new Map<number, VariantMediaSnapshotSource[]>();
-  }
-
-  const db = getDb();
-  const rows = await db
-    .select({
-      variantId: variantMedia.variantId,
-      mediaAssetId: mediaAssets.id,
-      kind: mediaAssets.kind,
-      storageKey: mediaAssets.storageKey,
-      originalFilename: mediaAssets.originalFilename,
-      mimeType: mediaAssets.mimeType,
-      byteSize: mediaAssets.byteSize,
-      width: mediaAssets.width,
-      height: mediaAssets.height,
-      durationSeconds: mediaAssets.durationSeconds,
-      metadata: mediaAssets.metadata,
-      sortOrder: variantMedia.sortOrder,
-    })
-    .from(variantMedia)
-    .innerJoin(mediaAssets, eq(mediaAssets.id, variantMedia.mediaAssetId))
-    .where(inArray(variantMedia.variantId, variantIds))
-    .orderBy(asc(variantMedia.variantId), asc(variantMedia.sortOrder));
-
-  const sourcesByVariant = new Map<number, VariantMediaSnapshotSource[]>();
-
-  for (const row of rows) {
-    const existing = sourcesByVariant.get(row.variantId) ?? [];
-    existing.push({
-      variantId: row.variantId,
-      mediaAssetId: row.mediaAssetId,
-      kind: row.kind,
-      storageKey: row.storageKey,
-      originalFilename: row.originalFilename,
-      mimeType: row.mimeType,
-      byteSize: row.byteSize,
-      width: row.width,
-      height: row.height,
-      durationSeconds: row.durationSeconds,
-      metadata: row.metadata ?? {},
-      sortOrder: row.sortOrder,
-    });
-    sourcesByVariant.set(row.variantId, existing);
-  }
-
-  return sourcesByVariant;
-}
-
-async function getContentMediaSnapshotSources(contentItemId: number) {
-  const db = getDb();
-  return db
-    .select({
-      mediaAssetId: mediaAssets.id,
-      kind: mediaAssets.kind,
-      storageKey: mediaAssets.storageKey,
-      originalFilename: mediaAssets.originalFilename,
-      mimeType: mediaAssets.mimeType,
-      byteSize: mediaAssets.byteSize,
-      width: mediaAssets.width,
-      height: mediaAssets.height,
-      durationSeconds: mediaAssets.durationSeconds,
-      metadata: mediaAssets.metadata,
-      sortOrder: contentMedia.sortOrder,
-    })
-    .from(contentMedia)
-    .innerJoin(mediaAssets, eq(mediaAssets.id, contentMedia.mediaAssetId))
-    .where(eq(contentMedia.contentItemId, contentItemId))
-    .orderBy(asc(contentMedia.sortOrder));
-}
-
 export async function getEffectiveAttachmentCountForMediaMode(params: {
   mediaMode: VariantMediaMode;
   variantAttachmentCount: number;
@@ -614,98 +525,6 @@ export async function getEffectiveAttachmentCountForMediaMode(params: {
   }
 
   return params.contentAttachmentCount;
-}
-
-async function createScheduledPublicationsWithMediaSnapshots(params: {
-  workspaceId: number;
-  contentItemId: number;
-  publicationValues: PublicationInsertInput[];
-}) {
-  if (params.publicationValues.length === 0) {
-    return [];
-  }
-
-  const db = getDb();
-  const sourcesByVariant = await getVariantMediaSnapshotSources(
-    Array.from(new Set(params.publicationValues.map((publication) => publication.variantId))),
-  );
-  const variantMediaModeRows = await db
-    .select({
-      id: variants.id,
-      mediaMode: variants.mediaMode,
-    })
-    .from(variants)
-    .where(inArray(variants.id, Array.from(new Set(params.publicationValues.map((publication) => publication.variantId)))))
-    .orderBy(asc(variants.id));
-  const mediaModeByVariantId = new Map<number, VariantMediaMode>(
-    variantMediaModeRows.map((row) => [row.id, row.mediaMode as VariantMediaMode]),
-  );
-  const contentMediaSources = await getContentMediaSnapshotSources(params.contentItemId);
-  const effectiveMediaByVariantId = new Map<number, PublicationMediaSnapshotSource[]>();
-
-  for (const publication of params.publicationValues) {
-    if (effectiveMediaByVariantId.has(publication.variantId)) {
-      continue;
-    }
-
-    const mediaMode = mediaModeByVariantId.get(publication.variantId) ?? "inherit";
-    const effectiveSources =
-      mediaMode === "none"
-        ? []
-        : mediaMode === "custom"
-          ? (sourcesByVariant.get(publication.variantId) ?? [])
-          : contentMediaSources;
-
-    effectiveMediaByVariantId.set(publication.variantId, effectiveSources);
-  }
-
-  const publicationValuesWithLeadTime = params.publicationValues.map((publication) => ({
-    ...publication,
-    nextRetryAt: getInitialPublicationAttemptAt({
-      scheduledFor: publication.scheduledFor,
-      mediaKinds: (effectiveMediaByVariantId.get(publication.variantId) ?? []).map(
-        (media) => media.kind,
-      ),
-    }),
-  }));
-
-  return db.transaction(async (tx) => {
-    const createdPublications = await tx
-      .insert(publications)
-      .values(publicationValuesWithLeadTime)
-      .returning({
-        id: publications.id,
-        variantId: publications.variantId,
-      });
-
-    const publicationMediaValues = buildPublicationMediaSnapshotRows({
-      publications: createdPublications,
-      mediaModeByVariantId: mediaModeByVariantId as Map<number, SnapshotMediaMode>,
-      sourcesByVariant,
-      contentMediaSources,
-    });
-
-    if (publicationMediaValues.length > 0) {
-      await tx.insert(publicationMedia).values(publicationMediaValues);
-    }
-
-    await appendPublicationEvents(
-      tx,
-      createdPublications.map((publication) => ({
-        publicationId: publication.id,
-        fromStatus: null,
-        toStatus: "scheduled" as const,
-        reasonCode: "publication_scheduled",
-        reasonMessage: "Publication created and queued for the requested publish time.",
-        actorType: "user" as const,
-        metadata: {
-          variantId: publication.variantId,
-        },
-      })),
-    );
-
-    return createdPublications;
-  });
 }
 
 async function getVariantBody(variantId: number) {
@@ -750,30 +569,7 @@ function isEditablePlatform(platform: string): platform is EditablePlatform {
   return EDITABLE_PLATFORMS.includes(platform as EditablePlatform);
 }
 
-function assertXSingleAccountScheduling(params: {
-  platform: EditablePlatform;
-  connectedAccountIds: number[];
-  contentItemId: number;
-  form: "schedule" | "scheduleAll";
-}) {
-  if (params.platform !== "x" || params.connectedAccountIds.length <= 1) {
-    return;
-  }
-
-  redirect(
-    buildContentPath(params.contentItemId, {
-      feedback: "error",
-      message:
-        params.form === "schedule"
-          ? "This app blocks sending the same X version to multiple X accounts because X may reject identical cross-account posts under its automation and spam rules. Choose one X account or make distinct X versions."
-          : "This app blocks Schedule all from sending the same X version to multiple X accounts because X may reject identical cross-account posts under its automation and spam rules. Keep one X account selected or make distinct X versions.",
-      form: params.form,
-      platform: params.platform,
-    }),
-  );
-}
-
-async function assertXBodyNotQueuedAcrossAccounts(params: {
+async function assertSchedulingPlatformPolicy(params: {
   workspaceId: number;
   platform: EditablePlatform;
   body: string;
@@ -781,45 +577,37 @@ async function assertXBodyNotQueuedAcrossAccounts(params: {
   contentItemId: number;
   form: "schedule" | "scheduleAll";
 }) {
-  if (params.platform !== "x") {
+  const failure = await getSchedulingPlatformPolicyFailure({
+    workspaceId: params.workspaceId,
+    platform: params.platform,
+    body: params.body,
+    connectedAccountIds: params.connectedAccountIds,
+  });
+
+  if (!failure) {
     return;
   }
 
-  const db = getDb();
-  const conflictingRows = await db
-    .select({
-      connectedAccountId: connectedAccounts.id,
-      accountLabel: connectedAccounts.userLabel,
-      publicationStatus: publications.status,
-    })
-    .from(publications)
-    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
-    .where(
-      and(
-        eq(connectedAccounts.workspaceId, params.workspaceId),
-        eq(connectedAccounts.platform, "x"),
-        eq(publications.bodySnapshot, params.body),
-        inArray(publications.status, BLOCKING_X_DUPLICATE_PUBLICATION_STATUSES),
-      ),
+  if (failure.code === "x_single_account_required") {
+    redirect(
+      buildContentPath(params.contentItemId, {
+        feedback: "error",
+        message:
+          params.form === "schedule"
+            ? "This app blocks sending the same X version to multiple X accounts because X may reject identical cross-account posts under its automation and spam rules. Choose one X account or make distinct X versions."
+            : "This app blocks Schedule all from sending the same X version to multiple X accounts because X may reject identical cross-account posts under its automation and spam rules. Keep one X account selected or make distinct X versions.",
+        form: params.form,
+        platform: failure.platform,
+      }),
     );
-
-  const conflicts = getBlockingXCrossAccountConflicts(
-    conflictingRows,
-    params.connectedAccountIds,
-  );
-
-  if (conflicts.length === 0) {
-    return;
   }
-
-  const conflictLabels = Array.from(new Set(conflicts.map((row) => row.accountLabel)));
 
   redirect(
     buildContentPath(params.contentItemId, {
       feedback: "error",
-      message: `This exact X post is already queued through ${conflictLabels.join(", ")}. Wait for that run to finish or make a distinct X version before sending it through another X account.`,
+      message: `This exact X post is already queued through ${failure.conflictLabels.join(", ")}. Wait for that run to finish or make a distinct X version before sending it through another X account.`,
       form: params.form,
-      platform: "x",
+      platform: failure.platform,
     }),
   );
 }
@@ -2644,28 +2432,26 @@ export async function scheduleVariantPublication(formData: FormData) {
     );
   }
 
-  assertXSingleAccountScheduling({
-    platform,
-    connectedAccountIds,
-    contentItemId,
-    form: "schedule",
-  });
-
-  const scheduleResult = convertWorkspaceWallClockToUtc({
+  const scheduleResult = resolveSchedulingTimePreflight({
     publishDate: readText(formData, "variantPublishDate"),
     publishTime: readText(formData, "variantPublishTime"),
     timezone: readText(formData, "variantPublishTimezone") || workspace.timezone,
   });
 
   if (!scheduleResult.ok) {
+    const message =
+      scheduleResult.code === "too_close"
+        ? `Saved your ${platformLabel} version. Choose a publish time at least ${scheduleResult.minimumLeadMinutes} minute${scheduleResult.minimumLeadMinutes === 1 ? "" : "s"} in the future.`
+        : getScheduleErrorMessage({
+            error: scheduleResult.code,
+            scope: "schedule",
+            platformLabel,
+          });
+
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
-        message: getScheduleErrorMessage({
-          error: scheduleResult.error,
-          scope: "schedule",
-          platformLabel,
-        }),
+        message,
         form: "schedule",
         platform,
       }),
@@ -2673,19 +2459,6 @@ export async function scheduleVariantPublication(formData: FormData) {
   }
 
   const scheduledFor = scheduleResult.scheduledFor;
-
-  if (isScheduledTimeTooClose({ scheduledFor })) {
-    const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
-
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message: `Saved your ${platformLabel} version. Choose a publish time at least ${minimumLeadMinutes} minute${minimumLeadMinutes === 1 ? "" : "s"} in the future.`,
-        form: "schedule",
-        platform,
-      }),
-    );
-  }
 
   const db = getDb();
 
@@ -2730,7 +2503,7 @@ export async function scheduleVariantPublication(formData: FormData) {
     );
   }
 
-  await assertXBodyNotQueuedAcrossAccounts({
+  await assertSchedulingPlatformPolicy({
     workspaceId: workspace.id,
     platform,
     body,
@@ -2739,47 +2512,17 @@ export async function scheduleVariantPublication(formData: FormData) {
     form: "schedule",
   });
 
-  const duplicateScheduleKeys = await findExistingExactDuplicatePublicationKeys({
-    candidates: connectedAccountIds.map((connectedAccountId) => ({
-      variantId: savedVariant.id,
-      connectedAccountId,
-    })),
-    scheduledFor,
-  });
-  const newConnectedAccountIds = connectedAccountIds.filter(
-    (connectedAccountId) =>
-      !duplicateScheduleKeys.has(
-        getExactDuplicatePublicationKey({
-          variantId: savedVariant.id,
-          connectedAccountId,
-        }),
-      ),
-  );
-  const duplicateCount = connectedAccountIds.length - newConnectedAccountIds.length;
-
-  if (newConnectedAccountIds.length === 0) {
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message: `This ${platformLabel} version is already scheduled for every selected account at that exact time.`,
-        form: "schedule",
-        platform,
-      }),
-    );
-  }
-
+  let schedulingResult: Awaited<ReturnType<typeof acceptSchedulingIntent>>;
   try {
-    await createScheduledPublicationsWithMediaSnapshots({
-      workspaceId: workspace.id,
+    schedulingResult = await acceptSchedulingIntent({
       contentItemId,
-      publicationValues: newConnectedAccountIds.map((connectedAccountId) => ({
+      scheduledFor,
+      scheduledTimezone: scheduleResult.timezone,
+      targets: connectedAccountIds.map((connectedAccountId) => ({
         variantId: savedVariant.id,
         connectedAccountId,
         titleSnapshot: null,
         bodySnapshot: body,
-        scheduledFor,
-        scheduledTimezone: scheduleResult.timezone,
-        status: "scheduled" as const,
       })),
     });
   } catch {
@@ -2793,9 +2536,26 @@ export async function scheduleVariantPublication(formData: FormData) {
     );
   }
 
+  if (!schedulingResult.ok) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          schedulingResult.code === "all_targets_duplicate"
+            ? `This ${platformLabel} version is already scheduled for every selected account at that exact time.`
+            : `Saved your ${platformLabel} version. Choose at least one connected account for this post.`,
+        form: "schedule",
+        platform,
+      }),
+    );
+  }
+
   revalidateContentPaths(contentItemId);
   revalidatePath("/");
 
+  const newConnectedAccountIds = schedulingResult.createdPublications.map(
+    (publication) => publication.connectedAccountId,
+  );
   const accountLabels = newConnectedAccountIds
     .map((id) => accountRows.find((account) => account.id === id)?.accountLabel)
     .filter(Boolean) as string[];
@@ -2808,7 +2568,9 @@ export async function scheduleVariantPublication(formData: FormData) {
     buildContentPath(contentItemId, {
       feedback: "success",
       message: `Saved and scheduled your ${savedVariant.platform} post ${scheduleSummary}.${
-        duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
+        schedulingResult.duplicateTargetCount > 0
+          ? ` Duplicate schedules ignored: ${schedulingResult.duplicateTargetCount}.`
+          : ""
       }`,
       platform,
     }),
@@ -2859,20 +2621,25 @@ export async function scheduleAllPublications(formData: FormData) {
     redirect("/content?feedback=error&message=That%20content%20item%20is%20no%20longer%20available.");
   }
 
-  const scheduleResult = convertWorkspaceWallClockToUtc({
+  const scheduleResult = resolveSchedulingTimePreflight({
     publishDate: readText(formData, "scheduleAllPublishDate"),
     publishTime: readText(formData, "scheduleAllPublishTime"),
     timezone: readText(formData, "scheduleAllPublishTimezone") || workspace.timezone,
   });
 
   if (!scheduleResult.ok) {
+    const message =
+      scheduleResult.code === "too_close"
+        ? `Choose a publish time at least ${scheduleResult.minimumLeadMinutes} minute${scheduleResult.minimumLeadMinutes === 1 ? "" : "s"} in the future before scheduling all selected platforms.`
+        : getScheduleErrorMessage({
+            error: scheduleResult.code,
+            scope: "scheduleAll",
+          });
+
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
-        message: getScheduleErrorMessage({
-          error: scheduleResult.error,
-          scope: "scheduleAll",
-        }),
+        message,
         form: "scheduleAll",
         platform: activePlatform,
       }),
@@ -2880,19 +2647,6 @@ export async function scheduleAllPublications(formData: FormData) {
   }
 
   const scheduledFor = scheduleResult.scheduledFor;
-
-  if (isScheduledTimeTooClose({ scheduledFor })) {
-    const minimumLeadMinutes = Math.ceil(getMinimumSchedulingLeadMs() / 60_000);
-
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message: `Choose a publish time at least ${minimumLeadMinutes} minute${minimumLeadMinutes === 1 ? "" : "s"} in the future before scheduling all selected platforms.`,
-        form: "scheduleAll",
-        platform: activePlatform,
-      }),
-    );
-  }
 
   const db = getDb();
   const contentAttachments = await getContentAttachments(contentItemId);
@@ -3044,19 +2798,7 @@ export async function scheduleAllPublications(formData: FormData) {
     .where(eq(variants.contentItemId, contentItemId))
     .orderBy(asc(variants.platform), asc(connectedAccounts.userLabel));
 
-  const variantStateByPlatform = new Map<
-    EditablePlatform,
-    {
-      variantId: number;
-      platform: EditablePlatform;
-      title: string | null;
-      body: string;
-      status: VariantStatus;
-      reviewState: VariantReviewState;
-      validationIssues: string[];
-      accounts: Array<{ id: number; label: string }>;
-    }
-  >();
+  const variantStateByPlatform = new Map<EditablePlatform, ScheduleAllVariantState>();
   const skippedPlatforms: string[] = [];
 
   for (const row of bulkRows) {
@@ -3089,11 +2831,10 @@ export async function scheduleAllPublications(formData: FormData) {
   }
 
   for (const platform of includedPlatforms) {
-    if (platform === activePlatform) {
+    if (platform === activePlatform || variantStateByPlatform.has(platform)) {
       continue;
     }
 
-    const existingVariant = variantStateByPlatform.get(platform) ?? null;
     const plan = buildScheduleAllPlatformPlan({
       platform,
       isActive: false,
@@ -3103,23 +2844,64 @@ export async function scheduleAllPublications(formData: FormData) {
       contentAttachments,
       availableConnectedAccountIds:
         availableConnectedAccountIdsByPlatform.get(platform) ?? [],
-      existingVariant: existingVariant
-        ? {
-            body: existingVariant.body,
-            status: existingVariant.status,
-            validationIssues: existingVariant.validationIssues,
-            preferredConnectedAccountIds: existingVariant.accounts.map((account) => account.id),
-          }
-        : null,
+      existingVariant: null,
     });
 
-    if (!existingVariant && plan.shouldAutoCreateVariant) {
-      skippedPlatforms.push(
-        workspace.requireReviewApproval
-          ? `${getPlatformLabel(platform)}: save and approve a version first`
-          : `${getPlatformLabel(platform)}: save a version first`,
-      );
+    if (!plan.usesBaseContentFallback) {
+      continue;
     }
+
+    const autoCreatedStatus = getAutoCreatedPlatformVersionStatus(plan.validationIssues);
+    const createdVariant = await db.transaction(async (tx) => {
+      const createdRows = await tx
+        .insert(variants)
+        .values({
+          contentItemId,
+          platform,
+          title: null,
+          body: plan.bodyToUse,
+          status: autoCreatedStatus,
+          settings: { reviewState: "draft" },
+          validationIssues: plan.validationIssues,
+          lastGeneratedAt: new Date(),
+        })
+        .returning({ id: variants.id });
+      const insertedVariant = createdRows[0] ?? null;
+
+      if (!insertedVariant) {
+        return null;
+      }
+
+      if (plan.effectiveConnectedAccountIds.length > 0) {
+        await tx.insert(variantPreferredAccounts).values(
+          plan.effectiveConnectedAccountIds.map((connectedAccountId) => ({
+            variantId: insertedVariant.id,
+            connectedAccountId,
+          })),
+        );
+      }
+
+      return insertedVariant;
+    });
+
+    if (!createdVariant) {
+      skippedPlatforms.push(`${getPlatformLabel(platform)}: version could not be prepared`);
+      continue;
+    }
+
+    variantStateByPlatform.set(platform, {
+      variantId: createdVariant.id,
+      platform,
+      title: null,
+      body: plan.bodyToUse,
+      status: autoCreatedStatus,
+      reviewState: "draft",
+      validationIssues: plan.validationIssues,
+      accounts: plan.effectiveConnectedAccountIds.map((accountId) => ({
+        id: accountId,
+        label: availableAccountLabelById.get(accountId) ?? `Account ${accountId}`,
+      })),
+    });
   }
 
   const eligibleVariants: Array<{
@@ -3193,29 +2975,12 @@ export async function scheduleAllPublications(formData: FormData) {
     });
   }
 
-  const xVariantWithTooManyAccounts = eligibleVariants.find(
-    (variantState) => variantState.platform === "x" && variantState.accounts.length > 1,
-  );
-
-  if (xVariantWithTooManyAccounts) {
-    assertXSingleAccountScheduling({
-      platform: "x",
-      connectedAccountIds: xVariantWithTooManyAccounts.accounts.map((account) => account.id),
-      contentItemId,
-      form: "scheduleAll",
-    });
-  }
-
-  const xVariantForBodyConflict = eligibleVariants.find(
-    (variantState) => variantState.platform === "x",
-  );
-
-  if (xVariantForBodyConflict) {
-    await assertXBodyNotQueuedAcrossAccounts({
+  for (const variantState of eligibleVariants) {
+    await assertSchedulingPlatformPolicy({
       workspaceId: workspace.id,
-      platform: "x",
-      body: xVariantForBodyConflict.body,
-      connectedAccountIds: xVariantForBodyConflict.accounts.map((account) => account.id),
+      platform: variantState.platform,
+      body: variantState.body,
+      connectedAccountIds: variantState.accounts.map((account) => account.id),
       contentItemId,
       form: "scheduleAll",
     });
@@ -3245,40 +3010,18 @@ export async function scheduleAllPublications(formData: FormData) {
     );
   }
 
-  const existingPublicationKeys = await findExistingExactDuplicatePublicationKeys({
-    candidates: publicationValues.map((value) => ({
-      variantId: value.variantId,
-      connectedAccountId: value.connectedAccountId,
-    })),
-    scheduledFor,
-  });
-  const newPublicationValues = publicationValues.filter(
-    (value) =>
-      !existingPublicationKeys.has(
-        getExactDuplicatePublicationKey({
-          variantId: value.variantId,
-          connectedAccountId: value.connectedAccountId,
-        }),
-      ),
-  );
-  const duplicateCount = publicationValues.length - newPublicationValues.length;
-
-  if (newPublicationValues.length === 0) {
-    redirect(
-      buildContentPath(contentItemId, {
-        feedback: "error",
-        message: "Every selected publication is already scheduled for that exact time.",
-        form: "scheduleAll",
-        platform: activePlatform,
-      }),
-    );
-  }
-
+  let schedulingResult: Awaited<ReturnType<typeof acceptSchedulingIntent>>;
   try {
-    await createScheduledPublicationsWithMediaSnapshots({
-      workspaceId: workspace.id,
+    schedulingResult = await acceptSchedulingIntent({
       contentItemId,
-      publicationValues: newPublicationValues,
+      scheduledFor,
+      scheduledTimezone: scheduleResult.timezone,
+      targets: publicationValues.map((value) => ({
+        variantId: value.variantId,
+        connectedAccountId: value.connectedAccountId,
+        titleSnapshot: value.titleSnapshot,
+        bodySnapshot: value.bodySnapshot,
+      })),
     });
   } catch {
     redirect(
@@ -3291,19 +3034,33 @@ export async function scheduleAllPublications(formData: FormData) {
     );
   }
 
+  if (!schedulingResult.ok) {
+    redirect(
+      buildContentPath(contentItemId, {
+        feedback: "error",
+        message:
+          schedulingResult.code === "all_targets_duplicate"
+            ? "Every selected publication is already scheduled for that exact time."
+            : "Schedule all needs at least one included platform with ready content and selected accounts.",
+        form: "scheduleAll",
+        platform: activePlatform,
+      }),
+    );
+  }
+
   revalidateContentPaths(contentItemId);
   revalidatePath("/");
 
   const scheduledPlatformCount = eligibleVariants.length;
   const successMessage =
     skippedPlatforms.length > 0
-      ? `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions.${
+      ? `Scheduled ${schedulingResult.createdPublicationCount} publications across ${scheduledPlatformCount} platform versions.${
           skippedPlatforms.length > 0 ? ` Skipped ${skippedPlatforms.join("; ")}.` : ""
         }${
-          duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
+          schedulingResult.duplicateTargetCount > 0 ? ` Duplicate schedules ignored: ${schedulingResult.duplicateTargetCount}.` : ""
         }`
-      : `Scheduled ${newPublicationValues.length} publications across ${scheduledPlatformCount} platform versions.${
-          duplicateCount > 0 ? ` Duplicate schedules ignored: ${duplicateCount}.` : ""
+      : `Scheduled ${schedulingResult.createdPublicationCount} publications across ${scheduledPlatformCount} platform versions.${
+          schedulingResult.duplicateTargetCount > 0 ? ` Duplicate schedules ignored: ${schedulingResult.duplicateTargetCount}.` : ""
         }`;
 
   redirect(
