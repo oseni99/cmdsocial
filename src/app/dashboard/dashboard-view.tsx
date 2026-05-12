@@ -164,7 +164,7 @@ function DashboardChart({ days }: { days: DashboardChartDay[] }) {
 
   const chartData = useMemo(() => {
     const width = 640;
-    const height = 200;
+    const height = 160;
     const padding = { top: 16, right: 32, bottom: 32, left: 32 };
     const innerWidth = width - padding.left - padding.right;
     const innerHeight = height - padding.top - padding.bottom;
@@ -313,13 +313,14 @@ function DashboardChart({ days }: { days: DashboardChartDay[] }) {
                     y={bar.published.y}
                   />
                 ) : (
-                  <rect
-                    fill="rgba(13, 13, 13, 0.06)"
-                    height={3}
-                    rx={1.5}
-                    width={bar.published.width}
-                    x={bar.published.x}
-                    y={chartData.baseline - 3}
+                  <line
+                    stroke="rgba(0, 0, 0, 0.08)"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                    x1={bar.published.x}
+                    x2={bar.published.x + bar.published.width}
+                    y1={chartData.baseline - 1}
+                    y2={chartData.baseline - 1}
                   />
                 )}
 
@@ -333,13 +334,14 @@ function DashboardChart({ days }: { days: DashboardChartDay[] }) {
                     y={bar.scheduled.y}
                   />
                 ) : (
-                  <rect
-                    fill="rgba(13, 118, 110, 0.08)"
-                    height={3}
-                    rx={1.5}
-                    width={bar.scheduled.width}
-                    x={bar.scheduled.x}
-                    y={chartData.baseline - 3}
+                  <line
+                    stroke="rgba(13, 118, 110, 0.1)"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                    x1={bar.scheduled.x}
+                    x2={bar.scheduled.x + bar.scheduled.width}
+                    y1={chartData.baseline - 1}
+                    y2={chartData.baseline - 1}
                   />
                 )}
 
@@ -661,8 +663,8 @@ export function DashboardView({
                     <div className="dashboard-feed__body">
                       <p className="dashboard-feed__item-title">{item.title}</p>
                       <p className="dashboard-feed__item-copy">{item.copy}</p>
+                      <span className="dashboard-action-item__cta">{item.ctaLabel}</span>
                     </div>
-                    <span className="dashboard-action-item__cta">{item.ctaLabel}</span>
                   </Link>
                 ))}
               </div>
@@ -676,29 +678,31 @@ export function DashboardView({
   return (
     <main>
       <div className="shell workspace-page dashboard-shell">
-        <header className="dashboard-welcome">
-          <div className="dashboard-welcome__copy">
-            <span className="dashboard-welcome__date">{currentDate}</span>
-            <h1 className="dashboard-welcome__title">
-              {greeting}, {queueSummary.userName}
-            </h1>
-          </div>
-          <div className="dashboard-welcome__actions">
-            <Link className="button" href={hero.primaryAction.href}>
-              {hero.primaryAction.label}
-            </Link>
-            <Link className="button--ghost" href={hero.secondaryAction.href}>
-              {hero.secondaryAction.label}
-            </Link>
-          </div>
-        </header>
+        <div className="dashboard-hero-unit">
+          <header className="dashboard-welcome">
+            <div className="dashboard-welcome__copy">
+              <span className="dashboard-welcome__date">{currentDate}</span>
+              <h1 className="dashboard-welcome__title">
+                {greeting}, {queueSummary.userName}
+              </h1>
+            </div>
+            <div className="dashboard-welcome__actions">
+              <Link className="button" href={hero.primaryAction.href}>
+                {hero.primaryAction.label}
+              </Link>
+              <Link className="button--ghost" href={hero.secondaryAction.href}>
+                {hero.secondaryAction.label}
+              </Link>
+            </div>
+          </header>
 
-        <div className="dashboard-stat-strip">
-          {metricCards.map((card) => (
-            <span className="dashboard-stat-strip__item" key={card.label}>
-              <span className="dashboard-stat-strip__value">{card.value}</span> {card.label.toLowerCase()}
-            </span>
-          ))}
+          <div className="dashboard-stat-strip">
+            {metricCards.map((card) => (
+              <span className="dashboard-stat-strip__item" key={card.label}>
+                <span className="dashboard-stat-strip__value">{card.value}</span> {card.label.toLowerCase()}
+              </span>
+            ))}
+          </div>
         </div>
 
         <section className="dashboard-grid">
@@ -714,7 +718,10 @@ export function DashboardView({
               </div>
               <div className="dashboard-feed__list">
                 {recentActivity.map((item) => (
-                  <article className="dashboard-feed__item" key={item.id}>
+                  <article
+                    className={`dashboard-feed__item ${item.kind === "attention" ? "dashboard-feed__item--attention" : ""}`}
+                    key={item.id}
+                  >
                     <span
                       aria-hidden="true"
                       className={`dashboard-feed__icon dashboard-feed__icon--${item.kind}`}
@@ -760,8 +767,8 @@ export function DashboardView({
                       <div className="dashboard-feed__body">
                         <p className="dashboard-feed__item-title">{item.title}</p>
                         <p className="dashboard-feed__item-copy">{item.copy}</p>
+                        <span className="dashboard-action-item__cta">{item.ctaLabel}</span>
                       </div>
-                      <span className="dashboard-action-item__cta">{item.ctaLabel}</span>
                     </Link>
                   ))
                 ) : (

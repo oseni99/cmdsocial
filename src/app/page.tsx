@@ -146,15 +146,15 @@ export default async function Home() {
           <div className="landing-hero__content">
             <p className="landing-kicker">Multi-platform publishing workspace</p>
             <h1 className="landing-title">
-              One post.<br />
-              Six platforms.<br />
-              Zero tab-switching.
+              <span className="landing-title__accent">One</span> post.<br />
+              <span className="landing-title__accent">Six</span> platforms.<br />
+              <span className="landing-title__accent">Zero</span> tab-switching.
             </h1>
             <p className="landing-copy">
               Draft a post, create a version for each platform, connect the right accounts, and schedule it — all from one workspace per brand.
             </p>
             <div className="landing-actions">
-              <Link className="landing-button landing-button--dark" href={heroPrimaryHref}>
+              <Link className="landing-button landing-button--primary" href={heroPrimaryHref}>
                 {heroPrimaryLabel}
               </Link>
               <Link className="landing-button landing-button--ghost" href={heroSecondaryHref}>
@@ -172,13 +172,30 @@ export default async function Home() {
               <span />
             </div>
             <div className="landing-demo__viewport">
-              <video
-                autoPlay
-                className="landing-demo__media"
-                loop
-                muted
-                playsInline
-              />
+              <div className="landing-demo__placeholder" aria-hidden="true">
+                <div className="landing-demo__sidebar">
+                  <div className="landing-demo__sidebar-item landing-demo__sidebar-item--active" />
+                  <div className="landing-demo__sidebar-item" />
+                  <div className="landing-demo__sidebar-item" />
+                  <div className="landing-demo__sidebar-item" />
+                </div>
+                <div className="landing-demo__main">
+                  <div className="landing-demo__toolbar">
+                    <div className="landing-demo__toolbar-pill" />
+                    <div className="landing-demo__toolbar-pill landing-demo__toolbar-pill--accent" />
+                  </div>
+                  <div className="landing-demo__content-lines">
+                    <div className="landing-demo__line landing-demo__line--wide" />
+                    <div className="landing-demo__line landing-demo__line--medium" />
+                    <div className="landing-demo__line landing-demo__line--narrow" />
+                  </div>
+                  <div className="landing-demo__cards">
+                    <div className="landing-demo__card" />
+                    <div className="landing-demo__card" />
+                    <div className="landing-demo__card" />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -253,13 +270,13 @@ export default async function Home() {
           <div className="landing-cta__inner">
             <h2 className="landing-cta__title">Set up a workspace and start posting.</h2>
             <p className="landing-cta__copy">
-              Sign in with Google or an email link. Connect your social accounts. Start scheduling your first post in minutes.
+              Sign in with Google or email. Connect your social accounts. Start scheduling your first post in minutes.
             </p>
             <div className="landing-actions">
-              <Link className="landing-button landing-button--dark" href={ctaPrimaryHref}>
+              <Link className="landing-button landing-button--primary" href={ctaPrimaryHref}>
                 {ctaPrimaryLabel}
               </Link>
-              <Link className="landing-button landing-button--ghost" href={ctaSecondaryHref}>
+              <Link className="landing-button landing-button--ghost-light" href={ctaSecondaryHref}>
                 {ctaSecondaryLabel}
               </Link>
             </div>

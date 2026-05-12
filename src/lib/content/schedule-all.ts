@@ -37,6 +37,12 @@ export type ScheduleAllPlatformPlan = {
   shouldAutoCreateVariant: boolean;
 };
 
+export function getAutoCreatedPlatformVersionStatus(
+  validationIssues: string[],
+): VariantStatus {
+  return validationIssues.length > 0 ? "invalid" : "ready";
+}
+
 export function buildScheduleAllPlatformPlan(params: {
   platform: ScheduleAllPlatform;
   isActive: boolean;

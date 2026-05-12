@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Geist_Mono, Instrument_Serif, Inter } from "next/font/google";
 
 import { listCurrentUserWorkspaces, getCurrentSession } from "@/lib/auth/session";
 import { AppToaster } from "@/components/app-toaster";
@@ -12,6 +12,13 @@ import "./globals.css";
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-sans",
+  display: "swap",
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -49,8 +56,17 @@ export default async function RootLayout({
 
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${geistMono.variable}`}>
-        <ClerkProvider>{appShell}</ClerkProvider>
+      <body className={`${inter.variable} ${instrumentSerif.variable} ${geistMono.variable}`}>
+        <ClerkProvider
+          appearance={{
+            variables: {
+              colorPrimary: "#18E299",
+              fontFamily: "Inter, 'Inter Fallback', system-ui, sans-serif",
+            },
+          }}
+        >
+          {appShell}
+        </ClerkProvider>
         <AppToaster />
       </body>
     </html>

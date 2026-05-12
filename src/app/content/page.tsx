@@ -12,6 +12,7 @@ import { getContentWorkspaceState } from "@/lib/db/workspace";
 import { getConnectionsWorkspaceState } from "@/lib/connections/service";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
 import { getFirstRunGuidance } from "@/lib/onboarding/first-run";
+import { getWorkspaceInitials } from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -454,9 +455,20 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
             <form action={createContent} className="content-inline-composer__form">
               <div className="content-inline-composer__header">
                 <div className="content-inline-composer__identity">
-                  <span aria-hidden="true" className="content-inline-composer__avatar">
-                    OO
-                  </span>
+                  {state.status === "ready" && state.workspace.logoMediaAssetId ? (
+                    <img
+                      alt=""
+                      aria-hidden="true"
+                      className="content-inline-composer__avatar-img"
+                      src={`/api/media/${state.workspace.logoMediaAssetId}`}
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="content-inline-composer__avatar">
+                      {state.status === "ready"
+                        ? getWorkspaceInitials(state.workspace.name)
+                        : "W"}
+                    </span>
+                  )}
                   <div className="content-inline-composer__intro">
                     <p className="content-inline-composer__title">Create a new post</p>
                     <p className="content-inline-composer__subtitle">
@@ -644,6 +656,9 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                     </span>
                   </div>
 
+                  <p className="content-library-card__preview">
+                    {getContentPreview(contentItem.body)}
+                  </p>
                   <p className="content-library-card__meta">
                     Edited {formatTimestamp(contentItem.updatedAt)} · {contentItem.variantCount} variant{contentItem.variantCount === 1 ? "" : "s"}
                     {visibleTargets.length > 0 ? (
@@ -702,26 +717,24 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
                 </article>
               )})}
 
-              <article className="content-library-add-card">
-                <div className="content-library-add-card__inner">
-                  <span aria-hidden="true" className="content-library-add-card__plus">
-                    +
-                  </span>
-                  <h3 className="content-library-add-card__title">
-                    {state.items.length === 0
-                      ? firstRunGuidance?.title ?? "Start another post"
-                      : "Start another post"}
-                  </h3>
-                  <p className="content-library-add-card__copy">
-                    {isReadOnly
-                      ? "This workspace is read-only for you. Admins and members can create the next post from their own session."
-                      : state.items.length === 0
-                      ? firstRunGuidance?.copy ??
-                        "Use the inline composer above to capture the next message you want to shape across channels."
-                      : "Use the inline composer above to capture the next message you want to shape across channels."}
-                  </p>
-                </div>
-              </article>
+              {state.items.length === 0 ? (
+                <article className="content-library-add-card">
+                  <div className="content-library-add-card__inner">
+                    <span aria-hidden="true" className="content-library-add-card__plus">
+                      +
+                    </span>
+                    <h3 className="content-library-add-card__title">
+                      {firstRunGuidance?.title ?? "Start your first post"}
+                    </h3>
+                    <p className="content-library-add-card__copy">
+                      {isReadOnly
+                        ? "This workspace is read-only for you. Admins and members can create the next post from their own session."
+                        : firstRunGuidance?.copy ??
+                          "Use the inline composer above to capture the next message you want to shape across channels."}
+                    </p>
+                  </div>
+                </article>
+              ) : null}
             </div>
           )}
         </section>

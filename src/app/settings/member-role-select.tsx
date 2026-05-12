@@ -15,7 +15,7 @@ export function MemberRoleSelect({ action, membershipId, currentRole }: MemberRo
     <form action={action} ref={formRef}>
       <input name="membershipId" type="hidden" value={membershipId} />
       <select
-        className="field__input"
+        className="settings-field__input"
         defaultValue={currentRole}
         name="role"
         onChange={() => formRef.current?.requestSubmit()}
