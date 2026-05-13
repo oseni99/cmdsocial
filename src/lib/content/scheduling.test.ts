@@ -405,3 +405,52 @@ test("acceptSchedulingIntent schedules new targets while reporting duplicate tar
     await db.delete(users).where(eq(users.id, fixture.userId));
   }
 });
+
+test("acceptSchedulingIntent dedupes intra-batch duplicate targets", async () => {
+  const db = getDb();
+  const prefix = `test-scheduling-intrabatch-${Date.now()}`;
+  const fixture = await createSchedulingFixture(prefix);
+  const scheduledFor = new Date(Date.now() + 40 * 60 * 1000);
+  const target = {
+    variantId: fixture.variantId,
+    connectedAccountId: fixture.connectedAccountId,
+    titleSnapshot: null,
+    bodySnapshot: `${prefix} x body`,
+  };
+
+  try {
+    const result = await acceptSchedulingIntent({
+      contentItemId: fixture.contentItemId,
+      scheduledFor,
+      scheduledTimezone: "America/Chicago",
+      targets: [target, target],
+    });
+
+    assert.equal(result.ok, true);
+
+    if (!result.ok) {
+      return;
+    }
+
+    assert.equal(result.createdPublicationCount, 1);
+    assert.equal(result.duplicateTargetCount, 1);
+    assert.deepEqual(result.skippedTargets, [
+      {
+        code: "exact_duplicate",
+        connectedAccountId: fixture.connectedAccountId,
+        variantId: fixture.variantId,
+      },
+    ]);
+  } finally {
+    await db
+      .delete(publications)
+      .where(eq(publications.variantId, fixture.variantId));
+    await db
+      .delete(providerAuthorizations)
+      .where(eq(providerAuthorizations.id, fixture.authorizationId));
+    await db
+      .delete(contentItems)
+      .where(eq(contentItems.id, fixture.contentItemId));
+    await db.delete(users).where(eq(users.id, fixture.userId));
+  }
+});
