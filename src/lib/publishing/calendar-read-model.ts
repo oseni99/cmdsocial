@@ -352,12 +352,20 @@ export function groupCalendarPublications(params: {
 
   // Build days array — include all 7 days of the week
   const days: CalendarDay[] = [];
+  const weekStartParts = getZonedDateParts(weekStart, workspaceTimezone);
 
   for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
-    const dayMs = weekStart.getTime() + dayOffset * 86_400_000;
-    // Approximate — use a reference point in the middle of the day
-    const midDayMs = dayMs + 12 * 3_600_000;
-    const midDay = new Date(midDayMs);
+    // Advance by workspace-local calendar day, not fixed 86_400_000 ms, so
+    // week columns stay aligned when the zone has DST or other non-24h days.
+    const midDay = wallClockToUtc(
+      workspaceTimezone,
+      weekStartParts.year,
+      weekStartParts.month,
+      weekStartParts.day + dayOffset,
+      12,
+      0,
+      0,
+    );
     const dateStr = formatDateString(midDay, workspaceTimezone);
     const items = plannedItemsByDate.get(dateStr) ?? [];
 

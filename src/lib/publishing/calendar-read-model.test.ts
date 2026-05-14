@@ -134,6 +134,29 @@ describe("getCalendarWeekRange", () => {
   });
 });
 
+describe("calendar week column dates", () => {
+  test("steps week columns by workspace wall dates (America/Santiago)", () => {
+    // America/Santiago in 2025 can have local days that are not 24h in UTC; naive +86_400_000
+    // misaligns column keys from publication date keys.
+    const tz = "America/Santiago";
+    const now = new Date("2025-09-07T15:30:00.000Z");
+    const { weekStart, weekEnd } = getCalendarWeekRange(tz, 0, now);
+
+    const result = groupCalendarPublications({
+      rows: [],
+      mediaRows: [],
+      workspaceTimezone: tz,
+      weekStart,
+      weekEnd,
+    });
+
+    assert.deepEqual(
+      result.days.map((day) => day.date),
+      ["2025-09-06", "2025-09-07", "2025-09-08", "2025-09-09", "2025-09-10", "2025-09-11", "2025-09-12"],
+    );
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Workspace scoping and scheduled-only filtering
 // ---------------------------------------------------------------------------
