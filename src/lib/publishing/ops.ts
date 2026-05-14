@@ -269,12 +269,21 @@ export async function getPublicationInspectorState(publicationId: number) {
   };
 }
 
-export async function getGroupedPublicationsState(contentItemId: number, bucket: number) {
+export async function getGroupedPublicationsState(
+  contentItemId: number,
+  bucket: number,
+  options?: { scheduledFor?: string },
+) {
   const workspace = await requireDefaultWorkspace();
   const db = getDb();
 
-  const bucketStart = new Date(bucket * 300_000);
-  const bucketEnd = new Date((bucket + 1) * 300_000);
+  const scheduledForFilter = options?.scheduledFor
+    ? eq(publications.scheduledFor, new Date(options.scheduledFor))
+    : (() => {
+        const bucketStart = new Date(bucket * 300_000);
+        const bucketEnd = new Date((bucket + 1) * 300_000);
+        return between(publications.scheduledFor, bucketStart, bucketEnd);
+      })();
 
   const rows = await db
     .select({
@@ -301,7 +310,7 @@ export async function getGroupedPublicationsState(contentItemId: number, bucket:
       and(
         eq(contentItems.id, contentItemId),
         eq(contentItems.workspaceId, workspace.id),
-        between(publications.scheduledFor, bucketStart, bucketEnd),
+        scheduledForFilter,
       ),
     )
     .orderBy(asc(publications.id));
