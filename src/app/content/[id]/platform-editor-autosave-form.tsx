@@ -65,6 +65,16 @@ type PlatformEditorAutosaveFormProps = {
   initialBody: string;
   initialReviewState: VariantReviewState;
   initialTikTokPhotoMusicMode: "recommended" | "none";
+  initialTikTokPrivacyLevel: string;
+  initialTikTokCommentsEnabled: boolean;
+  tiktokCreatorInfoLoadStates: Record<
+    string,
+    {
+      options: readonly string[];
+      commentDisabled: boolean;
+      error: string | null;
+    }
+  >;
   initialYouTubePrivacyStatus: YouTubePrivacyStatus;
   initialYouTubePlaylistId: string;
   initialYouTubePlaylistConnectedAccountId: number | null;
@@ -490,6 +500,8 @@ function buildSnapshot(
   reviewState: VariantReviewState,
   connectedAccountIds: number[],
   tiktokPhotoMusicMode: TikTokPhotoMusicMode,
+  tiktokPrivacyLevel: string,
+  tiktokCommentsEnabled: boolean,
   youtubePrivacyStatus: YouTubePrivacyStatus,
   youtubePlaylistId: string,
   youtubePlaylistConnectedAccountId: number | null,
@@ -500,6 +512,8 @@ function buildSnapshot(
     reviewState,
     connectedAccountIds: [...connectedAccountIds].sort((left, right) => left - right),
     tiktokPhotoMusicMode,
+    tiktokPrivacyLevel,
+    tiktokCommentsEnabled,
     youtubePrivacyStatus,
     youtubePlaylistId,
     youtubePlaylistConnectedAccountId,
@@ -508,6 +522,16 @@ function buildSnapshot(
 
 function buildPlatformPath(contentItemId: number, platform: EditorPlatform) {
   return `/content/${contentItemId}?platform=${platform}`;
+}
+
+function formatTikTokPrivacyLabel(value: string): string {
+  switch (value) {
+    case "PUBLIC_TO_EVERYONE": return "Public";
+    case "MUTUAL_FOLLOW_FRIENDS": return "Friends";
+    case "FOLLOWER_OF_CREATOR": return "Followers";
+    case "SELF_ONLY": return "Only me";
+    default: return value.replace(/_/g, " ").toLowerCase();
+  }
 }
 
 function getCompactAccountHandle(account: AvailableAccount) {
@@ -751,6 +775,9 @@ export function PlatformEditorAutosaveForm({
   initialBody,
   initialReviewState,
   initialTikTokPhotoMusicMode,
+  initialTikTokPrivacyLevel,
+  initialTikTokCommentsEnabled,
+  tiktokCreatorInfoLoadStates,
   initialYouTubePrivacyStatus,
   initialYouTubePlaylistId,
   initialYouTubePlaylistConnectedAccountId,
@@ -785,6 +812,8 @@ export function PlatformEditorAutosaveForm({
   const [tiktokPhotoMusicMode, setTikTokPhotoMusicMode] = useState<TikTokPhotoMusicMode>(
     initialTikTokPhotoMusicMode,
   );
+  const [tiktokPrivacyLevel, setTikTokPrivacyLevel] = useState(initialTikTokPrivacyLevel);
+  const [tiktokCommentsEnabled, setTikTokCommentsEnabled] = useState(initialTikTokCommentsEnabled);
   const [youtubePrivacyStatus, setYouTubePrivacyStatus] = useState<YouTubePrivacyStatus>(
     initialYouTubePrivacyStatus,
   );
@@ -802,6 +831,8 @@ export function PlatformEditorAutosaveForm({
       initialReviewState,
       initialSelectedConnectedAccountIds,
       initialTikTokPhotoMusicMode,
+      initialTikTokPrivacyLevel,
+      initialTikTokCommentsEnabled,
       initialYouTubePrivacyStatus,
       initialYouTubePlaylistId,
       initialYouTubePlaylistConnectedAccountId,
@@ -839,6 +870,8 @@ export function PlatformEditorAutosaveForm({
         reviewState,
         selectedConnectedAccountIds,
         tiktokPhotoMusicMode,
+        tiktokPrivacyLevel,
+        tiktokCommentsEnabled,
         youtubePrivacyStatus,
         youtubePlaylistId,
         youtubePlaylistConnectedAccountId,
@@ -847,7 +880,9 @@ export function PlatformEditorAutosaveForm({
       body,
       reviewState,
       selectedConnectedAccountIds,
+      tiktokCommentsEnabled,
       tiktokPhotoMusicMode,
+      tiktokPrivacyLevel,
       title,
       youtubePlaylistConnectedAccountId,
       youtubePlaylistId,
@@ -890,6 +925,8 @@ export function PlatformEditorAutosaveForm({
     nextReviewState: VariantReviewState,
     nextConnectedAccountIds: number[],
     nextTikTokPhotoMusicMode: TikTokPhotoMusicMode,
+    nextTikTokPrivacyLevel: string,
+    nextTikTokCommentsEnabled: boolean,
     nextYouTubePrivacyStatus: YouTubePrivacyStatus,
     nextYouTubePlaylistId: string,
     nextYouTubePlaylistConnectedAccountId: number | null,
@@ -901,6 +938,8 @@ export function PlatformEditorAutosaveForm({
         nextReviewState,
         nextConnectedAccountIds,
         nextTikTokPhotoMusicMode,
+        nextTikTokPrivacyLevel,
+        nextTikTokCommentsEnabled,
         nextYouTubePrivacyStatus,
         nextYouTubePlaylistId,
         nextYouTubePlaylistConnectedAccountId,
@@ -951,6 +990,8 @@ export function PlatformEditorAutosaveForm({
         reviewState,
         preferredConnectedAccountIds: selectedConnectedAccountIds,
         tiktokPhotoMusicMode,
+        tiktokPrivacyLevel,
+        tiktokCommentsEnabled,
         youtubePrivacyStatus,
         youtubePlaylistId,
         youtubePlaylistConnectedAccountId,
@@ -1001,6 +1042,41 @@ export function PlatformEditorAutosaveForm({
     youtubePrivacyStatus,
   ]);
 
+  const tiktokAvailablePrivacyOptions = useMemo(() => {
+    if (activePlatform !== "tiktok") return [];
+    const selectedStates = selectedConnectedAccountIds
+      .map((id) => tiktokCreatorInfoLoadStates[String(id)])
+      .filter(Boolean);
+    if (selectedStates.length === 0) return [];
+    if (selectedStates.some((s) => s.error)) return [];
+    const optionSets = selectedStates.map((s) => new Set(s.options));
+    const first = optionSets[0];
+    if (!first) return [];
+    return [...first].filter((opt) => optionSets.every((set) => set.has(opt)));
+  }, [activePlatform, selectedConnectedAccountIds, tiktokCreatorInfoLoadStates]);
+
+  const tiktokCommentDisabledByAccount = useMemo(() => {
+    if (activePlatform !== "tiktok") return false;
+    return selectedConnectedAccountIds.some((id) => {
+      const state = tiktokCreatorInfoLoadStates[String(id)];
+      return state?.commentDisabled === true;
+    });
+  }, [activePlatform, selectedConnectedAccountIds, tiktokCreatorInfoLoadStates]);
+
+  const tiktokCreatorInfoError = useMemo(() => {
+    if (activePlatform !== "tiktok") return null;
+    const errorState = selectedConnectedAccountIds
+      .map((id) => tiktokCreatorInfoLoadStates[String(id)])
+      .find((s) => s?.error);
+    return errorState?.error ?? null;
+  }, [activePlatform, selectedConnectedAccountIds, tiktokCreatorInfoLoadStates]);
+
+  const tiktokCreatorInfoLoading = useMemo(() => {
+    if (activePlatform !== "tiktok") return false;
+    if (selectedConnectedAccountIds.length === 0) return false;
+    return selectedConnectedAccountIds.some((id) => !tiktokCreatorInfoLoadStates[String(id)]);
+  }, [activePlatform, selectedConnectedAccountIds, tiktokCreatorInfoLoadStates]);
+
   const activeYouTubePlaylistAccountId =
     activePlatform === "youtube" && selectedConnectedAccountIds.length === 1
       ? selectedConnectedAccountIds[0] ?? null
@@ -1021,6 +1097,8 @@ export function PlatformEditorAutosaveForm({
       <input name="reviewState" type="hidden" value={reviewState} />
       <input name="status" type="hidden" value="ready" />
       {variantId ? <input name="variantId" type="hidden" value={variantId} /> : null}
+      <input name="tiktokPrivacyLevel" type="hidden" value={tiktokPrivacyLevel} />
+      <input name="tiktokCommentsEnabled" type="hidden" value={tiktokCommentsEnabled ? "on" : "off"} />
       <div className="platform-tabs" role="tablist" aria-label="Platform versions">
         {platformOptions.map((platform) => (
           <Link
@@ -1063,6 +1141,8 @@ export function PlatformEditorAutosaveForm({
                   nextReviewState,
                   selectedConnectedAccountIds,
                   tiktokPhotoMusicMode,
+                  tiktokPrivacyLevel,
+                  tiktokCommentsEnabled,
                   youtubePrivacyStatus,
                   youtubePlaylistId,
                   youtubePlaylistConnectedAccountId,
@@ -1096,6 +1176,8 @@ export function PlatformEditorAutosaveForm({
                     nextReviewState,
                     selectedConnectedAccountIds,
                     tiktokPhotoMusicMode,
+                    tiktokPrivacyLevel,
+                    tiktokCommentsEnabled,
                     youtubePrivacyStatus,
                     youtubePlaylistId,
                     youtubePlaylistConnectedAccountId,
@@ -1124,6 +1206,8 @@ export function PlatformEditorAutosaveForm({
                   nextReviewState,
                   selectedConnectedAccountIds,
                   tiktokPhotoMusicMode,
+                  tiktokPrivacyLevel,
+                  tiktokCommentsEnabled,
                   youtubePrivacyStatus,
                   youtubePlaylistId,
                   youtubePlaylistConnectedAccountId,
@@ -1160,6 +1244,8 @@ export function PlatformEditorAutosaveForm({
                     nextReviewState,
                     selectedConnectedAccountIds,
                     nextMode,
+                    tiktokPrivacyLevel,
+                    tiktokCommentsEnabled,
                     youtubePrivacyStatus,
                     youtubePlaylistId,
                     youtubePlaylistConnectedAccountId,
@@ -1173,6 +1259,79 @@ export function PlatformEditorAutosaveForm({
               <span className="table__subcopy">
                 Photo posts only. Videos keep their original audio.
               </span>
+            </label>
+          ) : null}
+          {activePlatform === "tiktok" ? (
+            <label className="field">
+              <span className="field__label">TikTok privacy</span>
+              {tiktokCreatorInfoError ? (
+                <span className="table__subcopy">{tiktokCreatorInfoError}</span>
+              ) : tiktokCreatorInfoLoading || tiktokAvailablePrivacyOptions.length === 0 ? (
+                <select className="field__input" disabled>
+                  <option>{selectedConnectedAccountIds.length === 0 ? "Select an account first" : "Loading…"}</option>
+                </select>
+              ) : (
+                <select
+                  className="field__input"
+                  name="tiktokPrivacyLevel"
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    const nextReviewState = getEditedReviewState(reviewState);
+                    setTikTokPrivacyLevel(next);
+                    setReviewState(nextReviewState);
+                    updateDirtyState(
+                      title,
+                      body,
+                      nextReviewState,
+                      selectedConnectedAccountIds,
+                      tiktokPhotoMusicMode,
+                      next,
+                      tiktokCommentsEnabled,
+                      youtubePrivacyStatus,
+                      youtubePlaylistId,
+                      youtubePlaylistConnectedAccountId,
+                    );
+                  }}
+                  value={tiktokPrivacyLevel}
+                >
+                  {tiktokAvailablePrivacyOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {formatTikTokPrivacyLabel(opt)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+          ) : null}
+          {activePlatform === "tiktok" && !tiktokCommentDisabledByAccount ? (
+            <label className="field">
+              <span className="field__label">TikTok comments</span>
+              <select
+                className="field__input"
+                name="tiktokCommentsEnabled"
+                onChange={(event) => {
+                  const next = event.target.value === "on";
+                  const nextReviewState = getEditedReviewState(reviewState);
+                  setTikTokCommentsEnabled(next);
+                  setReviewState(nextReviewState);
+                  updateDirtyState(
+                    title,
+                    body,
+                    nextReviewState,
+                    selectedConnectedAccountIds,
+                    tiktokPhotoMusicMode,
+                    tiktokPrivacyLevel,
+                    next,
+                    youtubePrivacyStatus,
+                    youtubePlaylistId,
+                    youtubePlaylistConnectedAccountId,
+                  );
+                }}
+                value={tiktokCommentsEnabled ? "on" : "off"}
+              >
+                <option value="on">Allow comments</option>
+                <option value="off">Disable comments</option>
+              </select>
             </label>
           ) : null}
           {activePlatform === "youtube" ? (
@@ -1197,6 +1356,8 @@ export function PlatformEditorAutosaveForm({
                     nextReviewState,
                     selectedConnectedAccountIds,
                     tiktokPhotoMusicMode,
+                    tiktokPrivacyLevel,
+                    tiktokCommentsEnabled,
                     nextPrivacyStatus,
                     youtubePlaylistId,
                     youtubePlaylistConnectedAccountId,
@@ -1247,6 +1408,8 @@ export function PlatformEditorAutosaveForm({
                         nextReviewState,
                         selectedConnectedAccountIds,
                         tiktokPhotoMusicMode,
+                        tiktokPrivacyLevel,
+                        tiktokCommentsEnabled,
                         youtubePrivacyStatus,
                         nextPlaylistId,
                         nextPlaylistConnectedAccountId,
@@ -1326,6 +1489,8 @@ export function PlatformEditorAutosaveForm({
                             nextReviewState,
                             nextConnectedAccountIds,
                             tiktokPhotoMusicMode,
+                            tiktokPrivacyLevel,
+                            tiktokCommentsEnabled,
                             youtubePrivacyStatus,
                             nextYouTubePlaylistId,
                             shouldKeepPlaylist ? youtubePlaylistConnectedAccountId : nextYouTubePlaylistAccountId,

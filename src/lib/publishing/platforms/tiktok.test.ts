@@ -115,7 +115,7 @@ test("publishes one TikTok video through creator-info, init, and upload", async 
         source_info: Record<string, unknown>;
       };
 
-      assert.equal(parsedBody.post_info.privacy_level, "SELF_ONLY");
+      assert.equal(parsedBody.post_info.privacy_level, "PUBLIC_TO_EVERYONE");
       assert.equal(parsedBody.post_info.title, "TikTok post body");
       assert.equal(parsedBody.post_info.disable_stitch, true);
       assert.equal(parsedBody.post_info.brand_content_toggle, false);
@@ -409,7 +409,7 @@ test("publishes TikTok photo posts through content init and status polling", asy
       assert.equal(parsedBody.media_type, "PHOTO");
       assert.equal(parsedBody.post_info.title, "Photo drop");
       assert.equal(parsedBody.post_info.description, "A TikTok photo post from CMD Social.");
-      assert.equal(parsedBody.post_info.privacy_level, "SELF_ONLY");
+      assert.equal(parsedBody.post_info.privacy_level, "PUBLIC_TO_EVERYONE");
       assert.equal(parsedBody.post_info.auto_add_music, true);
       assert.equal(parsedBody.source_info.source, "PULL_FROM_URL");
       assert.equal(parsedBody.source_info.photo_cover_index, 1);

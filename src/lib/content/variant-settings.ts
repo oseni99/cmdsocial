@@ -8,6 +8,8 @@ export type YouTubePlaylistSelection = {
 export type VariantSettings = {
   reviewState?: VariantReviewState;
   tiktokPhotoAutoAddMusic?: boolean;
+  tiktokPrivacyLevel?: string;
+  tiktokCommentsEnabled?: boolean;
   youtubePrivacyStatus?: YouTubePrivacyStatus;
   youtubePlaylistSelection?: YouTubePlaylistSelection;
 };
@@ -31,6 +33,17 @@ export function normalizeVariantSettings(
 
   if (typeof settings.tiktokPhotoAutoAddMusic === "boolean") {
     normalized.tiktokPhotoAutoAddMusic = settings.tiktokPhotoAutoAddMusic;
+  }
+
+  if (
+    typeof settings.tiktokPrivacyLevel === "string"
+    && settings.tiktokPrivacyLevel.trim().length > 0
+  ) {
+    normalized.tiktokPrivacyLevel = settings.tiktokPrivacyLevel.trim();
+  }
+
+  if (typeof settings.tiktokCommentsEnabled === "boolean") {
+    normalized.tiktokCommentsEnabled = settings.tiktokCommentsEnabled;
   }
 
   if (
@@ -80,6 +93,18 @@ export function getYouTubePrivacyStatus(
   settings: Record<string, unknown> | VariantSettings | null | undefined,
 ): YouTubePrivacyStatus {
   return normalizeVariantSettings(settings).youtubePrivacyStatus ?? "private";
+}
+
+export function getTikTokPrivacyLevel(
+  settings: Record<string, unknown> | VariantSettings | null | undefined,
+): string | null {
+  return normalizeVariantSettings(settings).tiktokPrivacyLevel ?? null;
+}
+
+export function getTikTokCommentsEnabled(
+  settings: Record<string, unknown> | VariantSettings | null | undefined,
+): boolean | null {
+  return normalizeVariantSettings(settings).tiktokCommentsEnabled ?? null;
 }
 
 export function getYouTubePlaylistSelection(

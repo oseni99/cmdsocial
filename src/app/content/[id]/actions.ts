@@ -227,6 +227,8 @@ function getVariantSettings(params: {
   platform: EditablePlatform;
   reviewState?: string | null;
   tiktokPhotoMusicMode?: TikTokPhotoMusicMode | null;
+  tiktokPrivacyLevel?: string | null;
+  tiktokCommentsEnabled?: boolean | null;
   youtubePrivacyStatus?: YouTubePrivacyStatus | null;
   youtubePlaylistId?: string | null;
   youtubePlaylistConnectedAccountId?: number | null;
@@ -241,6 +243,10 @@ function getVariantSettings(params: {
     return {
       reviewState,
       tiktokPhotoAutoAddMusic: params.tiktokPhotoMusicMode !== "none",
+      ...(params.tiktokPrivacyLevel ? { tiktokPrivacyLevel: params.tiktokPrivacyLevel } : {}),
+      ...(typeof params.tiktokCommentsEnabled === "boolean"
+        ? { tiktokCommentsEnabled: params.tiktokCommentsEnabled }
+        : {}),
     };
   }
 
@@ -1029,6 +1035,8 @@ export async function autosaveVariant(input: {
   reviewState?: VariantReviewState;
   preferredConnectedAccountIds: number[];
   tiktokPhotoMusicMode?: TikTokPhotoMusicMode;
+  tiktokPrivacyLevel?: string;
+  tiktokCommentsEnabled?: boolean;
   youtubePrivacyStatus?: YouTubePrivacyStatus;
   youtubePlaylistId?: string;
   youtubePlaylistConnectedAccountId?: number | null;
@@ -1092,6 +1100,8 @@ export async function autosaveVariant(input: {
         platform,
         reviewState: input.reviewState,
         tiktokPhotoMusicMode: input.tiktokPhotoMusicMode,
+        tiktokPrivacyLevel: input.tiktokPrivacyLevel,
+        tiktokCommentsEnabled: input.tiktokCommentsEnabled,
         youtubePrivacyStatus: input.youtubePrivacyStatus,
         youtubePlaylistId: input.youtubePlaylistId,
         youtubePlaylistConnectedAccountId: input.youtubePlaylistConnectedAccountId,
@@ -2098,6 +2108,9 @@ export async function upsertVariant(formData: FormData) {
   const status = parseVariantStatus(readText(formData, "status"));
   const reviewState = getRequestedVariantReviewState(readText(formData, "reviewState"));
   const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
+  const tiktokPrivacyLevel = readText(formData, "tiktokPrivacyLevel") || null;
+  const tiktokCommentsEnabledRaw = readText(formData, "tiktokCommentsEnabled");
+  const tiktokCommentsEnabled = tiktokCommentsEnabledRaw ? tiktokCommentsEnabledRaw === "on" : null;
   const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
   const youtubePlaylistConnectedAccountId = parsePositiveInteger(
@@ -2166,6 +2179,8 @@ export async function upsertVariant(formData: FormData) {
         platform,
         reviewState,
         tiktokPhotoMusicMode,
+        tiktokPrivacyLevel,
+        tiktokCommentsEnabled,
         youtubePrivacyStatus,
         youtubePlaylistId,
         youtubePlaylistConnectedAccountId,
@@ -2265,6 +2280,9 @@ export async function scheduleVariantPublication(formData: FormData) {
   const status = parseVariantStatus(readText(formData, "status"));
   const reviewState = getRequestedVariantReviewState(readText(formData, "reviewState"));
   const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
+  const tiktokPrivacyLevel = readText(formData, "tiktokPrivacyLevel") || null;
+  const tiktokCommentsEnabledRaw = readText(formData, "tiktokCommentsEnabled");
+  const tiktokCommentsEnabled = tiktokCommentsEnabledRaw ? tiktokCommentsEnabledRaw === "on" : null;
   const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
   const youtubePlaylistConnectedAccountId = parsePositiveInteger(
@@ -2333,6 +2351,8 @@ export async function scheduleVariantPublication(formData: FormData) {
         platform,
         reviewState,
         tiktokPhotoMusicMode,
+        tiktokPrivacyLevel,
+        tiktokCommentsEnabled,
         youtubePrivacyStatus,
         youtubePlaylistId,
         youtubePlaylistConnectedAccountId,
@@ -2584,6 +2604,9 @@ export async function scheduleAllPublications(formData: FormData) {
     ? (rawActivePlatform as EditablePlatform)
     : undefined;
   const tiktokPhotoMusicMode = parseTikTokPhotoMusicMode(readText(formData, "tiktokPhotoMusic"));
+  const tiktokPrivacyLevel = readText(formData, "tiktokPrivacyLevel") || null;
+  const tiktokCommentsEnabledRaw = readText(formData, "tiktokCommentsEnabled");
+  const tiktokCommentsEnabled = tiktokCommentsEnabledRaw ? tiktokCommentsEnabledRaw === "on" : null;
   const youtubePrivacyStatus = parseYouTubePrivacyStatus(readText(formData, "youtubePrivacyStatus"));
   const youtubePlaylistId = readText(formData, "youtubePlaylistId");
   const youtubePlaylistConnectedAccountId = parsePositiveInteger(
@@ -2698,6 +2721,8 @@ export async function scheduleAllPublications(formData: FormData) {
           platform: activePlatform,
           reviewState,
           tiktokPhotoMusicMode,
+          tiktokPrivacyLevel,
+          tiktokCommentsEnabled,
           youtubePrivacyStatus,
           youtubePlaylistId,
           youtubePlaylistConnectedAccountId,

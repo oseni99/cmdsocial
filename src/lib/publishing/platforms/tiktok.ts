@@ -6,7 +6,10 @@ import {
   buildSignedPublicationMediaUrl,
   buildSignedTikTokPublicationPhotoUrl,
 } from "@/lib/media/publication-media";
-import { isTikTokPhotoAutoAddMusicEnabled } from "@/lib/content/variant-settings";
+import {
+  isTikTokPhotoAutoAddMusicEnabled,
+  normalizeVariantSettings,
+} from "@/lib/content/variant-settings";
 import { getMediaStorage } from "@/lib/media/storage";
 import { normalizeTikTokVideoForUpload } from "@/lib/media/video-normalization";
 import {
@@ -429,13 +432,20 @@ async function fetchTikTokCreatorInfo(
   );
 }
 
-function pickTikTokPrivacyLevel(creatorInfo: TikTokCreatorInfo) {
+function pickTikTokPrivacyLevel(
+  creatorInfo: TikTokCreatorInfo,
+  savedPrivacyLevel?: string | null,
+) {
   const options = Array.isArray(creatorInfo.privacy_level_options)
     ? creatorInfo.privacy_level_options.filter((value): value is string => typeof value === "string")
     : [];
 
-  if (options.includes("SELF_ONLY")) {
-    return "SELF_ONLY";
+  if (savedPrivacyLevel && options.includes(savedPrivacyLevel)) {
+    return savedPrivacyLevel;
+  }
+
+  if (options.includes("PUBLIC_TO_EVERYONE")) {
+    return "PUBLIC_TO_EVERYONE";
   }
 
   if (options[0]) {
@@ -541,10 +551,16 @@ function buildTikTokPostInfo(
     );
   }
 
+  const settings = normalizeVariantSettings(publication.variantSettings);
+  const disableComment =
+    settings.tiktokCommentsEnabled === false
+      ? true
+      : creatorInfo.comment_disabled === true;
+
   return {
     title,
-    privacy_level: pickTikTokPrivacyLevel(creatorInfo),
-    disable_comment: creatorInfo.comment_disabled === true,
+    privacy_level: pickTikTokPrivacyLevel(creatorInfo, settings.tiktokPrivacyLevel),
+    disable_comment: disableComment,
     disable_duet: creatorInfo.duet_disabled === true,
     disable_stitch: creatorInfo.stitch_disabled === true,
     brand_content_toggle: false,
@@ -575,12 +591,17 @@ function buildTikTokPhotoPostInfo(
 
   const titleSource = publication.variantTitle?.trim() || publication.contentItemTitle?.trim() || null;
   const title = titleSource ? titleSource.slice(0, TIKTOK_MAX_PHOTO_TITLE_LENGTH) : undefined;
+  const settings = normalizeVariantSettings(publication.variantSettings);
+  const disableComment =
+    settings.tiktokCommentsEnabled === false
+      ? true
+      : creatorInfo.comment_disabled === true;
 
   return {
     ...(title ? { title } : {}),
     description,
-    privacy_level: pickTikTokPrivacyLevel(creatorInfo),
-    disable_comment: creatorInfo.comment_disabled === true,
+    privacy_level: pickTikTokPrivacyLevel(creatorInfo, settings.tiktokPrivacyLevel),
+    disable_comment: disableComment,
     auto_add_music: isTikTokPhotoAutoAddMusicEnabled(publication.variantSettings),
     brand_content_toggle: false,
     brand_organic_toggle: false,

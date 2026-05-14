@@ -26,11 +26,17 @@ import {
   type VariantValidationAttachment,
 } from "@/lib/content/variant-validation";
 import {
+  getTikTokCommentsEnabled,
+  getTikTokPrivacyLevel,
   getVariantReviewState,
   getYouTubePrivacyStatus,
   getYouTubePlaylistSelection,
   isTikTokPhotoAutoAddMusicEnabled,
 } from "@/lib/content/variant-settings";
+import {
+  listTikTokCreatorInfo,
+  type TikTokCreatorInfoResult,
+} from "@/lib/connections/tiktok-api";
 import {
   getYouTubePlaylistReconnectMessage,
   hasYouTubePlaylistWriteScope,
@@ -109,6 +115,12 @@ type ContentPageProps = {
 
 type YouTubePlaylistLoadState = {
   options: readonly YouTubePlaylistOption[];
+  error: string | null;
+};
+
+type TikTokCreatorInfoLoadState = {
+  options: readonly string[];
+  commentDisabled: boolean;
   error: string | null;
 };
 
@@ -698,6 +710,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     (account) => account.platform === activePlatform && account.status !== "active",
   ).length;
   const youtubePlaylistOptionsByAccountId = new Map<number, YouTubePlaylistLoadState>();
+  const tiktokCreatorInfoByAccountId = new Map<number, TikTokCreatorInfoLoadState>();
   const activeVariantPublications = activeVariant
     ? (publicationsByVariantId.get(activeVariant.id) ?? [])
     : [];
@@ -794,6 +807,62 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
 
     for (const [connectedAccountId, loadState] of playlistEntries) {
       youtubePlaylistOptionsByAccountId.set(connectedAccountId, loadState);
+    }
+  }
+
+  if (activePlatform === "tiktok" && availableAccounts.length > 0) {
+    const tiktokAccountRows = await db
+      .select({
+        connectedAccountId: connectedAccounts.id,
+        accessToken: providerAuthorizations.accessToken,
+        refreshToken: providerAuthorizations.refreshToken,
+        tokenExpiresAt: providerAuthorizations.tokenExpiresAt,
+        authorizationId: providerAuthorizations.id,
+      })
+      .from(connectedAccounts)
+      .innerJoin(
+        providerAuthorizations,
+        eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
+      )
+      .where(inArray(connectedAccounts.id, availableAccounts.map((account) => account.id)));
+
+    const creatorInfoEntries = await Promise.all(
+      tiktokAccountRows.map(async (accountRow) => {
+        try {
+          const info = await listTikTokCreatorInfo({
+            authorizationId: accountRow.authorizationId,
+            connectedAccountId: accountRow.connectedAccountId,
+            accessToken: accountRow.accessToken,
+            refreshToken: accountRow.refreshToken,
+            tokenExpiresAt: accountRow.tokenExpiresAt,
+          });
+
+          return [
+            accountRow.connectedAccountId,
+            {
+              options: info.privacyLevelOptions,
+              commentDisabled: info.commentDisabled,
+              error: null,
+            },
+          ] as const;
+        } catch (error) {
+          return [
+            accountRow.connectedAccountId,
+            {
+              options: [] as string[],
+              commentDisabled: false,
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Couldn't load TikTok posting options for this account.",
+            },
+          ] as const;
+        }
+      }),
+    );
+
+    for (const [connectedAccountId, loadState] of creatorInfoEntries) {
+      tiktokCreatorInfoByAccountId.set(connectedAccountId, loadState);
     }
   }
 
@@ -1248,6 +1317,9 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                       ? "recommended"
                       : "none"
                   }
+                  initialTikTokPrivacyLevel={getTikTokPrivacyLevel(activeVariant?.settings) ?? "PUBLIC_TO_EVERYONE"}
+                  initialTikTokCommentsEnabled={getTikTokCommentsEnabled(activeVariant?.settings) ?? true}
+                  tiktokCreatorInfoLoadStates={Object.fromEntries(tiktokCreatorInfoByAccountId)}
                   initialYouTubePrivacyStatus={getYouTubePrivacyStatus(activeVariant?.settings)}
                   initialYouTubePlaylistId={activeYouTubePlaylistSelection?.playlistId ?? ""}
                   initialYouTubePlaylistConnectedAccountId={
