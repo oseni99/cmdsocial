@@ -223,50 +223,50 @@ test("history detail falls back to the pause event reason for canceled publicati
   );
 });
 
-test("queue health hint escalates stuck sends when items are stale", () => {
+test("queue health hint escalates stuck delivery when items are stale", () => {
   assert.deepEqual(
     getPublishingQueueHealthHint({
-      overdueScheduled: 0,
-      stalePublishing: 2,
+      claimableNow: 0,
+      staleDelivery: 2,
       activeWorkerCount: 1,
       staleWorkerCount: 0,
     }),
     {
-      title: "Sending looks stuck",
+      title: "Delivery looks stuck",
       copy:
-        "2 posts have been sending for too long. Open Publishing History and review the stuck items before they pile up.",
+        "2 posts have been delivering for too long. Open Publishing History and review the stuck items before they pile up.",
     },
   );
 });
 
-test("queue health hint uses singular stale-send grammar", () => {
+test("queue health hint uses singular stale-delivery grammar", () => {
   assert.deepEqual(
     getPublishingQueueHealthHint({
-      overdueScheduled: 0,
-      stalePublishing: 1,
+      claimableNow: 0,
+      staleDelivery: 1,
       activeWorkerCount: 1,
       staleWorkerCount: 0,
     }),
     {
-      title: "Sending looks stuck",
+      title: "Delivery looks stuck",
       copy:
-        "1 post has been sending for too long. Open Publishing History and review the stuck items before they pile up.",
+        "1 post has been delivering for too long. Open Publishing History and review the stuck items before they pile up.",
     },
   );
 });
 
-test("queue health hint escalates overdue scheduled posts when no worker is active", () => {
+test("queue health hint escalates claimable posts when no worker is active", () => {
   assert.deepEqual(
     getPublishingQueueHealthHint({
-      overdueScheduled: 1,
-      stalePublishing: 0,
+      claimableNow: 1,
+      staleDelivery: 0,
       activeWorkerCount: 0,
       staleWorkerCount: 1,
     }),
     {
-      title: "Scheduled posts are waiting",
+      title: "Scheduled posts are ready for delivery",
       copy:
-        "1 scheduled post is overdue right now. Review the queue and get delivery moving again so these posts can go out.",
+        "1 scheduled post is claimable right now. Review the queue and get delivery moving again so these posts can go out.",
     },
   );
 });
@@ -274,8 +274,8 @@ test("queue health hint escalates overdue scheduled posts when no worker is acti
 test("queue health hint stays quiet when queue health looks normal", () => {
   assert.equal(
     getPublishingQueueHealthHint({
-      overdueScheduled: 0,
-      stalePublishing: 0,
+      claimableNow: 0,
+      staleDelivery: 0,
       activeWorkerCount: 1,
       staleWorkerCount: 0,
     }),
@@ -286,8 +286,8 @@ test("queue health hint stays quiet when queue health looks normal", () => {
 test("queue health hint keeps stale-heartbeat wording user-facing", () => {
   assert.deepEqual(
     getPublishingQueueHealthHint({
-      overdueScheduled: 0,
-      stalePublishing: 0,
+      claimableNow: 0,
+      staleDelivery: 0,
       activeWorkerCount: 0,
       staleWorkerCount: 1,
     }),
