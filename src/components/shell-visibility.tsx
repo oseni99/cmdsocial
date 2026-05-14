@@ -39,6 +39,7 @@ const APP_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/notifications", label: "Notifications", icon: "notifications" },
   { href: "/content", label: "Content", icon: "content" },
+  { href: "/calendar", label: "Calendar", icon: "calendar" },
   { href: "/publishing", label: "Publishing", icon: "publishing" },
   { href: "/connections", label: "Connections", icon: "connections" },
 ] as const;
@@ -50,6 +51,7 @@ function NavIcon({
     | "dashboard"
     | "notifications"
     | "content"
+    | "calendar"
     | "publishing"
     | "connections"
     | "settings";
@@ -108,6 +110,29 @@ function NavIcon({
             strokeLinecap="round"
             strokeWidth="1.5"
           />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg fill="none" viewBox="0 0 20 20">
+          <path
+            d="M5.25 15.25H14.75C15.3023 15.25 15.75 14.8023 15.75 14.25V6.75C15.75 6.19772 15.3023 5.75 14.75 5.75H5.25C4.69772 5.75 4.25 6.19772 4.25 6.75V14.25C4.25 14.8023 4.69772 15.25 5.25 15.25Z"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M6.25 4.75V6.25M13.75 4.75V6.25M4.25 8.5H15.75"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          />
+          <circle cx="8" cy="11" r="0.75" fill="currentColor" />
+          <circle cx="10" cy="11" r="0.75" fill="currentColor" />
+          <circle cx="12" cy="11" r="0.75" fill="currentColor" />
+          <circle cx="8" cy="13.25" r="0.75" fill="currentColor" />
         </svg>
       );
     case "publishing":
@@ -187,6 +212,7 @@ function getWorkspaceRedirectPath(pathname: string) {
     "/dashboard",
     "/notifications",
     "/content",
+    "/calendar",
     "/publishing",
     "/connections",
     "/settings",
