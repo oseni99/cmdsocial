@@ -1,4 +1,4 @@
-import { and, asc, between, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import {
@@ -150,7 +150,7 @@ export function getCalendarWeekRange(
   timezone: string,
   weekOffset: number,
   now: Date = new Date(),
-): { weekStart: Date; weekEnd: Date } {
+): { weekStart: Date; weekEnd: Date; exclusiveWeekEnd: Date } {
   // Find the current day-of-week in workspace timezone
   const nowParts = getZonedDateParts(now, timezone);
   const dayOfWeek = WEEKDAY_TO_INDEX[nowParts.weekday] ?? 0;
@@ -169,18 +169,22 @@ export function getCalendarWeekRange(
     0,
   );
 
-  // Saturday 23:59:59 in workspace timezone
-  const weekEnd = wallClockToUtc(
+  // Following Sunday 00:00:00 — use as an exclusive upper bound for queries so
+  // every sub-second instant through Saturday night stays in-range.
+  const exclusiveWeekEnd = wallClockToUtc(
     timezone,
     nowParts.year,
     nowParts.month,
-    sundayDay + 6,
-    23,
-    59,
-    59,
+    sundayDay + 7,
+    0,
+    0,
+    0,
   );
 
-  return { weekStart, weekEnd };
+  // Inclusive last instant before the next week (for display / metadata).
+  const weekEnd = new Date(exclusiveWeekEnd.getTime() - 1);
+
+  return { weekStart, weekEnd, exclusiveWeekEnd };
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +373,7 @@ export async function getCalendarWeekPublications(params: {
   const { workspaceId, workspaceTimezone, weekOffset = 0 } = params;
   const db = getDb();
 
-  const { weekStart, weekEnd } = getCalendarWeekRange(
+  const { weekStart, weekEnd, exclusiveWeekEnd } = getCalendarWeekRange(
     workspaceTimezone,
     weekOffset,
   );
@@ -396,7 +400,8 @@ export async function getCalendarWeekPublications(params: {
       and(
         eq(connectedAccounts.workspaceId, workspaceId),
         eq(publications.status, "scheduled"),
-        between(publications.scheduledFor, weekStart, weekEnd),
+        gte(publications.scheduledFor, weekStart),
+        lt(publications.scheduledFor, exclusiveWeekEnd),
       ),
     )
     .orderBy(asc(publications.scheduledFor), asc(publications.id));
