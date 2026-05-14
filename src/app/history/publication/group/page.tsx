@@ -197,15 +197,26 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
   const resolvedParams = (await searchParams) ?? {};
   const contentItemIdStr = getParam(resolvedParams, "contentItemId");
   const bucketStr = getParam(resolvedParams, "bucket");
+  const scheduledForStr = getParam(resolvedParams, "scheduledFor");
 
   const contentItemId = Number(contentItemIdStr);
-  const bucket = Number(bucketStr);
 
-  if (!Number.isInteger(contentItemId) || !Number.isInteger(bucket)) {
+  if (!Number.isInteger(contentItemId)) {
     notFound();
   }
 
-  const state = await getGroupedPublicationsState(contentItemId, bucket);
+  const hasScheduledFor = typeof scheduledForStr === "string" && scheduledForStr.length > 0;
+  const bucket = Number(bucketStr);
+
+  if (!hasScheduledFor && !Number.isInteger(bucket)) {
+    notFound();
+  }
+
+  const state = await getGroupedPublicationsState(
+    contentItemId,
+    bucket,
+    hasScheduledFor ? { scheduledFor: scheduledForStr } : undefined,
+  );
 
   if (state.status === "not_found") {
     notFound();
