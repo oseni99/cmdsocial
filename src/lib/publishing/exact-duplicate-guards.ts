@@ -6,6 +6,17 @@ import { publications } from "@/lib/db/schema";
 export const EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT =
   "publications_variant_connected_account_scheduled_for_unique";
 
+/**
+ * Statuses covered by the partial unique index on (variant_id, connected_account_id, scheduled_for).
+ * Must stay aligned with `activeQueueExactDuplicateUnique` in schema and the matching migration.
+ */
+export const EXACT_DUPLICATE_PUBLICATION_INDEX_STATUSES = [
+  "scheduled",
+  "publishing",
+  "reconnect_needed",
+  "failed",
+] as const;
+
 export function isExactDuplicatePublicationConstraintError(error: unknown) {
   if (!error || typeof error !== "object") {
     return false;
@@ -69,6 +80,7 @@ export async function findExistingExactDuplicatePublicationKeys(params: {
     new Set(params.candidates.map((candidate) => candidate.connectedAccountId)),
   );
   const excludePublicationIds = Array.from(new Set(params.excludePublicationIds ?? []));
+  const activeDuplicateStatuses = [...EXACT_DUPLICATE_PUBLICATION_INDEX_STATUSES];
 
   const whereClause =
     excludePublicationIds.length > 0
@@ -76,12 +88,14 @@ export async function findExistingExactDuplicatePublicationKeys(params: {
           inArray(publications.variantId, variantIds),
           inArray(publications.connectedAccountId, connectedAccountIds),
           eq(publications.scheduledFor, params.scheduledFor),
+          inArray(publications.status, activeDuplicateStatuses),
           notInArray(publications.id, excludePublicationIds),
         )
       : and(
           inArray(publications.variantId, variantIds),
           inArray(publications.connectedAccountId, connectedAccountIds),
           eq(publications.scheduledFor, params.scheduledFor),
+          inArray(publications.status, activeDuplicateStatuses),
         );
 
   const rows = await db
