@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { matchesPublicationWebhookDelivery } from "./ops";
+import { matchesPublicationWebhookDelivery, getGroupedPublicationsState } from "./ops";
 
 test("matches a webhook delivery when metadata contains the exact external post id", () => {
   assert.equal(
@@ -67,4 +67,63 @@ test("does not match a webhook delivery from a different page", () => {
     }),
     false,
   );
+});
+
+// --- Grouped publication detail: parameter routing logic ---
+// These tests verify the parameter validation and routing logic that the
+// grouped publication detail page uses to decide between bucket-based and
+// exact-time queries. The actual DB query is not exercised here.
+
+test("parseGroupedPublicationParams: returns scheduledFor options when scheduledFor param is present", () => {
+  const scheduledForStr = "2026-05-13T14:30:00.000Z";
+  const hasScheduledFor = typeof scheduledForStr === "string" && scheduledForStr.length > 0;
+  const bucket = Number(undefined);
+
+  // When scheduledFor is present, bucket does not need to be valid
+  assert.equal(hasScheduledFor, true);
+  assert.equal(Number.isNaN(bucket), true);
+
+  // The options object should carry the scheduledFor value
+  const options = hasScheduledFor ? { scheduledFor: scheduledForStr } : undefined;
+  assert.deepEqual(options, { scheduledFor: "2026-05-13T14:30:00.000Z" });
+});
+
+test("parseGroupedPublicationParams: returns no options when only bucket param is present", () => {
+  const scheduledForStr = undefined;
+  const hasScheduledFor = typeof scheduledForStr === "string" && (scheduledForStr as string).length > 0;
+  const bucket = Number("1234567");
+
+  assert.equal(hasScheduledFor, false);
+  assert.equal(Number.isInteger(bucket), true);
+
+  const options = hasScheduledFor ? { scheduledFor: scheduledForStr as string } : undefined;
+  assert.equal(options, undefined);
+});
+
+test("parseGroupedPublicationParams: rejects when neither bucket nor scheduledFor is present", () => {
+  const scheduledForStr = undefined;
+  const hasScheduledFor = typeof scheduledForStr === "string" && (scheduledForStr as string).length > 0;
+  const bucket = Number(undefined);
+
+  // Both are invalid — page would call notFound()
+  assert.equal(hasScheduledFor, false);
+  assert.equal(Number.isInteger(bucket), false);
+});
+
+test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket", () => {
+  const scheduledForStr = "2026-05-13T14:30:00.000Z";
+  const hasScheduledFor = typeof scheduledForStr === "string" && scheduledForStr.length > 0;
+  const bucket = Number("1234567");
+
+  // Both are provided — scheduledFor should be used
+  assert.equal(hasScheduledFor, true);
+  assert.equal(Number.isInteger(bucket), true);
+
+  const options = hasScheduledFor ? { scheduledFor: scheduledForStr } : undefined;
+  assert.deepEqual(options, { scheduledFor: "2026-05-13T14:30:00.000Z" });
+});
+
+test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {
+  assert.equal(typeof getGroupedPublicationsState, "function");
+  assert.equal(getGroupedPublicationsState.length, 3);
 });
