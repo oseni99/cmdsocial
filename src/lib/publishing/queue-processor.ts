@@ -1,15 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  or,
-} from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
 import { normalizeVariantSettings } from "@/lib/content/variant-settings";
@@ -19,10 +8,7 @@ import {
   RetryablePublishError,
 } from "@/lib/publishing/errors";
 import { getPublicationValidationIssues } from "@/lib/content/variant-validation";
-import {
-  getPreparationLeadThreshold,
-  isEligibleForEarlyPreparation,
-} from "@/lib/publishing/early-preparation-policy";
+import { claimDuePublications } from "@/lib/publishing/claim-eligibility";
 import { getPublicationSlaDecision } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import { getPublishingAdapter } from "@/lib/publishing/platforms";
@@ -55,7 +41,6 @@ export { getNextAttemptNumber } from "@/lib/publishing/publish-attempt-ledger";
 const MAX_RETRY_COUNT = 3;
 const RETRY_DELAYS_MINUTES = [5, 15, 60];
 const RATE_LIMIT_RETRY_DELAYS_MINUTES = [15, 30, 60];
-const STALE_CLAIM_MINUTES = 15;
 const DEFAULT_PROCESS_CONCURRENCY = 3;
 
 export type PublicationProcessResult = {
@@ -102,202 +87,6 @@ function getRetryDelayMs(retryCount: number, errorCode?: string | null) {
     : RETRY_DELAYS_MINUTES;
   const delayMinutes = retryDelays[Math.min(retryCount, retryDelays.length - 1)];
   return delayMinutes * 60 * 1000;
-}
-
-async function claimDuePublicationIds(limit: number, workerId: string) {
-  const db = getDb();
-  const now = new Date();
-  const staleThreshold = new Date(now.getTime() - STALE_CLAIM_MINUTES * 60 * 1000);
-  const preparationLeadThreshold = getPreparationLeadThreshold(now);
-
-  const dueRows = await db
-    .select({
-      id: publications.id,
-    })
-    .from(publications)
-    .where(
-      or(
-        and(
-          eq(publications.status, "scheduled"),
-          isNull(publications.processingStartedAt),
-          or(
-            and(isNull(publications.nextRetryAt), lte(publications.scheduledFor, preparationLeadThreshold)),
-            and(isNotNull(publications.nextRetryAt), lte(publications.nextRetryAt, now)),
-          ),
-        ),
-        and(eq(publications.status, "publishing"), lte(publications.processingStartedAt, staleThreshold)),
-      ),
-    )
-    .orderBy(asc(publications.nextRetryAt), asc(publications.scheduledFor))
-    .limit(limit);
-
-  if (dueRows.length === 0) {
-    return [];
-  }
-
-  const claimedIds: number[] = [];
-  const claimedConnectedAccountIds = new Set<number>();
-
-  const duePublicationRows = await db
-    .select({
-      id: publications.id,
-      connectedAccountId: publications.connectedAccountId,
-      status: publications.status,
-      scheduledFor: publications.scheduledFor,
-      nextRetryAt: publications.nextRetryAt,
-      preparedAt: publications.preparedAt,
-      variantPlatform: variants.platform,
-    })
-    .from(publications)
-    .innerJoin(variants, eq(variants.id, publications.variantId))
-    .where(inArray(publications.id, dueRows.map((row) => row.id)));
-
-  const duePublicationMediaRows = await db
-    .select({
-      publicationId: publicationMedia.publicationId,
-      kind: publicationMedia.kind,
-    })
-    .from(publicationMedia)
-    .where(inArray(publicationMedia.publicationId, dueRows.map((row) => row.id)));
-
-  const dueRowsById = new Map(duePublicationRows.map((row) => [row.id, row]));
-  const publicationsWithVideo = new Set(
-    duePublicationMediaRows
-      .filter((row) => row.kind === "video")
-      .map((row) => row.publicationId),
-  );
-  const dueConnectedAccountIds = [...new Set(duePublicationRows.map((row) => row.connectedAccountId))];
-
-  const cooledDownAccountRows =
-    dueConnectedAccountIds.length > 0
-      ? await db
-          .select({
-            connectedAccountId: publications.connectedAccountId,
-          })
-          .from(publications)
-          .where(
-            and(
-              inArray(publications.connectedAccountId, dueConnectedAccountIds),
-              eq(publications.status, "scheduled"),
-              isNotNull(publications.nextRetryAt),
-              gt(publications.nextRetryAt, now),
-            ),
-          )
-      : [];
-
-  const cooledDownConnectedAccountIds = new Set(
-    cooledDownAccountRows.map((row) => row.connectedAccountId),
-  );
-
-  for (const row of dueRows) {
-    const duePublication = dueRowsById.get(row.id);
-
-    if (!duePublication) {
-      continue;
-    }
-
-    const isDueForPublish =
-      (duePublication.nextRetryAt && duePublication.nextRetryAt <= now)
-      || (!duePublication.nextRetryAt && duePublication.scheduledFor <= now);
-    const eligibleForEarlyPreparation =
-      duePublication.status === "scheduled"
-      && isEligibleForEarlyPreparation({
-        scheduledFor: duePublication.scheduledFor,
-        preparedAt: duePublication.preparedAt,
-        platform: duePublication.variantPlatform,
-        hasVideo: publicationsWithVideo.has(duePublication.id),
-        now,
-      });
-
-    if (!isDueForPublish && !eligibleForEarlyPreparation) {
-      continue;
-    }
-
-    if (claimedConnectedAccountIds.has(duePublication.connectedAccountId)) {
-      continue;
-    }
-
-    if (
-      duePublication.status === "scheduled" &&
-      cooledDownConnectedAccountIds.has(duePublication.connectedAccountId)
-    ) {
-      continue;
-    }
-
-    const activePublicationRows = await db
-      .select({
-        id: publications.id,
-      })
-      .from(publications)
-      .where(
-        and(
-          eq(publications.connectedAccountId, duePublication.connectedAccountId),
-          eq(publications.status, "publishing"),
-          isNotNull(publications.processingStartedAt),
-          gte(publications.processingStartedAt, staleThreshold),
-        ),
-      )
-      .limit(1);
-
-    if (activePublicationRows[0] && activePublicationRows[0].id !== row.id) {
-      continue;
-    }
-
-    const claimed = await db
-      .update(publications)
-      .set({
-        status: "publishing",
-        processingStartedAt: now,
-        processingWorkerId: workerId,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(publications.id, row.id),
-          or(
-            and(
-              eq(publications.status, "scheduled"),
-              isNull(publications.processingStartedAt),
-              eq(publications.id, row.id),
-            ),
-            and(
-              eq(publications.status, "publishing"),
-              lte(publications.processingStartedAt, staleThreshold),
-              eq(publications.id, row.id),
-            ),
-          ),
-        )
-      )
-      .returning({ id: publications.id });
-
-    if (claimed[0]) {
-      claimedIds.push(claimed[0].id);
-      claimedConnectedAccountIds.add(duePublication.connectedAccountId);
-      await appendPublicationEvent({
-        publicationId: claimed[0].id,
-        fromStatus: duePublication.status as
-          | "scheduled"
-          | "publishing"
-          | "published"
-          | "failed"
-          | "reconnect_needed"
-          | "canceled",
-        toStatus: "publishing",
-        reasonCode:
-          duePublication.status === "publishing"
-            ? "worker_reclaimed_stale_publication"
-            : "worker_claimed_publication",
-        reasonMessage:
-          duePublication.status === "publishing"
-            ? "The worker reclaimed a stale in-flight publication."
-            : "The worker claimed the scheduled publication for processing.",
-        actorType: "worker",
-        actorId: workerId,
-      });
-    }
-  }
-
-  return claimedIds;
 }
 
 async function loadClaimedPublication(publicationId: number) {
@@ -899,7 +688,8 @@ export async function processDuePublications({
   workerId?: string;
   concurrency?: number;
 } = {}): Promise<QueueRunSummary> {
-  const claimedIds = await claimDuePublicationIds(limit, workerId);
+  const claimed = await claimDuePublications(limit, workerId);
+  const claimedIds = claimed.map((c) => c.publicationId);
   const results = await processClaimedPublicationsWithConcurrency({
     claimedIds,
     workerId,
@@ -908,7 +698,7 @@ export async function processDuePublications({
 
   return {
     workerId,
-    claimed: claimedIds.length,
+    claimed: claimed.length,
     published: results.filter((result) => result.result === "published").length,
     retryScheduled: results.filter((result) => result.result === "retry_scheduled").length,
     failed: results.filter((result) => result.result === "failed").length,
