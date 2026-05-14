@@ -23,6 +23,7 @@ import {
 import {
   findExistingExactDuplicatePublicationKeys,
   getExactDuplicatePublicationKey,
+  isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
 import { convertWorkspaceWallClockToUtc } from "@/lib/scheduling/timezone";
 
@@ -58,7 +59,7 @@ export type SchedulingIntentResult =
     }
   | {
       ok: false;
-      code: "no_targets" | "all_targets_duplicate";
+      code: "no_targets" | "all_targets_duplicate" | "scheduling_conflict";
       duplicateTargetCount: number;
       skippedTargets: Array<{
         code: "exact_duplicate";
@@ -210,14 +211,41 @@ export async function acceptSchedulingIntent(
     };
   }
 
+  const seenInBatch = new Set<string>();
+  const intraBatchSkipped: Array<{
+    code: "exact_duplicate";
+    connectedAccountId: number;
+    variantId: number;
+  }> = [];
+  const uniqueTargets: SchedulingTarget[] = [];
+
+  for (const target of input.targets) {
+    const batchKey = getExactDuplicatePublicationKey({
+      variantId: target.variantId,
+      connectedAccountId: target.connectedAccountId,
+    });
+
+    if (seenInBatch.has(batchKey)) {
+      intraBatchSkipped.push({
+        code: "exact_duplicate",
+        connectedAccountId: target.connectedAccountId,
+        variantId: target.variantId,
+      });
+      continue;
+    }
+
+    seenInBatch.add(batchKey);
+    uniqueTargets.push(target);
+  }
+
   const existingPublicationKeys = await findExistingExactDuplicatePublicationKeys({
-    candidates: input.targets.map((target) => ({
+    candidates: uniqueTargets.map((target) => ({
       variantId: target.variantId,
       connectedAccountId: target.connectedAccountId,
     })),
     scheduledFor: input.scheduledFor,
   });
-  const skippedTargets = input.targets
+  const skippedTargetsFromDb = uniqueTargets
     .filter((target) =>
       existingPublicationKeys.has(
         getExactDuplicatePublicationKey({
@@ -231,7 +259,8 @@ export async function acceptSchedulingIntent(
       connectedAccountId: target.connectedAccountId,
       variantId: target.variantId,
     }));
-  const acceptedTargets = input.targets.filter(
+  const skippedTargets = [...intraBatchSkipped, ...skippedTargetsFromDb];
+  const acceptedTargets = uniqueTargets.filter(
     (target) =>
       !existingPublicationKeys.has(
         getExactDuplicatePublicationKey({
@@ -299,50 +328,63 @@ export async function acceptSchedulingIntent(
     }),
   }));
 
-  const createdPublications = await db.transaction(async (tx) => {
-    const insertedPublications = await tx
-      .insert(publications)
-      .values(publicationValues)
-      .returning({
-        id: publications.id,
-        variantId: publications.variantId,
-        connectedAccountId: publications.connectedAccountId,
+  try {
+    const createdPublications = await db.transaction(async (tx) => {
+      const insertedPublications = await tx
+        .insert(publications)
+        .values(publicationValues)
+        .returning({
+          id: publications.id,
+          variantId: publications.variantId,
+          connectedAccountId: publications.connectedAccountId,
+        });
+
+      const publicationMediaValues = buildPublicationMediaSnapshotRows({
+        publications: insertedPublications,
+        mediaModeByVariantId,
+        sourcesByVariant,
+        contentMediaSources,
       });
 
-    const publicationMediaValues = buildPublicationMediaSnapshotRows({
-      publications: insertedPublications,
-      mediaModeByVariantId,
-      sourcesByVariant,
-      contentMediaSources,
+      if (publicationMediaValues.length > 0) {
+        await tx.insert(publicationMedia).values(publicationMediaValues);
+      }
+
+      await appendPublicationEvents(
+        tx,
+        insertedPublications.map((publication) => ({
+          publicationId: publication.id,
+          fromStatus: null,
+          toStatus: "scheduled" as const,
+          reasonCode: "publication_scheduled",
+          reasonMessage: "Publication created and queued for the requested publish time.",
+          actorType: "user" as const,
+          metadata: {
+            variantId: publication.variantId,
+          },
+        })),
+      );
+
+      return insertedPublications;
     });
 
-    if (publicationMediaValues.length > 0) {
-      await tx.insert(publicationMedia).values(publicationMediaValues);
+    return {
+      ok: true,
+      createdPublicationCount: createdPublications.length,
+      createdPublications,
+      duplicateTargetCount: skippedTargets.length,
+      skippedTargets,
+    };
+  } catch (error) {
+    if (isExactDuplicatePublicationConstraintError(error)) {
+      return {
+        ok: false,
+        code: "scheduling_conflict",
+        duplicateTargetCount: 0,
+        skippedTargets: [],
+      };
     }
 
-    await appendPublicationEvents(
-      tx,
-      insertedPublications.map((publication) => ({
-        publicationId: publication.id,
-        fromStatus: null,
-        toStatus: "scheduled" as const,
-        reasonCode: "publication_scheduled",
-        reasonMessage: "Publication created and queued for the requested publish time.",
-        actorType: "user" as const,
-        metadata: {
-          variantId: publication.variantId,
-        },
-      })),
-    );
-
-    return insertedPublications;
-  });
-
-  return {
-    ok: true,
-    createdPublicationCount: createdPublications.length,
-    createdPublications,
-    duplicateTargetCount: skippedTargets.length,
-    skippedTargets,
-  };
+    throw error;
+  }
 }
