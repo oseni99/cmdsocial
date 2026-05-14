@@ -87,7 +87,7 @@ export default async function PublicationInspectorPage({
             <p className="publishing-page__eyebrow">Internal Ops</p>
             <h1>Publication inspector</h1>
             <p className="publishing-page__intro">
-              Publication #{publicationId} was not found in the default workspace.
+              Publication #{publicationId} was not found in your active workspace.
             </p>
             <Link className="publishing-page__primary-link" href="/publishing">
               Back to Publishing

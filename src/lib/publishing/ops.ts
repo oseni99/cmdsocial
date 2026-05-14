@@ -1,7 +1,7 @@
 import { and, asc, between, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
+import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import {
   connectedAccounts,
   contentItems,
@@ -117,7 +117,7 @@ export function matchesPublicationWebhookDelivery(params: {
 }
 
 export async function getPublicationInspectorState(publicationId: number) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
 
   const publicationRows = await db
@@ -274,7 +274,7 @@ export async function getGroupedPublicationsState(
   bucket: number,
   options?: { scheduledFor?: string },
 ) {
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
 
   const scheduledForFilter = options?.scheduledFor
