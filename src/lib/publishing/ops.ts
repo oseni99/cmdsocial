@@ -269,6 +269,16 @@ export async function getPublicationInspectorState(publicationId: number) {
   };
 }
 
+export function parsePublicationGroupScheduledFor(raw: string | undefined): Date | null {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) {
+    return null;
+  }
+
+  const parsed = new Date(trimmed);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
 export async function getGroupedPublicationsState(
   contentItemId: number,
   bucket: number,
@@ -277,13 +287,25 @@ export async function getGroupedPublicationsState(
   const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
 
-  const scheduledForFilter = options?.scheduledFor
-    ? eq(publications.scheduledFor, new Date(options.scheduledFor))
-    : (() => {
-        const bucketStart = new Date(bucket * 300_000);
-        const bucketEnd = new Date((bucket + 1) * 300_000);
-        return between(publications.scheduledFor, bucketStart, bucketEnd);
-      })();
+  const wantsExactScheduledFor =
+    typeof options?.scheduledFor === "string" && options.scheduledFor.trim().length > 0;
+
+  let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between>;
+
+  if (wantsExactScheduledFor) {
+    const scheduledAt = parsePublicationGroupScheduledFor(options?.scheduledFor);
+    if (!scheduledAt) {
+      return { status: "not_found" as const, workspace };
+    }
+    scheduledForFilter = eq(publications.scheduledFor, scheduledAt);
+  } else {
+    const bucketStart = new Date(bucket * 300_000);
+    const bucketEnd = new Date((bucket + 1) * 300_000);
+    if (!Number.isFinite(bucketStart.getTime()) || !Number.isFinite(bucketEnd.getTime())) {
+      return { status: "not_found" as const, workspace };
+    }
+    scheduledForFilter = between(publications.scheduledFor, bucketStart, bucketEnd);
+  }
 
   const rows = await db
     .select({
