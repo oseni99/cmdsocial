@@ -2557,6 +2557,17 @@ export async function scheduleVariantPublication(formData: FormData) {
   }
 
   if (!schedulingResult.ok) {
+    if (schedulingResult.code === "scheduling_conflict") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message: `Saved your ${platformLabel} version. That post is already scheduled for one of the selected accounts at that exact time, possibly from another tab or request. Refresh the page to see the latest schedule.`,
+          form: "schedule",
+          platform,
+        }),
+      );
+    }
+
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
@@ -3060,6 +3071,18 @@ export async function scheduleAllPublications(formData: FormData) {
   }
 
   if (!schedulingResult.ok) {
+    if (schedulingResult.code === "scheduling_conflict") {
+      redirect(
+        buildContentPath(contentItemId, {
+          feedback: "error",
+          message:
+            "One or more publications conflicted with another schedule at the same moment (for example, a double submit or another tab). Refresh the page to see what was scheduled, then try again if anything is missing.",
+          form: "scheduleAll",
+          platform: activePlatform,
+        }),
+      );
+    }
+
     redirect(
       buildContentPath(contentItemId, {
         feedback: "error",
