@@ -4,7 +4,10 @@ import { CalendarWeekView } from "./calendar-week-view";
 import { getCurrentSession } from "@/lib/auth/session";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import { buildSignedPublicationMediaPath } from "@/lib/media/publication-media";
-import { getCalendarWeekPublications } from "@/lib/publishing/calendar-read-model";
+import {
+  getCalendarWeekPublications,
+  parseCalendarWeekOffset,
+} from "@/lib/publishing/calendar-read-model";
 import { canWriteWorkspace } from "@/lib/workspaces/settings";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
 
@@ -55,7 +58,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const workspace = await requireCurrentUserWorkspaceAccess();
   const resolvedParams = (await searchParams) ?? {};
   const weekParam = getSingleSearchParam(resolvedParams, "week");
-  const weekOffset = Math.max(0, Math.floor(Number(weekParam) || 0));
+  const weekOffset = parseCalendarWeekOffset(weekParam);
 
   const calendarWeek = await getCalendarWeekPublications({
     workspaceId: workspace.id,

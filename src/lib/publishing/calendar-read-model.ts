@@ -146,6 +146,21 @@ function wallClockToUtc(
   return new Date(utcMs);
 }
 
+/** Upper bound for ?week= navigation to avoid invalid Date / RangeError from huge offsets. */
+export const MAX_CALENDAR_WEEK_OFFSET = 520;
+
+/**
+ * Parse the calendar `week` search param into a safe non-negative offset (capped).
+ * Rejects non-finite values so `?week=Infinity` or extremely large integers cannot crash Intl.
+ */
+export function parseCalendarWeekOffset(weekParam: string | undefined): number {
+  const n = Number(weekParam);
+  if (!Number.isFinite(n) || n < 0) {
+    return 0;
+  }
+  return Math.min(Math.floor(n), MAX_CALENDAR_WEEK_OFFSET);
+}
+
 export function getCalendarWeekRange(
   timezone: string,
   weekOffset: number,
