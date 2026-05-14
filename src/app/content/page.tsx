@@ -400,14 +400,9 @@ export default async function ContentListPage({ searchParams }: ContentListPageP
   return (
     <main>
       <div className="shell workspace-page content-library-page">
-        <nav aria-label="Breadcrumb" className="content-library-breadcrumb">
-          <span>Workspace</span>
-          <span aria-hidden="true">›</span>
-          <span>Content</span>
-        </nav>
-
         <header className="content-library-header">
           <div className="content-library-header__copy">
+            <p className="content-library-header__eyebrow">Content library</p>
             <h1 className="content-library-header__title">
               {isReadOnly ? "Content review" : "Content"}
             </h1>

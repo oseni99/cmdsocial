@@ -1079,6 +1079,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       <div className="shell workspace-page">
         <section className="section-header content-detail-header">
           <div className="section-header__copy">
+            <p className="content-detail-header__eyebrow">Editor</p>
             <h1 className="section-header__title content-detail-header__title">
               {isReadOnly ? "Post details" : "Edit Post"}
             </h1>
