@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { matchesPublicationWebhookDelivery, getGroupedPublicationsState } from "./ops";
+import {
+  matchesPublicationWebhookDelivery,
+  getGroupedPublicationsState,
+  parsePublicationGroupScheduledFor,
+} from "./ops";
 
 test("matches a webhook delivery when metadata contains the exact external post id", () => {
   assert.equal(
@@ -126,4 +130,18 @@ test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket",
 test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {
   assert.equal(typeof getGroupedPublicationsState, "function");
   assert.equal(getGroupedPublicationsState.length, 3);
+});
+
+test("parsePublicationGroupScheduledFor returns a Date for valid ISO strings", () => {
+  const parsed = parsePublicationGroupScheduledFor("2026-05-13T14:30:00.000Z");
+  assert.ok(parsed);
+  assert.equal(parsed!.toISOString(), "2026-05-13T14:30:00.000Z");
+});
+
+test("parsePublicationGroupScheduledFor returns null for invalid or empty input", () => {
+  assert.equal(parsePublicationGroupScheduledFor(undefined), null);
+  assert.equal(parsePublicationGroupScheduledFor(""), null);
+  assert.equal(parsePublicationGroupScheduledFor("   "), null);
+  assert.equal(parsePublicationGroupScheduledFor("not-a-date"), null);
+  assert.equal(parsePublicationGroupScheduledFor("false"), null);
 });
