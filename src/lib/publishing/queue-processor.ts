@@ -1,7 +1,6 @@
 import {
   and,
   asc,
-  desc,
   eq,
   gt,
   gte,
@@ -11,7 +10,6 @@ import {
   lte,
   or,
 } from "drizzle-orm";
-import { createHash } from "node:crypto";
 
 import { getDb } from "@/lib/db/client";
 import { normalizeVariantSettings } from "@/lib/content/variant-settings";
@@ -28,25 +26,37 @@ import {
 import { getPublicationSlaDecision } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import { getPublishingAdapter } from "@/lib/publishing/platforms";
-import type { PublishablePublication } from "@/lib/publishing/platforms/types";
+import {
+  buildReceiptPayload,
+  createRunningAttempt,
+  deleteAttempt,
+  getLatestAttempt,
+  getNextAttemptNumber,
+  inspectStaleAttempt,
+  markAttemptComplete,
+  storeAttemptPublishReceipt,
+  storeAttemptPublishStarted,
+} from "@/lib/publishing/publish-attempt-ledger";
+import type {
+  PublishablePublication,
+  PublishResult,
+} from "@/lib/publishing/platforms/types";
 import {
   connectedAccounts,
   contentItems,
   publicationMedia,
   publications,
-  publishAttempts,
   providerAuthorizations,
   variants,
 } from "@/lib/db/schema";
-import type { PublishResult } from "@/lib/publishing/platforms/types";
+
+export { getNextAttemptNumber } from "@/lib/publishing/publish-attempt-ledger";
 
 const MAX_RETRY_COUNT = 3;
 const RETRY_DELAYS_MINUTES = [5, 15, 60];
 const RATE_LIMIT_RETRY_DELAYS_MINUTES = [15, 30, 60];
 const STALE_CLAIM_MINUTES = 15;
 const DEFAULT_PROCESS_CONCURRENCY = 3;
-const PUBLISH_RECEIPT_FLAG = "cmdSocialPublishReceipt";
-const PUBLISH_STARTED_FLAG = "cmdSocialPublishStarted";
 
 export type PublicationProcessResult = {
   publicationId: number;
@@ -92,13 +102,6 @@ function getRetryDelayMs(retryCount: number, errorCode?: string | null) {
     : RETRY_DELAYS_MINUTES;
   const delayMinutes = retryDelays[Math.min(retryCount, retryDelays.length - 1)];
   return delayMinutes * 60 * 1000;
-}
-
-export function getNextAttemptNumber(params: {
-  retryCount: number;
-  latestAttemptNumber: number | null;
-}) {
-  return Math.max(params.retryCount, params.latestAttemptNumber ?? 0) + 1;
 }
 
 async function claimDuePublicationIds(limit: number, workerId: string) {
@@ -371,113 +374,6 @@ async function loadClaimedPublication(publicationId: number) {
   };
 }
 
-async function getLatestAttempt(publicationId: number) {
-  const db = getDb();
-  const rows = await db
-    .select({
-      id: publishAttempts.id,
-      attemptNumber: publishAttempts.attemptNumber,
-      result: publishAttempts.result,
-      platformResponse: publishAttempts.platformResponse,
-      finishedAt: publishAttempts.finishedAt,
-    })
-    .from(publishAttempts)
-    .where(eq(publishAttempts.publicationId, publicationId))
-    .orderBy(desc(publishAttempts.attemptNumber))
-    .limit(1);
-
-  return rows[0] ?? null;
-}
-
-function buildStoredPublishReceipt(result: PublishResult) {
-  return {
-    [PUBLISH_RECEIPT_FLAG]: true,
-    externalPostId: result.externalPostId,
-    providerResponse: result.platformResponse,
-  } satisfies Record<string, unknown>;
-}
-
-function buildPublicationPublishKey(publication: PublishablePublication) {
-  return createHash("sha256")
-    .update(
-      JSON.stringify({
-        publicationId: publication.publicationId,
-        platform: publication.variantPlatform,
-        connectedAccountId: publication.connectedAccountId,
-        connectedAccountPlatformAccountId: publication.connectedAccountPlatformAccountId,
-      }),
-    )
-    .digest("hex");
-}
-
-function buildStoredPublishStartedMarker(params: {
-  publication: PublishablePublication;
-  workerId: string;
-  startedAt: Date;
-}) {
-  return {
-    [PUBLISH_STARTED_FLAG]: true,
-    publishKey: buildPublicationPublishKey(params.publication),
-    workerId: params.workerId,
-    startedAt: params.startedAt.toISOString(),
-  } satisfies Record<string, unknown>;
-}
-
-function readStoredPublishReceipt(
-  platformResponse: Record<string, unknown> | null,
-): PublishResult | null {
-  if (!platformResponse || platformResponse[PUBLISH_RECEIPT_FLAG] !== true) {
-    return null;
-  }
-
-  const externalPostId = platformResponse.externalPostId;
-  const providerResponse = platformResponse.providerResponse;
-
-  if (typeof externalPostId !== "string" || externalPostId.length === 0) {
-    return null;
-  }
-
-  if (
-    providerResponse !== null &&
-    providerResponse !== undefined &&
-    (typeof providerResponse !== "object" || Array.isArray(providerResponse))
-  ) {
-    return null;
-  }
-
-  return {
-    externalPostId,
-    platformResponse: (providerResponse as Record<string, unknown> | null | undefined) ?? null,
-  };
-}
-
-function readStoredPublishStartedMarker(platformResponse: Record<string, unknown> | null) {
-  if (!platformResponse || platformResponse[PUBLISH_STARTED_FLAG] !== true) {
-    return null;
-  }
-
-  const publishKey = platformResponse.publishKey;
-  const workerId = platformResponse.workerId;
-  const startedAt = platformResponse.startedAt;
-
-  if (
-    typeof publishKey !== "string"
-    || publishKey.length === 0
-    || typeof workerId !== "string"
-    || workerId.length === 0
-    || typeof startedAt !== "string"
-    || startedAt.length === 0
-  ) {
-    return null;
-  }
-
-  return {
-    publishKey,
-    workerId,
-    startedAt,
-  };
-}
-
 function validatePublicationBeforePublish(publication: PublishablePublication) {
   if (publication.variantPlatform !== publication.connectedAccountPlatform) {
     throw new PermanentPublishError(
@@ -501,65 +397,6 @@ function validatePublicationBeforePublish(publication: PublishablePublication) {
       "variant_validation_failed",
     );
   }
-}
-
-async function markAttemptComplete(
-  attemptId: number,
-  values: {
-    result:
-      | "success"
-      | "retry_scheduled"
-      | "failed"
-      | "reconnect_needed"
-      | "skipped";
-    errorCode?: string | null;
-    errorMessage?: string | null;
-    platformResponse?: Record<string, unknown> | null;
-  },
-) {
-  const db = getDb();
-
-  await db
-    .update(publishAttempts)
-    .set({
-      result: values.result,
-      errorCode: values.errorCode ?? null,
-      errorMessage: values.errorMessage ?? null,
-      platformResponse: values.platformResponse ?? null,
-      finishedAt: new Date(),
-    })
-    .where(eq(publishAttempts.id, attemptId));
-}
-
-async function storeAttemptPublishReceipt(attemptId: number, receipt: PublishResult) {
-  const db = getDb();
-
-  await db
-    .update(publishAttempts)
-    .set({
-      platformResponse: buildStoredPublishReceipt(receipt),
-    })
-    .where(eq(publishAttempts.id, attemptId));
-}
-
-async function storeAttemptPublishStarted(params: {
-  attemptId: number;
-  publication: PublishablePublication;
-  workerId: string;
-  startedAt: Date;
-}) {
-  const db = getDb();
-
-  await db
-    .update(publishAttempts)
-    .set({
-      platformResponse: buildStoredPublishStartedMarker({
-        publication: params.publication,
-        workerId: params.workerId,
-        startedAt: params.startedAt,
-      }),
-    })
-    .where(eq(publishAttempts.id, params.attemptId));
 }
 
 async function finalizePublicationAsPublished(params: {
@@ -654,22 +491,21 @@ async function processClaimedPublication(
   }
 
   const latestAttempt = await getLatestAttempt(publicationId);
-  const storedReceipt = readStoredPublishReceipt(latestAttempt?.platformResponse ?? null);
-  const storedStartedMarker = readStoredPublishStartedMarker(latestAttempt?.platformResponse ?? null);
+  const staleOutcome = inspectStaleAttempt(latestAttempt);
   const finishedAt = new Date();
 
-  if (storedReceipt && latestAttempt) {
+  if (staleOutcome.kind === "receipt_found") {
     await finalizePublicationAsPublished({
       publicationId,
-      receipt: storedReceipt,
+      receipt: staleOutcome.receipt,
       finishedAt,
       workerId,
     });
 
-    if (latestAttempt.result !== "success" || latestAttempt.finishedAt === null) {
-      await markAttemptComplete(latestAttempt.id, {
+    if (staleOutcome.attempt.result !== "success" || staleOutcome.attempt.finishedAt === null) {
+      await markAttemptComplete(staleOutcome.attempt.id, {
         result: "success",
-        platformResponse: latestAttempt.platformResponse,
+        platformResponse: staleOutcome.attempt.platformResponse,
       });
     }
 
@@ -680,7 +516,7 @@ async function processClaimedPublication(
     };
   }
 
-  if (storedStartedMarker && latestAttempt?.result === "running") {
+  if (staleOutcome.kind === "publish_started_without_receipt") {
     const failure = new PermanentPublishError(
       "A previous publish attempt may already have reached the provider, so automatic replay was stopped to avoid creating a duplicate external post.",
       "publish_outcome_unknown",
@@ -710,14 +546,12 @@ async function processClaimedPublication(
       actorId: workerId,
     });
 
-    if (latestAttempt) {
-      await markAttemptComplete(latestAttempt.id, {
-        result: "failed",
-        errorCode: failure.code,
-        errorMessage: failure.message,
-        platformResponse: latestAttempt.platformResponse,
-      });
-    }
+    await markAttemptComplete(staleOutcome.attempt.id, {
+      result: "failed",
+      errorCode: failure.code,
+      errorMessage: failure.message,
+      platformResponse: staleOutcome.attempt.platformResponse,
+    });
 
     return {
       publicationId,
@@ -730,17 +564,11 @@ async function processClaimedPublication(
     retryCount: publication.retryCount,
     latestAttemptNumber: latestAttempt?.attemptNumber ?? null,
   });
-  const attemptRows = await db
-    .insert(publishAttempts)
-    .values({
-      publicationId,
-      attemptNumber,
-      workerId,
-      result: "running",
-    })
-    .returning({ id: publishAttempts.id });
-
-  const attemptId = attemptRows[0].id;
+  const attemptId = await createRunningAttempt({
+    publicationId,
+    attemptNumber,
+    workerId,
+  });
 
   try {
     validatePublicationBeforePublish(publication);
@@ -778,7 +606,7 @@ async function processClaimedPublication(
         actorId: workerId,
       });
 
-      await db.delete(publishAttempts).where(eq(publishAttempts.id, attemptId));
+      await deleteAttempt(attemptId);
 
       return {
         publicationId,
@@ -804,7 +632,7 @@ async function processClaimedPublication(
         workerId,
       });
 
-      await db.delete(publishAttempts).where(eq(publishAttempts.id, attemptId));
+      await deleteAttempt(attemptId);
 
       return {
         publicationId,
@@ -835,7 +663,7 @@ async function processClaimedPublication(
 
     await markAttemptComplete(attemptId, {
       result: "success",
-      platformResponse: buildStoredPublishReceipt(published),
+      platformResponse: buildReceiptPayload(published),
     });
 
     return {
