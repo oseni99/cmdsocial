@@ -1205,7 +1205,7 @@ export function PlatformEditorAutosaveForm({
                 value={youtubePrivacyStatus}
               >
                 <option value="private">Private — Only you can see this video</option>
-                <option value="unlisted">Unlisted — Anyone with the link can watch</option>
+                <option value="unlisted">Unlisted — Anyone with the link can watch, but it won't appear in search</option>
                 <option value="public">Public — Visible to everyone on YouTube</option>
               </select>
             </label>
