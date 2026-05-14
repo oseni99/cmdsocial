@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import {
   getCalendarWeekRange,
   groupCalendarPublications,
+  MAX_CALENDAR_WEEK_OFFSET,
+  parseCalendarWeekOffset,
   type CalendarMediaRow,
   type CalendarPublicationRow,
 } from "./calendar-read-model";
@@ -33,6 +35,39 @@ function makeMedia(overrides: Partial<CalendarMediaRow> & { publicationId: numbe
     ...overrides,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Week query param parsing
+// ---------------------------------------------------------------------------
+
+describe("parseCalendarWeekOffset", () => {
+  test("defaults undefined, empty, and non-numeric strings to 0", () => {
+    assert.equal(parseCalendarWeekOffset(undefined), 0);
+    assert.equal(parseCalendarWeekOffset(""), 0);
+    assert.equal(parseCalendarWeekOffset("abc"), 0);
+  });
+
+  test("floors positive decimals", () => {
+    assert.equal(parseCalendarWeekOffset("3.9"), 3);
+  });
+
+  test("treats negative and non-finite values as 0", () => {
+    assert.equal(parseCalendarWeekOffset("-1"), 0);
+    assert.equal(parseCalendarWeekOffset("Infinity"), 0);
+    assert.equal(parseCalendarWeekOffset("NaN"), 0);
+  });
+
+  test("caps at MAX_CALENDAR_WEEK_OFFSET", () => {
+    assert.equal(parseCalendarWeekOffset(String(MAX_CALENDAR_WEEK_OFFSET + 1)), MAX_CALENDAR_WEEK_OFFSET);
+    assert.equal(parseCalendarWeekOffset("9007199254740991"), MAX_CALENDAR_WEEK_OFFSET);
+  });
+
+  test("getCalendarWeekRange accepts max offset without throwing", () => {
+    const now = new Date("2026-05-12T20:00:00.000Z");
+    const w = parseCalendarWeekOffset(String(MAX_CALENDAR_WEEK_OFFSET));
+    assert.doesNotThrow(() => getCalendarWeekRange("America/Chicago", w, now));
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Week range calculation
