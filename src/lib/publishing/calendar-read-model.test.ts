@@ -42,34 +42,35 @@ describe("getCalendarWeekRange", () => {
   test("returns Sunday-to-Saturday range for current week in America/Chicago", () => {
     // 2026-05-12 is a Tuesday
     const now = new Date("2026-05-12T20:00:00.000Z"); // 3 PM CDT
-    const { weekStart, weekEnd } = getCalendarWeekRange("America/Chicago", 0, now);
+    const { weekStart, weekEnd, exclusiveWeekEnd } = getCalendarWeekRange("America/Chicago", 0, now);
 
     // Sunday May 10 00:00:00 CDT = May 10 05:00:00 UTC
     assert.equal(weekStart.toISOString(), "2026-05-10T05:00:00.000Z");
 
-    // Saturday May 16 23:59:59 CDT = May 17 04:59:59 UTC
-    assert.equal(weekEnd.toISOString(), "2026-05-17T04:59:59.000Z");
+    // Last instant before the following Sunday (Saturday 23:59:59.999 CDT)
+    assert.equal(weekEnd.toISOString(), "2026-05-17T04:59:59.999Z");
+    assert.equal(exclusiveWeekEnd.toISOString(), "2026-05-17T05:00:00.000Z");
   });
 
   test("returns next week when weekOffset is 1", () => {
     const now = new Date("2026-05-12T20:00:00.000Z");
-    const { weekStart, weekEnd } = getCalendarWeekRange("America/Chicago", 1, now);
+    const { weekStart, weekEnd, exclusiveWeekEnd } = getCalendarWeekRange("America/Chicago", 1, now);
 
     // Next Sunday May 17 00:00:00 CDT = May 17 05:00:00 UTC
     assert.equal(weekStart.toISOString(), "2026-05-17T05:00:00.000Z");
 
-    // Next Saturday May 23 23:59:59 CDT = May 24 04:59:59 UTC
-    assert.equal(weekEnd.toISOString(), "2026-05-24T04:59:59.000Z");
+    assert.equal(weekEnd.toISOString(), "2026-05-24T04:59:59.999Z");
+    assert.equal(exclusiveWeekEnd.toISOString(), "2026-05-24T05:00:00.000Z");
   });
 
   test("handles UTC timezone", () => {
     const now = new Date("2026-05-12T20:00:00.000Z");
-    const { weekStart, weekEnd } = getCalendarWeekRange("UTC", 0, now);
+    const { weekStart, weekEnd, exclusiveWeekEnd } = getCalendarWeekRange("UTC", 0, now);
 
     // Sunday May 10 00:00:00 UTC
     assert.equal(weekStart.toISOString(), "2026-05-10T00:00:00.000Z");
-    // Saturday May 16 23:59:59 UTC
-    assert.equal(weekEnd.toISOString(), "2026-05-16T23:59:59.000Z");
+    assert.equal(weekEnd.toISOString(), "2026-05-16T23:59:59.999Z");
+    assert.equal(exclusiveWeekEnd.toISOString(), "2026-05-17T00:00:00.000Z");
   });
 
   test("handles timezone where day differs from UTC", () => {
@@ -81,6 +82,21 @@ describe("getCalendarWeekRange", () => {
     // Sunday May 10 00:00:00 JST = May 9 15:00:00 UTC
     assert.equal(weekStart.toISOString(), "2026-05-09T15:00:00.000Z");
   });
+
+  test("exclusiveWeekEnd includes late Saturday sub-second times in workspace timezone", () => {
+    const now = new Date("2026-05-12T20:00:00.000Z");
+    const { weekStart, weekEnd, exclusiveWeekEnd } = getCalendarWeekRange("America/Chicago", 0, now);
+
+    // Saturday May 16 23:59:59.750 CDT — still the same calendar week
+    const lateSaturday = new Date("2026-05-17T04:59:59.750Z");
+
+    assert.ok(lateSaturday.getTime() >= weekStart.getTime());
+    assert.ok(lateSaturday.getTime() < exclusiveWeekEnd.getTime());
+    assert.ok(lateSaturday.getTime() <= weekEnd.getTime());
+
+    // Old inclusive upper bound at .000Z would incorrectly exclude this instant.
+    assert.ok(lateSaturday.getTime() > new Date("2026-05-17T04:59:59.000Z").getTime());
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -89,7 +105,7 @@ describe("getCalendarWeekRange", () => {
 
 describe("groupCalendarPublications", () => {
   const weekStart = new Date("2026-05-10T05:00:00.000Z");
-  const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+  const weekEnd = new Date("2026-05-17T04:59:59.999Z");
   const tz = "America/Chicago";
 
   test("returns empty days when no rows are provided", () => {
@@ -197,7 +213,7 @@ describe("workspace-time date grouping", () => {
     const earlyMorning = new Date("2026-05-13T06:00:00.000Z");
 
     const weekStart = new Date("2026-05-10T05:00:00.000Z");
-    const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+    const weekEnd = new Date("2026-05-17T04:59:59.999Z");
 
     const rows: CalendarPublicationRow[] = [
       makeRow({ publicationId: 1, contentItemId: 10, scheduledFor: lateNight }),
@@ -226,7 +242,7 @@ describe("workspace-time date grouping", () => {
     // 2 PM UTC = 9 AM CDT
     const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
     const weekStart = new Date("2026-05-10T05:00:00.000Z");
-    const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+    const weekEnd = new Date("2026-05-17T04:59:59.999Z");
 
     const result = groupCalendarPublications({
       rows: [makeRow({ publicationId: 1, scheduledFor })],
@@ -243,7 +259,7 @@ describe("workspace-time date grouping", () => {
   test("day labels include weekday and date", () => {
     const scheduledFor = new Date("2026-05-12T14:00:00.000Z"); // Tuesday in CDT
     const weekStart = new Date("2026-05-10T05:00:00.000Z");
-    const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+    const weekEnd = new Date("2026-05-17T04:59:59.999Z");
 
     const result = groupCalendarPublications({
       rows: [makeRow({ publicationId: 1, scheduledFor })],
@@ -267,7 +283,7 @@ describe("workspace-time date grouping", () => {
 
 describe("original-time labels", () => {
   const weekStart = new Date("2026-05-10T05:00:00.000Z");
-  const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+  const weekEnd = new Date("2026-05-17T04:59:59.999Z");
 
   test("no original-time label when all publications match workspace timezone", () => {
     const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
@@ -333,7 +349,7 @@ describe("original-time labels", () => {
 
 describe("destination data", () => {
   const weekStart = new Date("2026-05-10T05:00:00.000Z");
-  const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+  const weekEnd = new Date("2026-05-17T04:59:59.999Z");
 
   test("exposes compact destinations with platform and account label", () => {
     const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
@@ -377,7 +393,7 @@ describe("destination data", () => {
 
 describe("representative media selection", () => {
   const weekStart = new Date("2026-05-10T05:00:00.000Z");
-  const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+  const weekEnd = new Date("2026-05-17T04:59:59.999Z");
   const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
 
   test("selects first publication's first media as representative", () => {
@@ -485,7 +501,7 @@ describe("representative media selection", () => {
 
 describe("body preview", () => {
   const weekStart = new Date("2026-05-10T05:00:00.000Z");
-  const weekEnd = new Date("2026-05-17T04:59:59.000Z");
+  const weekEnd = new Date("2026-05-17T04:59:59.999Z");
 
   test("uses first publication bodySnapshot as preview", () => {
     const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
