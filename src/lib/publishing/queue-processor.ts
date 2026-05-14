@@ -21,6 +21,10 @@ import {
   RetryablePublishError,
 } from "@/lib/publishing/errors";
 import { getPublicationValidationIssues } from "@/lib/content/variant-validation";
+import {
+  getPreparationLeadThreshold,
+  isEligibleForEarlyPreparation,
+} from "@/lib/publishing/early-preparation-policy";
 import { getPublicationSlaDecision } from "@/lib/publishing/lead-time";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import { getPublishingAdapter } from "@/lib/publishing/platforms";
@@ -43,7 +47,6 @@ const STALE_CLAIM_MINUTES = 15;
 const DEFAULT_PROCESS_CONCURRENCY = 3;
 const PUBLISH_RECEIPT_FLAG = "cmdSocialPublishReceipt";
 const PUBLISH_STARTED_FLAG = "cmdSocialPublishStarted";
-const MEDIA_PREPARATION_LEAD_MS = 5 * 60 * 1000;
 
 export type PublicationProcessResult = {
   publicationId: number;
@@ -102,7 +105,7 @@ async function claimDuePublicationIds(limit: number, workerId: string) {
   const db = getDb();
   const now = new Date();
   const staleThreshold = new Date(now.getTime() - STALE_CLAIM_MINUTES * 60 * 1000);
-  const preparationLeadThreshold = new Date(now.getTime() + MEDIA_PREPARATION_LEAD_MS);
+  const preparationLeadThreshold = getPreparationLeadThreshold(now);
 
   const dueRows = await db
     .select({
@@ -193,19 +196,17 @@ async function claimDuePublicationIds(limit: number, workerId: string) {
     const isDueForPublish =
       (duePublication.nextRetryAt && duePublication.nextRetryAt <= now)
       || (!duePublication.nextRetryAt && duePublication.scheduledFor <= now);
-    const isEligibleForEarlyPreparation =
+    const eligibleForEarlyPreparation =
       duePublication.status === "scheduled"
-      && duePublication.preparedAt === null
-      && (
-        duePublication.variantPlatform === "instagram"
-        || duePublication.variantPlatform === "threads"
-        || duePublication.variantPlatform === "facebook"
-      )
-      && publicationsWithVideo.has(duePublication.id)
-      && duePublication.scheduledFor > now
-      && duePublication.scheduledFor <= preparationLeadThreshold;
+      && isEligibleForEarlyPreparation({
+        scheduledFor: duePublication.scheduledFor,
+        preparedAt: duePublication.preparedAt,
+        platform: duePublication.variantPlatform,
+        hasVideo: publicationsWithVideo.has(duePublication.id),
+        now,
+      });
 
-    if (!isDueForPublish && !isEligibleForEarlyPreparation) {
+    if (!isDueForPublish && !eligibleForEarlyPreparation) {
       continue;
     }
 
