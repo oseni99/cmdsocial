@@ -14,18 +14,18 @@ type WorkerHealthStatus = "ok" | "degraded" | "critical" | "error";
 
 function getOverallStatus(params: {
   activeWorkerCount: number;
-  overdueScheduled: number;
-  stalePublishing: number;
+  claimableNow: number;
+  staleDelivery: number;
   reconnectNeeded: number;
   failed: number;
   staleWorkerCount: number;
   lastSeenAt: Date | null;
 }): WorkerHealthStatus {
-  if (params.stalePublishing > 0) {
+  if (params.staleDelivery > 0) {
     return "critical";
   }
 
-  if (params.overdueScheduled > 0 && params.activeWorkerCount === 0) {
+  if (params.claimableNow > 0 && params.activeWorkerCount === 0) {
     return "critical";
   }
 
@@ -34,7 +34,7 @@ function getOverallStatus(params: {
   }
 
   if (
-    params.overdueScheduled > 0 ||
+    params.claimableNow > 0 ||
     params.reconnectNeeded > 0 ||
     params.failed > 0 ||
     params.staleWorkerCount > 0 ||
@@ -48,18 +48,18 @@ function getOverallStatus(params: {
 
 function getSummary(status: WorkerHealthStatus, params: {
   activeWorkerCount: number;
-  overdueScheduled: number;
-  stalePublishing: number;
+  claimableNow: number;
+  staleDelivery: number;
   reconnectNeeded: number;
   failed: number;
   staleWorkerCount: number;
 }) {
   if (status === "critical") {
-    if (params.stalePublishing > 0) {
-      return "One or more publications appear stale in publishing and need operator attention.";
+    if (params.staleDelivery > 0) {
+      return "One or more publications appear stale in delivery and need operator attention.";
     }
 
-    return "Due publications are waiting without an active worker heartbeat.";
+    return "Claimable publications are waiting without an active worker heartbeat.";
   }
 
   if (status === "degraded") {
@@ -67,8 +67,8 @@ function getSummary(status: WorkerHealthStatus, params: {
       return "No active worker heartbeat is visible right now, even though the queue may still be clear.";
     }
 
-    if (params.overdueScheduled > 0) {
-      return "The worker is running, but due publications are still waiting to be claimed.";
+    if (params.claimableNow > 0) {
+      return "The worker is running, but claimable publications are still waiting to be picked up.";
     }
 
     if (params.reconnectNeeded > 0 || params.failed > 0) {
@@ -83,7 +83,7 @@ function getSummary(status: WorkerHealthStatus, params: {
   }
 
   if (status === "ok") {
-    return "The worker heartbeat is active and the queue does not currently show overdue or stale work.";
+    return "The worker heartbeat is active and the queue does not currently show claimable or stale work.";
   }
 
   return "Worker health could not be determined.";
@@ -99,8 +99,8 @@ export async function GET() {
 
     const status = getOverallStatus({
       activeWorkerCount: workerHeartbeat.activeWorkerCount,
-      overdueScheduled: queueHealth.overdueScheduled,
-      stalePublishing: queueHealth.stalePublishing,
+      claimableNow: queueHealth.claimableNow,
+      staleDelivery: queueHealth.staleDelivery,
       reconnectNeeded: queueHealth.reconnectNeeded,
       failed: queueHealth.failed,
       staleWorkerCount: workerHeartbeat.staleWorkerCount,
@@ -114,8 +114,8 @@ export async function GET() {
         workspaceId: workspace.id,
         summary: getSummary(status, {
           activeWorkerCount: workerHeartbeat.activeWorkerCount,
-          overdueScheduled: queueHealth.overdueScheduled,
-          stalePublishing: queueHealth.stalePublishing,
+          claimableNow: queueHealth.claimableNow,
+          staleDelivery: queueHealth.staleDelivery,
           reconnectNeeded: queueHealth.reconnectNeeded,
           failed: queueHealth.failed,
           staleWorkerCount: workerHeartbeat.staleWorkerCount,

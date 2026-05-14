@@ -1,6 +1,7 @@
 import { desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
+import { getStaleThreshold } from "@/lib/publishing/claim-eligibility";
 import {
   connectedAccounts,
   contentItems,
@@ -12,14 +13,71 @@ import {
   workerHeartbeats,
 } from "@/lib/db/schema";
 
-const STALE_CLAIM_MINUTES = 15;
 const MIN_HEARTBEAT_ACTIVE_WINDOW_MS = 15_000;
 const HEARTBEAT_ACTIVE_MULTIPLIER = 3;
 
+// ---------------------------------------------------------------------------
+// Health category — pure classification aligned with claim eligibility
+// ---------------------------------------------------------------------------
+
+export type PublicationHealthCategory =
+  | "claimable_now"
+  | "cooling_down"
+  | "active_delivery"
+  | "stale_delivery"
+  | "reconnect_needed"
+  | "failed"
+  | "other";
+
+export type PublicationHealthInput = {
+  status: string;
+  scheduledFor: Date;
+  nextRetryAt: Date | null;
+  processingStartedAt: Date | null;
+  now: Date;
+  staleThreshold: Date;
+};
+
+export function categorizePublicationHealth(
+  input: PublicationHealthInput,
+): PublicationHealthCategory {
+  if (input.status === "failed") return "failed";
+  if (input.status === "reconnect_needed") return "reconnect_needed";
+
+  if (input.status === "publishing") {
+    if (
+      input.processingStartedAt !== null &&
+      input.processingStartedAt <= input.staleThreshold
+    ) {
+      return "stale_delivery";
+    }
+    return "active_delivery";
+  }
+
+  if (input.status === "scheduled") {
+    if (input.nextRetryAt !== null && input.nextRetryAt > input.now) {
+      return "cooling_down";
+    }
+    if (input.nextRetryAt !== null && input.nextRetryAt <= input.now) {
+      return "claimable_now";
+    }
+    if (input.scheduledFor <= input.now) {
+      return "claimable_now";
+    }
+  }
+
+  return "other";
+}
+
+// ---------------------------------------------------------------------------
+// Health summary type
+// ---------------------------------------------------------------------------
+
 export type QueueWorkerHealthSummary = {
-  overdueScheduled: number;
-  publishingNow: number;
-  stalePublishing: number;
+  claimableNow: number;
+  coolingDown: number;
+  activeDelivery: number;
+  staleDelivery: number;
   reconnectNeeded: number;
   failed: number;
 };
@@ -149,13 +207,13 @@ export async function getQueueWorkerHealthSummary(
 ): Promise<QueueWorkerHealthSummary> {
   const db = getDb();
   const now = new Date();
-  const staleThreshold = new Date(now.getTime() - STALE_CLAIM_MINUTES * 60 * 1000);
+  const staleThreshold = getStaleThreshold(now);
   const nowIso = now.toISOString();
   const staleThresholdIso = staleThreshold.toISOString();
 
   const rows = await db
     .select({
-      overdueScheduled: sql<number>`
+      claimableNow: sql<number>`
         cast(
           coalesce(
             sum(
@@ -170,15 +228,39 @@ export async function getQueueWorkerHealthSummary(
           ) as int
         )
       `.mapWith(Number),
-      publishingNow: sql<number>`
+      coolingDown: sql<number>`
         cast(
           coalesce(
-            sum(case when ${publications.status} = 'publishing' then 1 else 0 end),
+            sum(
+              case
+                when ${publications.status} = 'scheduled'
+                  and ${publications.nextRetryAt} is not null
+                  and ${publications.nextRetryAt} > ${nowIso}::timestamptz
+                then 1
+                else 0
+              end
+            ),
             0
           ) as int
         )
       `.mapWith(Number),
-      stalePublishing: sql<number>`
+      activeDelivery: sql<number>`
+        cast(
+          coalesce(
+            sum(
+              case
+                when ${publications.status} = 'publishing'
+                  and (${publications.processingStartedAt} is null
+                    or ${publications.processingStartedAt} > ${staleThresholdIso}::timestamptz)
+                then 1
+                else 0
+              end
+            ),
+            0
+          ) as int
+        )
+      `.mapWith(Number),
+      staleDelivery: sql<number>`
         cast(
           coalesce(
             sum(
@@ -217,9 +299,10 @@ export async function getQueueWorkerHealthSummary(
 
   return (
     rows[0] ?? {
-      overdueScheduled: 0,
-      publishingNow: 0,
-      stalePublishing: 0,
+      claimableNow: 0,
+      coolingDown: 0,
+      activeDelivery: 0,
+      staleDelivery: 0,
       reconnectNeeded: 0,
       failed: 0,
     }

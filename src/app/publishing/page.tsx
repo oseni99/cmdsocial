@@ -573,22 +573,22 @@ function WorkspaceActionIdentity({
 }
 
 export function getPublishingQueueHealthHint(params: {
-  overdueScheduled: number;
-  stalePublishing: number;
+  claimableNow: number;
+  staleDelivery: number;
   activeWorkerCount: number;
   staleWorkerCount: number;
 }) {
-  if (params.stalePublishing > 0) {
+  if (params.staleDelivery > 0) {
     return {
-      title: "Sending looks stuck",
-      copy: `${params.stalePublishing} post${params.stalePublishing === 1 ? " has" : "s have"} been sending for too long. Open Publishing History and review the stuck items before they pile up.`,
+      title: "Delivery looks stuck",
+      copy: `${params.staleDelivery} post${params.staleDelivery === 1 ? " has" : "s have"} been delivering for too long. Open Publishing History and review the stuck items before they pile up.`,
     };
   }
 
-  if (params.overdueScheduled > 0) {
+  if (params.claimableNow > 0) {
     return {
-      title: "Scheduled posts are waiting",
-      copy: `${params.overdueScheduled} scheduled post${params.overdueScheduled === 1 ? " is" : "s are"} overdue right now. Review the queue and get delivery moving again so these posts can go out.`,
+      title: "Scheduled posts are ready for delivery",
+      copy: `${params.claimableNow} scheduled post${params.claimableNow === 1 ? " is" : "s are"} claimable right now. Review the queue and get delivery moving again so these posts can go out.`,
     };
   }
 
@@ -1201,7 +1201,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
       isSameCalendarDay(publication.publishedAt, now),
   ).length;
   const attentionCount = workerHealth
-    ? workerHealth.failed + workerHealth.reconnectNeeded + workerHealth.stalePublishing
+    ? workerHealth.failed + workerHealth.reconnectNeeded + workerHealth.staleDelivery
     : 0;
   const scheduledCount = state.status === "ready" ? state.summary.scheduled : 0;
   const hasQueueActivity = publications.length > 0 || publishedToday > 0 || attentionCount > 0 || scheduledCount > 0;
@@ -1261,8 +1261,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const queueHealthHint =
     workerHealth && workerHeartbeat
       ? getPublishingQueueHealthHint({
-          overdueScheduled: workerHealth.overdueScheduled,
-          stalePublishing: workerHealth.stalePublishing,
+          claimableNow: workerHealth.claimableNow,
+          staleDelivery: workerHealth.staleDelivery,
           activeWorkerCount: workerHeartbeat.activeWorkerCount,
           staleWorkerCount: workerHeartbeat.staleWorkerCount,
         })
