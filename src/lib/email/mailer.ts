@@ -1,9 +1,9 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import { getWorkspaceRoleLabel, type WorkspaceRole } from "@/lib/workspaces/settings";
 
 const DEFAULT_APP_URL = "http://127.0.0.1:3000";
 
-type MailDeliveryMode = "smtp" | "log";
+type MailDeliveryMode = "resend" | "log";
 
 type WorkspaceInviteEmailParams = {
   invitedEmail: string;
@@ -18,16 +18,15 @@ function getConfiguredAppUrl() {
   return process.env.APP_URL?.trim() || DEFAULT_APP_URL;
 }
 
-export function getMailDeliveryMode() {
-  const host = process.env.SMTP_HOST?.trim();
-  const port = process.env.SMTP_PORT?.trim();
-  const from = process.env.SMTP_FROM?.trim();
+export function getMailDeliveryMode(): MailDeliveryMode {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
 
-  if (host && port && from) {
-    return "smtp" satisfies MailDeliveryMode;
+  if (apiKey && from) {
+    return "resend";
   }
 
-  return "log" satisfies MailDeliveryMode;
+  return "log";
 }
 
 export function buildAbsoluteAppUrl(path: string) {
@@ -98,32 +97,15 @@ export async function sendWorkspaceInvitationEmail(params: WorkspaceInviteEmailP
     } as const;
   }
 
-  const host = process.env.SMTP_HOST!.trim();
-  const port = Number(process.env.SMTP_PORT!.trim());
-  const secure = process.env.SMTP_SECURE?.trim() === "true";
-  const from = process.env.SMTP_FROM!.trim();
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  const resend = new Resend(process.env.RESEND_API_KEY!.trim());
+  const from = process.env.EMAIL_FROM!.trim();
 
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    auth: user ? { user, pass: pass ?? "" } : undefined,
-  });
-
-  await transporter.sendMail({
+  await resend.emails.send({
     from,
     to: params.invitedEmail,
     subject: `${params.inviterName} invited you to join ${params.workspaceName} on CMD Social`,
-    text: buildWorkspaceInviteEmailText({
-      ...params,
-      inviteUrl,
-    }),
-    html: buildWorkspaceInviteEmailHtml({
-      ...params,
-      inviteUrl,
-    }),
+    text: buildWorkspaceInviteEmailText({ ...params, inviteUrl }),
+    html: buildWorkspaceInviteEmailHtml({ ...params, inviteUrl }),
   });
 
   return {
