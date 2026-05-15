@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { findOrCreateClerkUser } from "@/lib/auth/accounts";
 import { getDb } from "@/lib/db/client";
-import { users, workspaceMemberships } from "@/lib/db/schema";
+import { users, workspaceActivityEvents, workspaceMemberships } from "@/lib/db/schema";
 import { normalizeOptionalDisplayNameForStorage } from "@/lib/forms/server-action-validation";
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { appendWorkspaceActivityEvent, appendWorkspaceActivityEvents } from "@/lib/workspaces/activity-events";
@@ -82,13 +82,30 @@ export async function handleClerkUserCreated(data: ClerkUserPayload) {
     emailVerifiedAt: new Date(),
   });
 
-  await appendWorkspaceActivityEvent({
-    workspaceId: result.workspaceId,
-    eventType: "member_added",
-    actorUserId: null,
-    subjectUserId: result.userId,
-    metadata: { source: "signup" },
-  });
+  const db = getDb();
+  const existingSignupEvents = await db
+    .select({ id: workspaceActivityEvents.id })
+    .from(workspaceActivityEvents)
+    .where(
+      and(
+        eq(workspaceActivityEvents.workspaceId, result.workspaceId),
+        eq(workspaceActivityEvents.eventType, "member_added"),
+        eq(workspaceActivityEvents.subjectUserId, result.userId),
+        sql`(${workspaceActivityEvents.metadata}->>'source') = 'signup'`,
+      ),
+    )
+    .limit(1);
+
+  if (!existingSignupEvents[0]) {
+    await appendWorkspaceActivityEvent({
+      db,
+      workspaceId: result.workspaceId,
+      eventType: "member_added",
+      actorUserId: null,
+      subjectUserId: result.userId,
+      metadata: { source: "signup" },
+    });
+  }
 
   return { action: result.action, userId: result.userId, workspaceId: result.workspaceId };
 }
@@ -165,32 +182,34 @@ export async function handleClerkUserDeleted(data: ClerkUserPayload) {
     return { action: "ignored" as const, reason: "unknown_clerk_user" };
   }
 
-  const membershipRows = await db
-    .select({ workspaceId: workspaceMemberships.workspaceId })
-    .from(workspaceMemberships)
-    .where(eq(workspaceMemberships.userId, matchedUser.id));
+  await db.transaction(async (tx) => {
+    const membershipRows = await tx
+      .select({ workspaceId: workspaceMemberships.workspaceId })
+      .from(workspaceMemberships)
+      .where(eq(workspaceMemberships.userId, matchedUser.id));
 
-  await db
-    .update(users)
-    .set({
-      clerkUserId: null,
-      deactivatedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, matchedUser.id));
+    await tx
+      .update(users)
+      .set({
+        clerkUserId: null,
+        deactivatedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, matchedUser.id));
 
-  if (membershipRows.length > 0) {
-    await appendWorkspaceActivityEvents(
-      db,
-      membershipRows.map((row) => ({
-        workspaceId: row.workspaceId,
-        eventType: "member_deactivated" as const,
-        actorUserId: null,
-        subjectUserId: matchedUser.id,
-        metadata: { reason: "account_deleted" },
-      })),
-    );
-  }
+    if (membershipRows.length > 0) {
+      await appendWorkspaceActivityEvents(
+        tx,
+        membershipRows.map((row) => ({
+          workspaceId: row.workspaceId,
+          eventType: "member_deactivated" as const,
+          actorUserId: null,
+          subjectUserId: matchedUser.id,
+          metadata: { reason: "account_deleted" },
+        })),
+      );
+    }
+  });
 
   return { action: "deactivated" as const, userId: matchedUser.id };
 }

@@ -454,3 +454,57 @@ test("acceptSchedulingIntent dedupes intra-batch duplicate targets", async () =>
     await db.delete(users).where(eq(users.id, fixture.userId));
   }
 });
+
+test("acceptSchedulingIntent allows scheduling when only a canceled publication occupies the slot", async () => {
+  const db = getDb();
+  const prefix = `test-scheduling-after-cancel-${Date.now()}`;
+  const fixture = await createSchedulingFixture(prefix);
+  const scheduledFor = new Date(Date.now() + 50 * 60 * 1000);
+
+  try {
+    await db.insert(publications).values({
+      variantId: fixture.variantId,
+      connectedAccountId: fixture.connectedAccountId,
+      titleSnapshot: null,
+      bodySnapshot: `${prefix} x body`,
+      scheduledFor,
+      scheduledTimezone: "America/Chicago",
+      status: "canceled",
+    });
+
+    const result = await acceptSchedulingIntent({
+      contentItemId: fixture.contentItemId,
+      scheduledFor,
+      scheduledTimezone: "America/Chicago",
+      targets: [
+        {
+          variantId: fixture.variantId,
+          connectedAccountId: fixture.connectedAccountId,
+          titleSnapshot: null,
+          bodySnapshot: `${prefix} x body`,
+        },
+      ],
+    });
+
+    assert.equal(result.ok, true);
+
+    if (!result.ok) {
+      return;
+    }
+
+    assert.equal(result.createdPublicationCount, 1);
+    assert.equal(result.duplicateTargetCount, 0);
+    assert.deepEqual(result.skippedTargets, []);
+  } finally {
+    await db
+      .delete(publications)
+      .where(eq(publications.variantId, fixture.variantId));
+    await db
+      .delete(providerAuthorizations)
+      .where(eq(providerAuthorizations.id, fixture.authorizationId));
+    await db
+      .delete(contentItems)
+      .where(eq(contentItems.id, fixture.contentItemId));
+    await db.delete(users).where(eq(users.id, fixture.userId));
+  }
+});

@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  EXACT_DUPLICATE_PUBLICATION_INDEX_STATUSES,
   EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT,
   getExactDuplicatePublicationKey,
   getIntraBatchExactDuplicateKeys,
@@ -83,4 +84,12 @@ test("exact-duplicate constraint name matches the migration that creates it", ()
     new RegExp(`CREATE\\s+UNIQUE\\s+INDEX[^"]*"${EXACT_DUPLICATE_PUBLICATION_UNIQUE_CONSTRAINT}"`, "i"),
     "Migration must create the exact unique index name the catch handlers detect.",
   );
+
+  for (const status of EXACT_DUPLICATE_PUBLICATION_INDEX_STATUSES) {
+    assert.match(
+      migrationSql,
+      new RegExp(`'${status}'`),
+      `Migration partial index must include status "${status}" so duplicate detection stays aligned.`,
+    );
+  }
 });
