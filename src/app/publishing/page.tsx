@@ -434,29 +434,6 @@ export function buildPublishingHistoryRows(params: {
     .map(({ searchText: _searchText, sortTime: _sortTime, ...row }) => row);
 }
 
-function buildPublishingHistoryHref(params: {
-  q?: string;
-  sort?: PublishingHistorySort;
-  status?: PublishingHistoryTab;
-}) {
-  const searchParams = new URLSearchParams();
-  const q = params.q?.trim() ?? "";
-
-  if (params.status && params.status !== "all") {
-    searchParams.set("status", params.status);
-  }
-
-  if (q) {
-    searchParams.set("q", q);
-  }
-
-  if (params.sort && params.sort !== "recent") {
-    searchParams.set("sort", params.sort);
-  }
-
-  const query = searchParams.toString();
-  return query ? `/publishing?${query}` : "/publishing";
-}
 
 function getHistoryRowSecondaryAction(publication: PublicationItem) {
   if (publication.status === "reconnect_needed") {
@@ -1582,17 +1559,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 tabs={PUBLISHING_HISTORY_TABS.map((tab) => ({
                   ...tab,
                   count: historyCounts[tab.id],
-                  href: buildPublishingHistoryHref({
-                    q: query,
-                    sort: activeSort,
-                    status: tab.id,
-                  }),
                 }))}
-                sortHref={buildPublishingHistoryHref({
-                  q: query,
-                  status: activeTab,
-                  sort: activeSort === "recent" ? "oldest" : "recent",
-                })}
               />
             </div>
           </>

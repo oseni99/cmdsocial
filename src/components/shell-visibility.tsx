@@ -224,7 +224,7 @@ function getWorkspaceRedirectPath(pathname: string) {
     }
   }
 
-  return "/content";
+  return "/dashboard";
 }
 
 function getWorkspaceDisplayName(name: string | null | undefined) {
@@ -284,6 +284,7 @@ export function ShellVisibility({
   useEffect(() => {
     setMobileMenuOpen(false);
     setIsCreatingWorkspace(false);
+    accountMenuRef.current?.removeAttribute("open");
   }, [pathname]);
 
   if (isPublicExperiencePath(pathname)) {
@@ -390,6 +391,7 @@ export function ShellVisibility({
                         <input name="workspaceId" type="hidden" value={workspace.id} />
                         <button
                           className="app-sidebar__workspace-row"
+                          onClick={() => accountMenuRef.current?.removeAttribute("open")}
                           style={identityStyle}
                           type="submit"
                         >
