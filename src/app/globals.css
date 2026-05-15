@@ -186,6 +186,7 @@ main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   min-height: 2.75rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
@@ -363,6 +364,7 @@ main {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   padding: 0.35rem 0.4rem;
   border-radius: var(--radius-md);
   background: transparent;
@@ -3295,6 +3297,26 @@ select.settings-field__input {
   display: flex;
   gap: 0.5rem;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .dashboard-welcome {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .dashboard-welcome__actions {
+    flex-shrink: 1;
+    width: 100%;
+  }
+
+  .dashboard-welcome__actions .button,
+  .dashboard-welcome__actions .button--ghost {
+    flex: 1 1 0;
+    text-align: center;
+    justify-content: center;
+  }
 }
 
 .dashboard-stat-strip {
@@ -10466,6 +10488,32 @@ main.auth-page {
 
 .invite-card--muted {
   background: #fafafa;
+}
+
+.invite-card__identity {
+  margin: 0 0 1rem;
+}
+
+.invite-card__identity .workspace-action-identity {
+  gap: 0.55rem;
+  padding: 0.4rem 0.85rem 0.4rem 0.4rem;
+  background: #f7f7f7;
+  border-color: rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.invite-card__identity .workspace-action-identity__logo,
+.invite-card__identity .workspace-action-identity__badge {
+  width: 1.85rem;
+  height: 1.85rem;
+}
+
+.invite-card__identity .workspace-action-identity__badge {
+  font-size: 0.78rem;
+}
+
+.invite-card__identity .workspace-action-identity__name {
+  font-size: 0.9rem;
 }
 
 .invite-card__label {

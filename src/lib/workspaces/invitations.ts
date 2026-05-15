@@ -133,6 +133,8 @@ export async function getWorkspaceInvitationByToken(rawToken: string) {
       id: workspaceInvitations.id,
       workspaceId: workspaces.id,
       workspaceName: workspaces.name,
+      workspaceAccentToken: workspaces.accentToken,
+      workspaceLogoMediaAssetId: workspaces.logoMediaAssetId,
       ownerEmail: users.email,
       ownerName: users.displayName,
       invitedEmail: workspaceInvitations.invitedEmail,
