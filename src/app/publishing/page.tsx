@@ -120,6 +120,23 @@ function getBodyPreview(body: string | null | undefined, maxLength = 72) {
   return `${normalizedBody.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
+/**
+ * Maps the `page` search param to a valid page index so history queries never use an offset past
+ * the last row while tab counts still show items (for example after deleting rows or opening a
+ * stale deep link).
+ */
+export function clampPublishingHistoryPage(
+  rawPageParam: number,
+  activeTabItemCount: number,
+  pageSize: number,
+): number {
+  const requested =
+    Number.isFinite(rawPageParam) && rawPageParam >= 1 ? Math.floor(rawPageParam) : 1;
+  const totalPages = Math.max(1, Math.ceil(activeTabItemCount / pageSize));
+
+  return Math.min(requested, totalPages);
+}
+
 export function getPublicationDisplayTitle(params: {
   variantTitle: string | null;
   contentItemTitle: string | null;
@@ -1128,7 +1145,6 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const activeSort = getPublishingHistorySort(getSingleSearchParam(resolvedSearchParams, "sort"));
   const query = getSingleSearchParam(resolvedSearchParams, "q")?.trim() ?? "";
   const rawPage = Number(getSingleSearchParam(resolvedSearchParams, "page"));
-  const currentPage = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
   const workerHealth =
     state.status === "ready" ? await getQueueWorkerHealthSummary(state.workspace.id) : null;
   const workerHeartbeat =
@@ -1179,22 +1195,35 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const historyOwner = state.status === "ready"
     ? state.workspace.ownerName ?? state.workspace.ownerEmail
     : "Workspace";
-  const [historyCounts, filteredPublications] = state.status === "ready"
-    ? await Promise.all([
-        getPublishingHistoryTabCounts(state.workspace.id),
-        getPublishingHistoryRows({
-          workspaceId: state.workspace.id,
-          status: activeTab as QueryHistoryTab,
-          q: query || undefined,
-          sort: activeSort as QueryHistorySort,
-          limit: PUBLISHING_HISTORY_PAGE_SIZE,
-          offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
-        }),
-      ])
-    : [
-        { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 },
-        [],
-      ];
+  let historyCounts:
+    | Awaited<ReturnType<typeof getPublishingHistoryTabCounts>>
+    | { all: 0; scheduled: 0; sending: 0; published: 0; failed: 0; paused: 0 };
+  let filteredPublications: Awaited<ReturnType<typeof getPublishingHistoryRows>>;
+  let currentPage: number;
+
+  if (state.status === "ready") {
+    historyCounts = await getPublishingHistoryTabCounts(state.workspace.id);
+    const activeTabCountForPaging = historyCounts[activeTab as keyof typeof historyCounts] ?? 0;
+
+    currentPage = clampPublishingHistoryPage(
+      rawPage,
+      activeTabCountForPaging,
+      PUBLISHING_HISTORY_PAGE_SIZE,
+    );
+
+    filteredPublications = await getPublishingHistoryRows({
+      workspaceId: state.workspace.id,
+      status: activeTab as QueryHistoryTab,
+      q: query || undefined,
+      sort: activeSort as QueryHistorySort,
+      limit: PUBLISHING_HISTORY_PAGE_SIZE,
+      offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
+    });
+  } else {
+    historyCounts = { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 };
+    filteredPublications = [];
+    currentPage = 1;
+  }
   const historyRows = buildPublishingHistoryRows({
     activeSort,
     activeTab,

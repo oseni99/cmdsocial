@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   buildPublishingHistoryRows,
+  clampPublishingHistoryPage,
   formatPublicationEventReasonCode,
   getPublicationDisplayTitle,
   getPublicationEventTransitionLabel,
@@ -297,4 +298,15 @@ test("queue health hint keeps stale-heartbeat wording user-facing", () => {
         "Publishing is quiet right now, but new scheduled posts may not move until delivery is active again. Check the queue before the next post is due.",
     },
   );
+});
+
+test("clampPublishingHistoryPage caps stale page deep links to the last in-range page", () => {
+  assert.equal(clampPublishingHistoryPage(5, 20, 50), 1);
+  assert.equal(clampPublishingHistoryPage(3, 60, 50), 2);
+  assert.equal(clampPublishingHistoryPage(2, 60, 50), 2);
+});
+
+test("clampPublishingHistoryPage treats invalid page values as page 1", () => {
+  assert.equal(clampPublishingHistoryPage(Number.NaN, 100, 50), 1);
+  assert.equal(clampPublishingHistoryPage(0, 100, 50), 1);
 });
