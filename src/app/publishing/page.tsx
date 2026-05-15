@@ -44,7 +44,13 @@ import {
   getQueueWorkerHeartbeatStatus,
   getQueueWorkerHealthSummary,
 } from "@/lib/publishing/queue";
-import { getQueueWorkspaceState } from "@/lib/publishing/queries";
+import {
+  getPublishingHistoryRows,
+  getPublishingHistoryTabCounts,
+  getQueueWorkspaceState,
+  type PublishingHistoryTab as QueryHistoryTab,
+  type PublishingHistorySort as QueryHistorySort,
+} from "@/lib/publishing/queries";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
 import { requireWorkspaceWriteAccess } from "@/lib/db/workspace";
 import {
@@ -288,27 +294,6 @@ function getPublishingHistorySort(rawValue: string | undefined): PublishingHisto
   return rawValue === "oldest" ? "oldest" : "recent";
 }
 
-function matchesPublishingHistoryTab(
-  status: PublicationItem["status"],
-  tab: PublishingHistoryTab,
-) {
-  switch (tab) {
-    case "scheduled":
-      return status === "scheduled";
-    case "sending":
-      return status === "publishing";
-    case "published":
-      return status === "published";
-    case "failed":
-      return status === "failed" || status === "reconnect_needed";
-    case "paused":
-      return status === "canceled";
-    case "all":
-    default:
-      return true;
-  }
-}
-
 function getGroupedPublishingHistoryStatus(publications: PublicationItem[]) {
   const statuses = publications.map((publication) => publication.status);
 
@@ -440,17 +425,6 @@ export function buildPublishingHistoryRows(params: {
         secondaryHref: params.isReadOnly ? null : (secondaryAction?.href ?? null),
         secondaryLabel: params.isReadOnly ? null : (secondaryAction?.label ?? null),
       };
-    })
-    .filter((row) => {
-      if (!matchesPublishingHistoryTab(row.status, params.activeTab)) {
-        return false;
-      }
-
-      if (!normalizedQuery) {
-        return true;
-      }
-
-      return row.searchText.includes(normalizedQuery);
     })
     .sort((left, right) =>
       params.activeSort === "oldest"
@@ -1225,34 +1199,27 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const historyOwner = state.status === "ready"
     ? state.workspace.ownerName ?? state.workspace.ownerEmail
     : "Workspace";
-  const historyCounts = PUBLISHING_HISTORY_TABS.reduce<Record<PublishingHistoryTab, number>>(
-    (result, tab) => {
-      result[tab.id] = buildPublishingHistoryRows({
-        activeSort,
-        activeTab: tab.id,
-        isReadOnly,
-        owner: historyOwner,
-        publications,
-        query: "",
-      }).length;
-      return result;
-    },
-    {
-      all: 0,
-      scheduled: 0,
-      sending: 0,
-      published: 0,
-      failed: 0,
-      paused: 0,
-    },
-  );
+  const [historyCounts, filteredPublications] = state.status === "ready"
+    ? await Promise.all([
+        getPublishingHistoryTabCounts(state.workspace.id),
+        getPublishingHistoryRows({
+          workspaceId: state.workspace.id,
+          status: activeTab as QueryHistoryTab,
+          q: query || undefined,
+          sort: activeSort as QueryHistorySort,
+        }),
+      ])
+    : [
+        { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 },
+        [],
+      ];
   const historyRows = buildPublishingHistoryRows({
     activeSort,
     activeTab,
     isReadOnly,
     owner: historyOwner,
-    publications,
-    query,
+    publications: filteredPublications,
+    query: "",
   });
   const headerSubtitle =
     nextUp && state.status === "ready"
