@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { redirect } from "next/navigation";
 
 import {
@@ -10,6 +11,7 @@ import {
   resolveNotification,
 } from "./actions";
 import { getCurrentSession } from "@/lib/auth/session";
+import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
 import {
   formatNotificationRelativeTime,
   getNotificationCategoryLabel,
@@ -17,6 +19,10 @@ import {
   getWorkspaceNotificationsState,
 } from "@/lib/notifications";
 import { getSingleSearchParam, type RouteSearchParams } from "@/lib/navigation/search-params";
+import {
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
+} from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -80,8 +86,16 @@ export default async function NotificationsPage({
   const expandedGroups = new Set(
     (getSingleSearchParam(resolvedSearchParams, "expand") ?? "").split(",").filter(Boolean),
   );
+  const workspaceAccess = await requireCurrentUserWorkspaceAccess();
   const notificationsState = await getWorkspaceNotificationsState();
   const now = new Date();
+  const accentTheme = getWorkspaceAccentTheme(workspaceAccess.accentToken);
+  const identityStyle = {
+    "--workspace-accent-badge-background": accentTheme.badgeBackground,
+    "--workspace-accent-badge-border": accentTheme.badgeBorder,
+    "--workspace-accent-badge-foreground": accentTheme.badgeForeground,
+    "--workspace-accent-surface-border": accentTheme.surfaceBorder,
+  } as CSSProperties;
   const visibleGroups =
     activeFilter === "all"
       ? notificationsState.groups
@@ -94,7 +108,26 @@ export default async function NotificationsPage({
   return (
     <main>
       <div className="shell notifications-page">
-        <header className="notifications-page__header">
+        <header className="notifications-page__header" style={identityStyle}>
+          <div className="notifications-page__identity">
+            <span className="workspace-action-identity" style={identityStyle}>
+              {workspaceAccess.logoMediaAssetId ? (
+                <img
+                  alt=""
+                  aria-hidden="true"
+                  className="workspace-action-identity__logo"
+                  src={`/api/media/${workspaceAccess.logoMediaAssetId}`}
+                />
+              ) : (
+                <span aria-hidden="true" className="workspace-action-identity__badge">
+                  {getWorkspaceInitials(workspaceAccess.name)}
+                </span>
+              )}
+              <span className="workspace-action-identity__copy">
+                <span className="workspace-action-identity__name">{workspaceAccess.name}</span>
+              </span>
+            </span>
+          </div>
           <p className="notifications-page__eyebrow">Follow-up</p>
           <h1 className="notifications-page__title">Notifications</h1>
           <p className="notifications-page__subtitle">

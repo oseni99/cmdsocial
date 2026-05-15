@@ -1,10 +1,15 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 
 import { acceptInvitationAction } from "./actions";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { getCurrentSession } from "@/lib/auth/session";
 import { getWorkspaceInvitationByToken } from "@/lib/workspaces/invitations";
-import { getWorkspaceRoleLabel } from "@/lib/workspaces/settings";
+import {
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
+  getWorkspaceRoleLabel,
+} from "@/lib/workspaces/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -74,9 +79,39 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
               </>
             ) : (
               <>
-                <p className="invite-card__label">{invitation.status}</p>
+                {(() => {
+                  const accentTheme = getWorkspaceAccentTheme(invitation.workspaceAccentToken);
+                  const identityStyle = {
+                    "--workspace-accent-badge-background": accentTheme.badgeBackground,
+                    "--workspace-accent-badge-border": accentTheme.badgeBorder,
+                    "--workspace-accent-badge-foreground": accentTheme.badgeForeground,
+                  } as CSSProperties;
+
+                  return (
+                    <div className="invite-card__identity">
+                      <span className="workspace-action-identity" style={identityStyle}>
+                        {invitation.workspaceLogoMediaAssetId ? (
+                          <img
+                            alt=""
+                            aria-hidden="true"
+                            className="workspace-action-identity__logo"
+                            src={`/api/media/${invitation.workspaceLogoMediaAssetId}`}
+                          />
+                        ) : (
+                          <span aria-hidden="true" className="workspace-action-identity__badge">
+                            {getWorkspaceInitials(invitation.workspaceName)}
+                          </span>
+                        )}
+                        <span className="workspace-action-identity__copy">
+                          <span className="workspace-action-identity__name">{invitation.workspaceName}</span>
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })()}
+                <p className="invite-card__label">Workspace invite</p>
                 <h2 className="invite-card__title">
-                  Join {invitation.workspaceName}
+                  You&apos;re invited to join
                 </h2>
                 <dl className="invite-card__details">
                   <div className="invite-card__detail">
@@ -118,18 +153,6 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
             )}
           </article>
 
-          <article className="invite-card invite-card--muted">
-            <p className="invite-card__label">How it works</p>
-            <h2 className="invite-card__title">What to expect before you join.</h2>
-            <p className="invite-card__copy">
-              This invite is tied to one email address. Sign in or create your account with
-              that same email so CMD Social can place you in the correct workspace.
-            </p>
-            <p className="invite-card__copy">
-              Once you accept, CMD Social switches you straight into the invited workspace
-              so you can start working with the team right away.
-            </p>
-          </article>
         </div>
       </div>
     </main>

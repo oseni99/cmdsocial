@@ -13,6 +13,9 @@ import { getQueueWorkspaceState } from "@/lib/publishing/queries";
 import {
   canManageWorkspaceConnections,
   canWriteWorkspace,
+  getWorkspaceAccentTheme,
+  getWorkspaceInitials,
+  type WorkspaceAccentToken,
   type WorkspaceRole,
 } from "@/lib/workspaces/settings";
 
@@ -403,12 +406,21 @@ export default async function DashboardPage() {
             label: "Open notifications",
           };
 
+  const workspaceIdentity = {
+    name: workspaceAccess.name,
+    accentToken: workspaceAccess.accentToken,
+    logoMediaAssetId: workspaceAccess.logoMediaAssetId,
+    initials: getWorkspaceInitials(workspaceAccess.name),
+    accentTheme: getWorkspaceAccentTheme(workspaceAccess.accentToken),
+  };
+
   return (
     <DashboardView
       actionRequired={actionRequired}
       currentDate={dashboardDate}
       firstRunGuidance={firstRunGuidance}
       greeting={getGreeting(now)}
+      workspaceIdentity={workspaceIdentity}
       hero={{
         primaryAction: canWrite
           ? {
