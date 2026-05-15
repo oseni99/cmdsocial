@@ -48,6 +48,7 @@ import {
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
   getQueueWorkspaceState,
+  PUBLISHING_HISTORY_PAGE_SIZE,
   type PublishingHistoryTab as QueryHistoryTab,
   type PublishingHistorySort as QueryHistorySort,
 } from "@/lib/publishing/queries";
@@ -1126,6 +1127,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   );
   const activeSort = getPublishingHistorySort(getSingleSearchParam(resolvedSearchParams, "sort"));
   const query = getSingleSearchParam(resolvedSearchParams, "q")?.trim() ?? "";
+  const rawPage = Number(getSingleSearchParam(resolvedSearchParams, "page"));
+  const currentPage = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
   const workerHealth =
     state.status === "ready" ? await getQueueWorkerHealthSummary(state.workspace.id) : null;
   const workerHeartbeat =
@@ -1184,6 +1187,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           status: activeTab as QueryHistoryTab,
           q: query || undefined,
           sort: activeSort as QueryHistorySort,
+          limit: PUBLISHING_HISTORY_PAGE_SIZE,
+          offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
         }),
       ])
     : [
@@ -1198,6 +1203,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     publications: filteredPublications,
     query: "",
   });
+  const activeTabCount = historyCounts[activeTab as keyof typeof historyCounts] ?? 0;
+  const totalPages = Math.max(1, Math.ceil(activeTabCount / PUBLISHING_HISTORY_PAGE_SIZE));
   const headerSubtitle =
     nextUp && state.status === "ready"
       ? `Next post ${formatFutureOffset(nextUp.scheduledFor, now)} · ${formatDate(nextUp.scheduledFor)}`
@@ -1549,6 +1556,8 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
                 bulkRescheduleAction={isReadOnly ? undefined : bulkReschedulePublications}
                 activeTab={activeTab}
                 activeSort={activeSort}
+                currentPage={currentPage}
+                totalPages={totalPages}
                 query={query}
                 readOnly={isReadOnly}
                 rows={historyRows}

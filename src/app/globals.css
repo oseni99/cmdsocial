@@ -5442,6 +5442,19 @@ select.settings-field__input {
   font-weight: 600;
 }
 
+.publishing-history__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.75rem 0;
+}
+
+.publishing-history__page-indicator {
+  font-size: 0.85rem;
+  color: #666;
+}
+
 .publishing-bulk-bar {
   position: sticky;
   bottom: 1.25rem;
