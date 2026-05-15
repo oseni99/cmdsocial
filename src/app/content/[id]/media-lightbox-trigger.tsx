@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { createPortal } from "react-dom";
 
 type MediaLightboxTriggerProps = {
@@ -11,6 +11,10 @@ type MediaLightboxTriggerProps = {
   src: string;
 };
 
+const emptySubscribe = () => () => {};
+const getSnapshot = () => true;
+const getServerSnapshot = () => false;
+
 export function MediaLightboxTrigger({
   alt,
   filename,
@@ -18,11 +22,7 @@ export function MediaLightboxTrigger({
   src,
 }: MediaLightboxTriggerProps) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(emptySubscribe, getSnapshot, getServerSnapshot);
 
   const modal = open ? (
     <div

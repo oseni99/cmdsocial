@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -64,11 +64,9 @@ export function PlatformConnectionCardView({
   const hasFocusedRemove = activeForm === "remove" && card.accounts.some((account) => account.id === focusAccountId);
   const [isExpanded, setIsExpanded] = useState(hasFocusedRemove);
 
-  useEffect(() => {
-    if (hasFocusedRemove) {
-      setIsExpanded(true);
-    }
-  }, [hasFocusedRemove]);
+  if (hasFocusedRemove && !isExpanded) {
+    setIsExpanded(true);
+  }
 
   return (
     <article className="card platform-card platform-card--connection">
