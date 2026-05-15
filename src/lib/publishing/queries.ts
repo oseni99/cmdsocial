@@ -194,6 +194,14 @@ export type PublishingHistoryParams = {
   offset?: number;
 };
 
+/** Matches `buildPublishingHistoryRows` grouping in `src/app/publishing/page.tsx`. */
+const publicationHistoryBucket = sql`floor((extract(epoch from ${publications.scheduledFor}) * 1000) / 300000)::bigint`;
+
+export type PublishingHistoryFilterParams = Pick<
+  PublishingHistoryParams,
+  "workspaceId" | "status" | "q"
+>;
+
 export const PUBLISHING_HISTORY_PAGE_SIZE = 50;
 
 function getStatusDbFilter(tab: PublishingHistoryTab): SQL | null {
@@ -264,13 +272,7 @@ export async function getPublishingHistoryTabCounts(
   };
 }
 
-export async function getPublishingHistoryRows(
-  params: PublishingHistoryParams,
-) {
-  const db = getDb();
-  const limit = params.limit ?? 100;
-  const offset = params.offset ?? 0;
-
+function publishingHistoryBaseConditions(params: PublishingHistoryFilterParams): SQL[] {
   const conditions: SQL[] = [
     eq(connectedAccounts.workspaceId, params.workspaceId),
   ];
@@ -289,9 +291,89 @@ export async function getPublishingHistoryRows(
     }
   }
 
+  return conditions;
+}
+
+export async function getPublishingHistoryGroupCount(
+  params: PublishingHistoryFilterParams,
+): Promise<number> {
+  const db = getDb();
+  const conditions = publishingHistoryBaseConditions(params);
+
+  const grouped = db
+    .select({
+      contentItemId: contentItems.id,
+      historyBucket: publicationHistoryBucket,
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .innerJoin(
+      providerAuthorizations,
+      eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
+    )
+    .where(and(...conditions))
+    .groupBy(contentItems.id, publicationHistoryBucket);
+
+  const rows = await db
+    .select({
+      count: sql<number>`cast(count(*) as int)`.mapWith(Number),
+    })
+    .from(grouped.as("publishing_history_group"));
+
+  return rows[0]?.count ?? 0;
+}
+
+export async function getPublishingHistoryRows(
+  params: PublishingHistoryParams,
+) {
+  const db = getDb();
+  const limit = params.limit ?? 100;
+  const offset = params.offset ?? 0;
+
+  const conditions = publishingHistoryBaseConditions(params);
+
   const orderBy = params.sort === "oldest"
     ? asc(publications.scheduledFor)
     : desc(publications.scheduledFor);
+
+  const groupOrder =
+    params.sort === "oldest"
+      ? asc(sql`max(${publications.scheduledFor})`)
+      : desc(sql`max(${publications.scheduledFor})`);
+
+  const pageGroups = await db
+    .select({
+      contentItemId: contentItems.id,
+      historyBucket: publicationHistoryBucket,
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .innerJoin(
+      providerAuthorizations,
+      eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
+    )
+    .where(and(...conditions))
+    .groupBy(contentItems.id, publicationHistoryBucket)
+    .orderBy(groupOrder, asc(contentItems.id), asc(publicationHistoryBucket))
+    .limit(limit)
+    .offset(offset);
+
+  if (pageGroups.length === 0) {
+    return [];
+  }
+
+  const groupPredicate = or(
+    ...pageGroups.map((group) =>
+      and(
+        eq(contentItems.id, group.contentItemId),
+        sql`${publicationHistoryBucket} = ${group.historyBucket}`,
+      ),
+    ),
+  );
 
   const publicationRows = await db
     .select({
@@ -324,10 +406,8 @@ export async function getPublishingHistoryRows(
       providerAuthorizations,
       eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
     )
-    .where(and(...conditions))
-    .orderBy(orderBy)
-    .limit(limit)
-    .offset(offset);
+    .where(and(...conditions, groupPredicate))
+    .orderBy(orderBy, asc(contentItems.id), asc(publications.id));
 
   const publicationIds = publicationRows.map((row) => row.id);
 

@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/schema";
 
 import {
+  getPublishingHistoryGroupCount,
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
 } from "./queries";
@@ -274,6 +275,81 @@ test("getPublishingHistoryRows respects limit and offset", async () => {
     for (const id of ids) {
       await db.delete(publications).where(eq(publications.id, id));
     }
+  }
+});
+
+test("getPublishingHistoryRows loads every publication in a grouped history bucket when limiting page size", async () => {
+  const db = getDb();
+
+  const [linkedinAuth] = await db
+    .insert(providerAuthorizations)
+    .values({
+      workspaceId,
+      provider: "linkedin",
+      providerUserId: `${prefix}-li-user`,
+      status: "active",
+    })
+    .returning({ id: providerAuthorizations.id });
+
+  const [linkedinAccount] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId: linkedinAuth!.id,
+      platform: "linkedin",
+      accountType: "linkedin_member",
+      platformAccountId: `${prefix}-li-acct`,
+      userLabel: `${prefix} LinkedIn`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const [linkedinVariant] = await db
+    .insert(variants)
+    .values({
+      contentItemId,
+      platform: "linkedin",
+      body: "LinkedIn variant body",
+      status: "ready",
+    })
+    .returning({ id: variants.id });
+
+  const sharedSchedule = new Date("2026-06-10T12:00:00.000Z");
+  const xPublicationId = await insertPublication({
+    scheduledFor: sharedSchedule,
+    titleSnapshot: "Cross-post blast",
+  });
+  const linkedinPublicationId = await insertPublication({
+    variantId: linkedinVariant!.id,
+    connectedAccountId: linkedinAccount!.id,
+    scheduledFor: sharedSchedule,
+    titleSnapshot: "Cross-post blast",
+  });
+
+  try {
+    assert.equal(
+      await getPublishingHistoryGroupCount({ workspaceId }),
+      1,
+    );
+
+    const rows = await getPublishingHistoryRows({
+      workspaceId,
+      limit: 1,
+      offset: 0,
+      sort: "recent",
+    });
+
+    assert.equal(rows.length, 2);
+    assert.deepEqual(
+      rows.map((row) => row.id).sort((left, right) => left - right),
+      [xPublicationId, linkedinPublicationId].sort((left, right) => left - right),
+    );
+  } finally {
+    await db.delete(publications).where(eq(publications.id, xPublicationId));
+    await db.delete(publications).where(eq(publications.id, linkedinPublicationId));
+    await db.delete(variants).where(eq(variants.id, linkedinVariant!.id));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, linkedinAccount!.id));
+    await db.delete(providerAuthorizations).where(eq(providerAuthorizations.id, linkedinAuth!.id));
   }
 });
 
