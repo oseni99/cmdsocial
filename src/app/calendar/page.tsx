@@ -103,7 +103,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
           </div>
           <div className="calendar-header__nav">
             {weekOffset > 0 ? (
-              <a
+              <Link
                 className="calendar-header__nav-btn"
                 href={weekOffset === 1 ? "/calendar" : `/calendar?week=${weekOffset - 1}`}
               >
@@ -117,7 +117,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
                   />
                 </svg>
                 <span className="sr-only">Previous week</span>
-              </a>
+              </Link>
             ) : (
               <span className="calendar-header__nav-btn calendar-header__nav-btn--disabled" aria-disabled="true">
                 <svg aria-hidden="true" fill="none" viewBox="0 0 16 16" width="16" height="16">
@@ -132,15 +132,15 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
               </span>
             )}
             {weekOffset > 0 ? (
-              <a className="calendar-header__today-btn" href="/calendar">
+              <Link className="calendar-header__today-btn" href="/calendar">
                 Today
-              </a>
+              </Link>
             ) : (
               <span className="calendar-header__today-btn calendar-header__today-btn--current">
                 This week
               </span>
             )}
-            <a
+            <Link
               className="calendar-header__nav-btn"
               href={`/calendar?week=${weekOffset + 1}`}
             >
@@ -154,7 +154,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
                 />
               </svg>
               <span className="sr-only">Next week</span>
-            </a>
+            </Link>
           </div>
           {canWrite ? (
             <Link className="calendar-header__create-btn" href="/content">
