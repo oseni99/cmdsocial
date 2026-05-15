@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { and, asc, eq, ne } from "drizzle-orm";
 
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
-import { requireCurrentUser, setCurrentUserActiveWorkspace } from "@/lib/auth/session";
+import { isAuthRequiredError, requireCurrentUser, setCurrentUserActiveWorkspace } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { requireWorkspaceOwner } from "@/lib/db/workspace";
 import { users, workspaceInvitations, workspaceMemberships, workspaces } from "@/lib/db/schema";
@@ -422,7 +422,7 @@ export async function addWorkspaceMember(formData: FormData) {
 export async function createWorkspaceInvitation(formData: FormData) {
   const db = getDb();
   const workspace = await requireWorkspaceOwner();
-  const currentUser = await requireCurrentUser({ onMissing: "throw" });
+  const currentUser = await requireCurrentUser();
   const invitedEmail = normalizeEmail(getTrimmedFormValue(formData, "email"));
   const role = parseWorkspaceMemberRole(getTrimmedFormValue(formData, "role"));
 
@@ -663,7 +663,7 @@ export async function copyWorkspaceInvitationLink(formData: FormData) {
 
 export async function resendWorkspaceInvitation(formData: FormData) {
   const workspace = await requireWorkspaceOwner();
-  const currentUser = await requireCurrentUser({ onMissing: "throw" });
+  const currentUser = await requireCurrentUser();
   const invitationId = Number(getTrimmedFormValue(formData, "invitationId"));
 
   if (!Number.isInteger(invitationId) || invitationId <= 0) {
@@ -1147,7 +1147,15 @@ export async function switchWorkspace(formData: FormData) {
     }));
   }
 
-  await setCurrentUserActiveWorkspace(workspaceId);
+  try {
+    await setCurrentUserActiveWorkspace(workspaceId);
+  } catch (error) {
+    if (isAuthRequiredError(error)) {
+      redirect("/login");
+    }
+    throw error;
+  }
+
   revalidatePath("/", "layout");
   redirect("/content");
 }
