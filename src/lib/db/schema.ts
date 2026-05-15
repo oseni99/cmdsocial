@@ -128,6 +128,7 @@ export const workspaceActivityEventTypeEnum = pgEnum("workspace_activity_event_t
   "workspace_deleted",
   "content_review_requested",
   "content_review_approved",
+  "member_deactivated",
 ]);
 export const providerWebhookStatusEnum = pgEnum("provider_webhook_status", [
   "received",

@@ -213,6 +213,10 @@ function describeTeamActivityEvent(event: WorkspaceActivityEventRecord) {
         "A teammate";
       return `${memberEmail} no longer has workspace access.`;
     }
+    case "member_deactivated": {
+      const memberEmail = event.subjectEmail ?? "A teammate";
+      return `${memberEmail}'s account was deactivated.`;
+    }
     case "workspace_left": {
       const memberEmail =
         getWorkspaceActivityMetadataValue(event.metadata, "memberEmail") ??
@@ -454,6 +458,7 @@ export function buildWorkspaceNotifications(params: {
     event.eventType === "member_added" ||
     event.eventType === "member_role_changed" ||
     event.eventType === "member_removed" ||
+    event.eventType === "member_deactivated" ||
     event.eventType === "workspace_left" ||
     event.eventType === "ownership_transferred",
   );
@@ -794,6 +799,7 @@ export async function getWorkspaceNotificationsState() {
             "member_added",
             "member_role_changed",
             "member_removed",
+            "member_deactivated",
             "workspace_left",
             "ownership_transferred",
           ],
