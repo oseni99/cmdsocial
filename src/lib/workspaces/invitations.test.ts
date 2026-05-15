@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   canAcceptWorkspaceInvitation,
   getEffectiveWorkspaceInvitationStatus,
+  getPendingInvitationWorkspaceLogoDataUrl,
 } from "./invitations";
 
 test("effective invitation status marks expired pending invites as expired", () => {
@@ -78,5 +79,27 @@ test("accept policy allows a matching pending invitation", () => {
       status: "pending",
     }),
     { ok: true },
+  );
+});
+
+test("invite-page inline logo is skipped for non-pending invitations", async () => {
+  assert.equal(
+    await getPendingInvitationWorkspaceLogoDataUrl({
+      workspaceId: 1,
+      status: "accepted",
+      workspaceLogoMediaAssetId: 99,
+    }),
+    null,
+  );
+});
+
+test("invite-page inline logo is skipped when no logo asset is configured", async () => {
+  assert.equal(
+    await getPendingInvitationWorkspaceLogoDataUrl({
+      workspaceId: 1,
+      status: "pending",
+      workspaceLogoMediaAssetId: null,
+    }),
+    null,
   );
 });

@@ -4,7 +4,10 @@ import type { CSSProperties } from "react";
 import { acceptInvitationAction } from "./actions";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { getCurrentSession } from "@/lib/auth/session";
-import { getWorkspaceInvitationByToken } from "@/lib/workspaces/invitations";
+import {
+  getPendingInvitationWorkspaceLogoDataUrl,
+  getWorkspaceInvitationByToken,
+} from "@/lib/workspaces/invitations";
 import {
   getWorkspaceAccentTheme,
   getWorkspaceInitials,
@@ -34,6 +37,13 @@ function getSingleParam(
 export default async function InvitePage({ params, searchParams }: InvitePageProps) {
   const { token } = await params;
   const invitation = await getWorkspaceInvitationByToken(token);
+  const inviteLogoDataUrl = invitation
+    ? await getPendingInvitationWorkspaceLogoDataUrl({
+        workspaceId: invitation.workspaceId,
+        status: invitation.status,
+        workspaceLogoMediaAssetId: invitation.workspaceLogoMediaAssetId,
+      })
+    : null;
   const session = await getCurrentSession();
   const resolvedSearchParams = (await searchParams) ?? {};
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
@@ -90,12 +100,12 @@ export default async function InvitePage({ params, searchParams }: InvitePagePro
                   return (
                     <div className="invite-card__identity">
                       <span className="workspace-action-identity" style={identityStyle}>
-                        {invitation.workspaceLogoMediaAssetId ? (
+                        {inviteLogoDataUrl ? (
                           <img
                             alt=""
                             aria-hidden="true"
                             className="workspace-action-identity__logo"
-                            src={`/api/media/${invitation.workspaceLogoMediaAssetId}`}
+                            src={inviteLogoDataUrl}
                           />
                         ) : (
                           <span aria-hidden="true" className="workspace-action-identity__badge">

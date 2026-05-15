@@ -5,12 +5,20 @@ import { getCurrentSession, setCurrentUserActiveWorkspace } from "@/lib/auth/ses
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
-import { users, workspaceInvitations, workspaceMemberships, workspaces } from "@/lib/db/schema";
+import {
+  mediaAssets,
+  users,
+  workspaceInvitations,
+  workspaceMemberships,
+  workspaces,
+} from "@/lib/db/schema";
+import { getMediaStorage } from "@/lib/media/storage";
 import { appendWorkspaceActivityEvent } from "@/lib/workspaces/activity-events";
 import type { WorkspaceRole } from "@/lib/workspaces/settings";
 
 const INVITATION_DURATION_MS = 1000 * 60 * 60 * 24 * 7;
 const INVITATION_STATUS_VALUES = ["pending", "accepted", "revoked", "expired"] as const;
+const INVITE_PAGE_INLINE_LOGO_MAX_BYTES = 512 * 1024;
 
 function hashInvitationToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -177,6 +185,70 @@ export async function getWorkspaceInvitationByToken(rawToken: string) {
     role: invitation.role as WorkspaceRole,
     status: effectiveStatus as "pending" | "accepted" | "revoked" | "expired",
   };
+}
+
+export type WorkspaceInvitationInvitePageBrandingInput = {
+  workspaceId: number;
+  status: "pending" | "accepted" | "revoked" | "expired";
+  workspaceLogoMediaAssetId: number | null;
+};
+
+/**
+ * Inline data URL for the workspace logo on the invite page. Pending invitees are not
+ * workspace members yet, so `/api/media/[id]` (membership-gated) cannot serve the file.
+ */
+export async function getPendingInvitationWorkspaceLogoDataUrl(
+  invitation: WorkspaceInvitationInvitePageBrandingInput,
+): Promise<string | null> {
+  if (invitation.status !== "pending") {
+    return null;
+  }
+
+  const logoMediaAssetId = invitation.workspaceLogoMediaAssetId;
+
+  if (!logoMediaAssetId) {
+    return null;
+  }
+
+  const db = getDb();
+  const rows = await db
+    .select({
+      mimeType: mediaAssets.mimeType,
+      storageKey: mediaAssets.storageKey,
+      byteSize: mediaAssets.byteSize,
+    })
+    .from(mediaAssets)
+    .innerJoin(workspaces, eq(workspaces.id, mediaAssets.workspaceId))
+    .where(
+      and(
+        eq(workspaces.id, invitation.workspaceId),
+        eq(workspaces.logoMediaAssetId, logoMediaAssetId),
+        eq(mediaAssets.id, logoMediaAssetId),
+      ),
+    )
+    .limit(1);
+
+  const asset = rows[0];
+
+  if (!asset) {
+    return null;
+  }
+
+  if (!asset.mimeType.startsWith("image/")) {
+    return null;
+  }
+
+  if (asset.byteSize != null && asset.byteSize > INVITE_PAGE_INLINE_LOGO_MAX_BYTES) {
+    return null;
+  }
+
+  const bytes = await getMediaStorage().read(asset.storageKey);
+
+  if (!bytes || bytes.length === 0 || bytes.length > INVITE_PAGE_INLINE_LOGO_MAX_BYTES) {
+    return null;
+  }
+
+  return `data:${asset.mimeType};base64,${bytes.toString("base64")}`;
 }
 
 export async function refreshWorkspaceInvitationLink(params: {
