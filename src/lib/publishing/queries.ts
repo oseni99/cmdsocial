@@ -196,6 +196,21 @@ export type PublishingHistoryParams = {
 
 export const PUBLISHING_HISTORY_PAGE_SIZE = 50;
 
+/**
+ * Clamp a 1-based history page against the tab total so `OFFSET` cannot point past the
+ * last row (stale `?page=` links after tab changes, deletions, or narrower search results).
+ */
+export function clampPublishingHistoryPage(params: {
+  requestedPage: number;
+  tabTotalCount: number;
+  pageSize: number;
+}): { page: number; totalPages: number } {
+  const totalPages = Math.max(1, Math.ceil(params.tabTotalCount / params.pageSize));
+  const page = Math.min(Math.max(1, Math.floor(params.requestedPage)), totalPages);
+
+  return { page, totalPages };
+}
+
 function getStatusDbFilter(tab: PublishingHistoryTab): SQL | null {
   switch (tab) {
     case "scheduled":
