@@ -45,6 +45,7 @@ import {
   getQueueWorkerHealthSummary,
 } from "@/lib/publishing/queue";
 import {
+  getPublishingHistoryGroupCount,
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
   getQueueWorkspaceState,
@@ -1179,9 +1180,14 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const historyOwner = state.status === "ready"
     ? state.workspace.ownerName ?? state.workspace.ownerEmail
     : "Workspace";
-  const [historyCounts, filteredPublications] = state.status === "ready"
+  const [historyCounts, historyGroupCount, filteredPublications] = state.status === "ready"
     ? await Promise.all([
         getPublishingHistoryTabCounts(state.workspace.id),
+        getPublishingHistoryGroupCount({
+          workspaceId: state.workspace.id,
+          status: activeTab as QueryHistoryTab,
+          q: query || undefined,
+        }),
         getPublishingHistoryRows({
           workspaceId: state.workspace.id,
           status: activeTab as QueryHistoryTab,
@@ -1189,10 +1195,12 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           sort: activeSort as QueryHistorySort,
           limit: PUBLISHING_HISTORY_PAGE_SIZE,
           offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
+          historyGroupPagination: true,
         }),
       ])
     : [
         { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 },
+        0,
         [],
       ];
   const historyRows = buildPublishingHistoryRows({
@@ -1203,8 +1211,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     publications: filteredPublications,
     query: "",
   });
-  const activeTabCount = historyCounts[activeTab as keyof typeof historyCounts] ?? 0;
-  const totalPages = Math.max(1, Math.ceil(activeTabCount / PUBLISHING_HISTORY_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(historyGroupCount / PUBLISHING_HISTORY_PAGE_SIZE));
   const headerSubtitle =
     nextUp && state.status === "ready"
       ? `Next post ${formatFutureOffset(nextUp.scheduledFor, now)} · ${formatDate(nextUp.scheduledFor)}`

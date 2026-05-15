@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/schema";
 
 import {
+  getPublishingHistoryGroupCount,
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
 } from "./queries";
@@ -257,6 +258,7 @@ test("getPublishingHistoryRows respects limit and offset", async () => {
       sort: "oldest",
       limit: 2,
       offset: 0,
+      historyGroupPagination: true,
     });
 
     assert.equal(page1.length, 2);
@@ -266,6 +268,7 @@ test("getPublishingHistoryRows respects limit and offset", async () => {
       sort: "oldest",
       limit: 2,
       offset: 2,
+      historyGroupPagination: true,
     });
 
     assert.equal(page2.length, 1);
@@ -297,5 +300,71 @@ test("getPublishingHistoryRows maps failed tab to include reconnect_needed", asy
     const db = getDb();
     await db.delete(publications).where(eq(publications.id, failedId));
     await db.delete(publications).where(eq(publications.id, reconnectId));
+  }
+});
+
+test("history group pagination loads every publication in a shared history cluster", async () => {
+  const db = getDb();
+  const sharedTime = new Date("2026-06-10T12:00:00.000Z");
+
+  const [auth2] = await db
+    .insert(providerAuthorizations)
+    .values({
+      workspaceId,
+      provider: "linkedin",
+      providerUserId: `${prefix}-li-user`,
+      status: "active",
+    })
+    .returning({ id: providerAuthorizations.id });
+
+  const [account2] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId: auth2!.id,
+      platform: "linkedin",
+      accountType: "linkedin_member",
+      platformAccountId: `${prefix}-li-acct`,
+      userLabel: `${prefix} LI`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const [variant2] = await db
+    .insert(variants)
+    .values({
+      contentItemId,
+      platform: "linkedin",
+      body: "LinkedIn variant",
+      status: "ready",
+    })
+    .returning({ id: variants.id });
+
+  const pub1Id = await insertPublication({ scheduledFor: sharedTime });
+  const pub2Id = await insertPublication({
+    variantId: variant2!.id,
+    connectedAccountId: account2!.id,
+    scheduledFor: sharedTime,
+    titleSnapshot: "Same bucket post B",
+  });
+
+  try {
+    assert.equal(await getPublishingHistoryGroupCount({ workspaceId, status: "all" }), 1);
+
+    const page = await getPublishingHistoryRows({
+      workspaceId,
+      sort: "recent",
+      limit: 1,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+
+    assert.equal(page.length, 2);
+  } finally {
+    await db.delete(publications).where(eq(publications.id, pub1Id));
+    await db.delete(publications).where(eq(publications.id, pub2Id));
+    await db.delete(variants).where(eq(variants.id, variant2!.id));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
+    await db.delete(providerAuthorizations).where(eq(providerAuthorizations.id, auth2!.id));
   }
 });
