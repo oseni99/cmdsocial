@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { type CSSProperties, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import {
   type WorkspaceAccentToken,
@@ -68,8 +69,32 @@ type PublishingTabDefinition = {
   id: PublishingHistoryTab;
   label: string;
   count: number;
-  href: string;
 };
+
+function buildHistoryUrl(params: {
+  status?: PublishingHistoryTab;
+  q?: string;
+  sort?: PublishingHistorySort;
+}) {
+  const searchParams = new URLSearchParams();
+
+  if (params.status && params.status !== "all") {
+    searchParams.set("status", params.status);
+  }
+
+  const q = params.q?.trim();
+
+  if (q) {
+    searchParams.set("q", q);
+  }
+
+  if (params.sort && params.sort !== "recent") {
+    searchParams.set("sort", params.sort);
+  }
+
+  const query = searchParams.toString();
+  return query ? `/publishing?${query}` : "/publishing";
+}
 
 function getStatusLabel(status: PublishingHistoryStatus) {
   switch (status) {
@@ -239,7 +264,6 @@ export function PublishingHistoryTable({
   query,
   readOnly = false,
   rows,
-  sortHref,
   tabs,
   workspaceAccentToken,
   workspaceLogoMediaAssetId,
@@ -254,19 +278,84 @@ export function PublishingHistoryTable({
   query: string;
   readOnly?: boolean;
   rows: PublishingHistoryRow[];
-  sortHref: string;
   tabs: PublishingTabDefinition[];
   workspaceAccentToken: WorkspaceAccentToken | null;
   workspaceLogoMediaAssetId: number | null;
   workspaceName: string;
   workspaceTimezone: string;
 }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [search, setSearch] = useState(query);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const visibleRowIds = rows.map((row) => row.id);
   const allVisibleSelected =
     visibleRowIds.length > 0 && visibleRowIds.every((id) => selectedRowIds.includes(id));
   const selectedRows = rows.filter((row) => selectedRowIds.includes(row.id));
   const selectedPublicationIds = selectedRows.flatMap((row) => row.publicationIds);
+
+  const pushUrl = useCallback(
+    (url: string) => {
+      startTransition(() => router.push(url));
+    },
+    [router, startTransition],
+  );
+
+  const pushSearch = useCallback(
+    (value: string) => {
+      pushUrl(buildHistoryUrl({ status: activeTab, q: value, sort: activeSort }));
+    },
+    [activeTab, activeSort, pushUrl],
+  );
+
+  const scheduleSearch = useCallback(
+    (value: string) => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+
+      debounceRef.current = setTimeout(() => pushSearch(value), 300);
+    },
+    [pushSearch],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setSearch(query);
+  }, [query]);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+
+    if (!value.trim()) {
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+
+      pushSearch(value);
+      return;
+    }
+
+    scheduleSearch(value);
+  };
+
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+    }
+
+    pushSearch(search);
+  };
 
   const toggleSelection = (id: string) => {
     setSelectedRowIds((current) =>
@@ -296,24 +385,23 @@ export function PublishingHistoryTable({
       <div className="publishing-history__toolbar">
         <div className="publishing-history__tabs" role="tablist" aria-label="Publishing tabs">
           {tabs.map((tab) => (
-            <Link
+            <button
               aria-selected={activeTab === tab.id}
               className={`publishing-history__tab ${
                 activeTab === tab.id ? "publishing-history__tab--active" : ""
               }`}
-              href={tab.href}
               key={tab.id}
+              onClick={() => pushUrl(buildHistoryUrl({ status: tab.id, q: search, sort: activeSort }))}
               role="tab"
+              type="button"
             >
               {tab.label} <span className="publishing-history__tab-count">{tab.count}</span>
-            </Link>
+            </button>
           ))}
         </div>
 
         <div className="publishing-history__controls">
-          <form action="/publishing" className="publishing-history__search-form" method="get">
-            <input name="status" type="hidden" value={activeTab} />
-            <input name="sort" type="hidden" value={activeSort} />
+          <form className="publishing-history__search-form" onSubmit={handleSearchSubmit}>
             <label className="publishing-search">
               <svg aria-hidden="true" fill="none" viewBox="0 0 20 20">
                 <path
@@ -325,23 +413,30 @@ export function PublishingHistoryTable({
                 />
               </svg>
               <input
-                defaultValue={query}
-                name="q"
+                onChange={(event) => handleSearchChange(event.target.value)}
                 placeholder="Search posts..."
                 type="search"
+                value={search}
               />
             </label>
           </form>
           <button className="button--ghost publishing-history__ghost" type="button">
             Filters
           </button>
-          <Link className="button--ghost publishing-history__ghost" href={sortHref}>
+          <button
+            className="button--ghost publishing-history__ghost"
+            onClick={() => pushUrl(buildHistoryUrl({ status: activeTab, q: search, sort: activeSort === "recent" ? "oldest" : "recent" }))}
+            type="button"
+          >
             Sort: {activeSort === "recent" ? "Recent" : "Oldest"}
-          </Link>
+          </button>
         </div>
       </div>
 
-      <div className="publishing-history__table-shell">
+      <div
+        className="publishing-history__table-shell"
+        style={isPending ? { opacity: 0.6, pointerEvents: "none" } : undefined}
+      >
         <table className="publishing-history__table">
           <thead>
             <tr>
