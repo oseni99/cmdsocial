@@ -71,7 +71,7 @@ function getLocalRedirectTarget(formData: FormData) {
     return redirectTo;
   }
 
-  return "/content";
+  return "/dashboard";
 }
 
 export async function createWorkspace(formData: FormData) {
@@ -1139,6 +1139,7 @@ export async function deleteWorkspace(formData: FormData) {
 
 export async function switchWorkspace(formData: FormData) {
   const workspaceId = Number(getTrimmedFormValue(formData, "workspaceId"));
+  const redirectTo = getLocalRedirectTarget(formData);
 
   if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
     redirect(buildWorkspacePath({
@@ -1149,5 +1150,5 @@ export async function switchWorkspace(formData: FormData) {
 
   await setCurrentUserActiveWorkspace(workspaceId);
   revalidatePath("/", "layout");
-  redirect("/content");
+  redirect(redirectTo);
 }
