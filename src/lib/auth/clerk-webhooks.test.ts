@@ -165,6 +165,56 @@ test("Clerk user.created logs a member_added activity event with signup source",
   }
 });
 
+test("Clerk user.created does not duplicate signup member_added on replay", async () => {
+  const db = getDb();
+  const prefix = `clerk-webhook-created-dup-${process.pid}-${Date.now()}`;
+  const email = `${prefix}@example.com`;
+
+  const payload = {
+    type: "user.created" as const,
+    data: {
+      id: `${prefix}-clerk`,
+      first_name: "New",
+      last_name: "User",
+      primary_email_address_id: `${prefix}-email`,
+      email_addresses: [
+        {
+          id: `${prefix}-email`,
+          email_address: email,
+          verification: { status: "verified" },
+        },
+      ],
+    },
+  };
+
+  const first = await handleClerkWebhookEvent(payload);
+  const second = await handleClerkWebhookEvent(payload);
+
+  assert.equal(first.action, "created");
+  assert.equal(second.action, "existing");
+
+  const userId = "userId" in first ? first.userId : 0;
+  const workspaceId = "workspaceId" in first ? first.workspaceId : 0;
+
+  try {
+    const events = await db
+      .select({ id: workspaceActivityEvents.id })
+      .from(workspaceActivityEvents)
+      .where(
+        and(
+          eq(workspaceActivityEvents.workspaceId, workspaceId),
+          eq(workspaceActivityEvents.eventType, "member_added"),
+          eq(workspaceActivityEvents.subjectUserId, userId),
+        ),
+      );
+
+    assert.equal(events.length, 1);
+  } finally {
+    await db.delete(workspaceActivityEvents).where(eq(workspaceActivityEvents.workspaceId, workspaceId));
+    await db.delete(users).where(eq(users.id, userId));
+  }
+});
+
 test("Clerk user.deleted logs member_deactivated events to all workspaces", async () => {
   const db = getDb();
   const prefix = `clerk-webhook-deactivate-${process.pid}-${Date.now()}`;
