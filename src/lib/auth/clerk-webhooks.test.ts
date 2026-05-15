@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { users } from "@/lib/db/schema";
+import { users, workspaceActivityEvents, workspaceMemberships, workspaces } from "@/lib/db/schema";
 
 import { findOrCreateClerkUser } from "./accounts";
 import { handleClerkWebhookEvent } from "./clerk-webhooks";
@@ -104,6 +104,169 @@ test("Clerk user.deleted deactivates the local account and blocks relinking", as
         }),
       /account_deactivated/,
     );
+  } finally {
+    await db.delete(users).where(eq(users.id, result.userId));
+  }
+});
+
+test("Clerk user.created logs a member_added activity event with signup source", async () => {
+  const db = getDb();
+  const prefix = `clerk-webhook-created-${process.pid}-${Date.now()}`;
+  const email = `${prefix}@example.com`;
+
+  const webhookResult = await handleClerkWebhookEvent({
+    type: "user.created",
+    data: {
+      id: `${prefix}-clerk`,
+      first_name: "New",
+      last_name: "User",
+      primary_email_address_id: `${prefix}-email`,
+      email_addresses: [
+        {
+          id: `${prefix}-email`,
+          email_address: email,
+          verification: { status: "verified" },
+        },
+      ],
+    },
+  });
+
+  assert.equal(webhookResult.action, "created");
+  assert.ok("userId" in webhookResult && webhookResult.userId);
+  assert.ok("workspaceId" in webhookResult && webhookResult.workspaceId);
+
+  const userId = "userId" in webhookResult ? webhookResult.userId : 0;
+  const workspaceId = "workspaceId" in webhookResult ? webhookResult.workspaceId : 0;
+
+  try {
+    const events = await db
+      .select({
+        eventType: workspaceActivityEvents.eventType,
+        actorUserId: workspaceActivityEvents.actorUserId,
+        subjectUserId: workspaceActivityEvents.subjectUserId,
+        metadata: workspaceActivityEvents.metadata,
+      })
+      .from(workspaceActivityEvents)
+      .where(
+        and(
+          eq(workspaceActivityEvents.workspaceId, workspaceId),
+          eq(workspaceActivityEvents.eventType, "member_added"),
+          eq(workspaceActivityEvents.subjectUserId, userId),
+        ),
+      );
+
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.actorUserId, null);
+    assert.equal(events[0]?.subjectUserId, userId);
+    assert.deepEqual(events[0]?.metadata, { source: "signup" });
+  } finally {
+    await db.delete(workspaceActivityEvents).where(eq(workspaceActivityEvents.workspaceId, workspaceId));
+    await db.delete(users).where(eq(users.id, userId));
+  }
+});
+
+test("Clerk user.deleted logs member_deactivated events to all workspaces", async () => {
+  const db = getDb();
+  const prefix = `clerk-webhook-deactivate-${process.pid}-${Date.now()}`;
+  const email = `${prefix}@example.com`;
+  const result = await findOrCreateClerkUser({
+    clerkUserId: `${prefix}-clerk`,
+    displayName: "Deactivate Me",
+    email,
+    emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
+  });
+
+  const secondWorkspaceRows = await db
+    .insert(workspaces)
+    .values({ userId: result.userId, name: `${prefix}-second-ws` })
+    .returning({ id: workspaces.id });
+  const secondWorkspaceId = secondWorkspaceRows[0]!.id;
+
+  await db.insert(workspaceMemberships).values({
+    workspaceId: secondWorkspaceId,
+    userId: result.userId,
+    role: "member",
+  });
+
+  try {
+    const webhookResult = await handleClerkWebhookEvent({
+      type: "user.deleted",
+      data: {
+        id: `${prefix}-clerk`,
+      },
+    });
+
+    assert.equal(webhookResult.action, "deactivated");
+
+    const events = await db
+      .select({
+        eventType: workspaceActivityEvents.eventType,
+        actorUserId: workspaceActivityEvents.actorUserId,
+        subjectUserId: workspaceActivityEvents.subjectUserId,
+        metadata: workspaceActivityEvents.metadata,
+        workspaceId: workspaceActivityEvents.workspaceId,
+      })
+      .from(workspaceActivityEvents)
+      .where(
+        and(
+          eq(workspaceActivityEvents.eventType, "member_deactivated"),
+          eq(workspaceActivityEvents.subjectUserId, result.userId),
+        ),
+      );
+
+    assert.equal(events.length, 2);
+
+    const eventWorkspaceIds = events.map((e) => e.workspaceId).sort((a, b) => (a ?? 0) - (b ?? 0));
+    const expectedIds = [result.workspaceId, secondWorkspaceId].sort((a, b) => a - b);
+    assert.deepEqual(eventWorkspaceIds, expectedIds);
+
+    for (const event of events) {
+      assert.equal(event.actorUserId, null);
+      assert.deepEqual(event.metadata, { reason: "account_deleted" });
+    }
+  } finally {
+    await db.delete(workspaceActivityEvents).where(eq(workspaceActivityEvents.subjectUserId, result.userId));
+    await db.delete(workspaceMemberships).where(eq(workspaceMemberships.workspaceId, secondWorkspaceId));
+    await db.delete(workspaces).where(eq(workspaces.id, secondWorkspaceId));
+    await db.delete(users).where(eq(users.id, result.userId));
+  }
+});
+
+test("Clerk user.updated does not create any activity event", async () => {
+  const db = getDb();
+  const prefix = `clerk-webhook-noevent-${process.pid}-${Date.now()}`;
+  const email = `${prefix}@example.com`;
+  const result = await findOrCreateClerkUser({
+    clerkUserId: `${prefix}-clerk`,
+    displayName: null,
+    email,
+    emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
+  });
+
+  try {
+    await handleClerkWebhookEvent({
+      type: "user.updated",
+      data: {
+        id: `${prefix}-clerk`,
+        first_name: "Updated",
+        last_name: "Name",
+        primary_email_address_id: `${prefix}-email`,
+        email_addresses: [
+          {
+            id: `${prefix}-email`,
+            email_address: email,
+            verification: { status: "verified" },
+          },
+        ],
+      },
+    });
+
+    const events = await db
+      .select({ id: workspaceActivityEvents.id })
+      .from(workspaceActivityEvents)
+      .where(eq(workspaceActivityEvents.subjectUserId, result.userId));
+
+    assert.equal(events.length, 0);
   } finally {
     await db.delete(users).where(eq(users.id, result.userId));
   }

@@ -2,9 +2,10 @@ import { eq } from "drizzle-orm";
 
 import { findOrCreateClerkUser } from "@/lib/auth/accounts";
 import { getDb } from "@/lib/db/client";
-import { users } from "@/lib/db/schema";
+import { users, workspaceMemberships } from "@/lib/db/schema";
 import { normalizeOptionalDisplayNameForStorage } from "@/lib/forms/server-action-validation";
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
+import { appendWorkspaceActivityEvent, appendWorkspaceActivityEvents } from "@/lib/workspaces/activity-events";
 
 type ClerkEmailAddress = {
   email_address?: string | null;
@@ -81,7 +82,15 @@ export async function handleClerkUserCreated(data: ClerkUserPayload) {
     emailVerifiedAt: new Date(),
   });
 
-  return { action: result.action, userId: result.userId };
+  await appendWorkspaceActivityEvent({
+    workspaceId: result.workspaceId,
+    eventType: "member_added",
+    actorUserId: null,
+    subjectUserId: result.userId,
+    metadata: { source: "signup" },
+  });
+
+  return { action: result.action, userId: result.userId, workspaceId: result.workspaceId };
 }
 
 export async function handleClerkUserUpdated(data: ClerkUserPayload) {
@@ -156,6 +165,11 @@ export async function handleClerkUserDeleted(data: ClerkUserPayload) {
     return { action: "ignored" as const, reason: "unknown_clerk_user" };
   }
 
+  const membershipRows = await db
+    .select({ workspaceId: workspaceMemberships.workspaceId })
+    .from(workspaceMemberships)
+    .where(eq(workspaceMemberships.userId, matchedUser.id));
+
   await db
     .update(users)
     .set({
@@ -164,6 +178,19 @@ export async function handleClerkUserDeleted(data: ClerkUserPayload) {
       updatedAt: new Date(),
     })
     .where(eq(users.id, matchedUser.id));
+
+  if (membershipRows.length > 0) {
+    await appendWorkspaceActivityEvents(
+      db,
+      membershipRows.map((row) => ({
+        workspaceId: row.workspaceId,
+        eventType: "member_deactivated" as const,
+        actorUserId: null,
+        subjectUserId: matchedUser.id,
+        metadata: { reason: "account_deleted" },
+      })),
+    );
+  }
 
   return { action: "deactivated" as const, userId: matchedUser.id };
 }
