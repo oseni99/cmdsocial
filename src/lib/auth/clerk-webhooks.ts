@@ -82,13 +82,18 @@ export async function handleClerkUserCreated(data: ClerkUserPayload) {
     emailVerifiedAt: new Date(),
   });
 
-  await appendWorkspaceActivityEvent({
-    workspaceId: result.workspaceId,
-    eventType: "member_added",
-    actorUserId: null,
-    subjectUserId: result.userId,
-    metadata: { source: "signup" },
-  });
+  // Only brand-new accounts are a workspace signup. Retried `user.created`
+  // webhooks (`existing`) or email-linked accounts (`linked`) must not emit
+  // another `member_added` / signup activity (duplicate notifications / bad audit).
+  if (result.action === "created") {
+    await appendWorkspaceActivityEvent({
+      workspaceId: result.workspaceId,
+      eventType: "member_added",
+      actorUserId: null,
+      subjectUserId: result.userId,
+      metadata: { source: "signup" },
+    });
+  }
 
   return { action: result.action, userId: result.userId, workspaceId: result.workspaceId };
 }
