@@ -11,7 +11,6 @@ import { isPublicExperiencePath } from "@/lib/routing/public-experience";
 import {
   getWorkspaceAccentTheme,
   getWorkspaceInitials,
-  getWorkspaceRoleLabel,
   WORKSPACE_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MIN_LENGTH,
   type WorkspaceAccentToken,
@@ -245,12 +244,10 @@ function getWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken): CSSProper
 }
 
 function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState(false);
-
-  useEffect(() => {
-    const stored = localStorage.getItem("sidebar-collapsed");
-    if (stored === "true") setCollapsed(true);
-  }, []);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("sidebar-collapsed") === "true";
+  });
 
   const toggle = () => {
     setCollapsed((prev) => {
@@ -276,13 +273,16 @@ export function ShellVisibility({
   const accountMenuRef = useRef<HTMLDetailsElement | null>(null);
   const activeWorkspace = workspaces.find((workspace) => workspace.isActive) ?? null;
   const activeWorkspaceName = getWorkspaceDisplayName(activeWorkspace?.name);
-  const activeWorkspaceRoleLabel = getWorkspaceRoleLabel(activeWorkspace?.role ?? "member");
+
   const activeWorkspaceAccentToken = activeWorkspace?.accentToken ?? "spruce";
   const activeWorkspaceInitials = getWorkspaceInitials(activeWorkspaceName);
   const workspaceRedirectPath = getWorkspaceRedirectPath(pathname);
 
   useEffect(() => {
+    // Reset UI state on navigation
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileMenuOpen(false);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsCreatingWorkspace(false);
     accountMenuRef.current?.removeAttribute("open");
   }, [pathname]);
@@ -348,7 +348,7 @@ export function ShellVisibility({
                   {workspaces.map((workspace) => {
                     const workspaceName = getWorkspaceDisplayName(workspace.name);
                     const badgeLetter = getWorkspaceInitials(workspaceName);
-                    const roleLabel = getWorkspaceRoleLabel(workspace.role);
+
                     const identityStyle = getWorkspaceIdentityStyle(workspace.accentToken);
 
                     if (workspace.isActive) {

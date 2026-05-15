@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CalendarWeekView } from "./calendar-week-view";
@@ -156,9 +157,9 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
             </a>
           </div>
           {canWrite ? (
-            <a className="calendar-header__create-btn" href="/content">
+            <Link className="calendar-header__create-btn" href="/content">
               Create content
-            </a>
+            </Link>
           ) : null}
         </section>
 
