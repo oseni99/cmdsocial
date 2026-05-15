@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -64,9 +64,12 @@ export function PlatformConnectionCardView({
   const hasFocusedRemove = activeForm === "remove" && card.accounts.some((account) => account.id === focusAccountId);
   const [isExpanded, setIsExpanded] = useState(hasFocusedRemove);
 
-  if (hasFocusedRemove && !isExpanded) {
-    setIsExpanded(true);
-  }
+  useEffect(() => {
+    if (hasFocusedRemove) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- expand when deep-linked into remove flow; effect deps intentionally track focus transition only
+      setIsExpanded(true);
+    }
+  }, [hasFocusedRemove]);
 
   return (
     <article className="card platform-card platform-card--connection">

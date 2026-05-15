@@ -244,10 +244,15 @@ function getWorkspaceIdentityStyle(accentToken: WorkspaceAccentToken): CSSProper
 }
 
 function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("sidebar-collapsed") === "true";
-  });
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    const stored = localStorage.getItem("sidebar-collapsed");
+    if (stored === "true") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only preference; must not read localStorage in useState init (SSR mismatch)
+      setCollapsed(true);
+    }
+  }, []);
 
   const toggle = () => {
     setCollapsed((prev) => {
@@ -280,10 +285,10 @@ export function ShellVisibility({
 
   useEffect(() => {
     // Reset UI state on navigation
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    /* eslint-disable react-hooks/set-state-in-effect -- intentional resets when the route changes */
     setMobileMenuOpen(false);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsCreatingWorkspace(false);
+    /* eslint-enable react-hooks/set-state-in-effect */
     accountMenuRef.current?.removeAttribute("open");
   }, [pathname]);
 
