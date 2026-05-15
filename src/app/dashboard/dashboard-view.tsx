@@ -3,8 +3,24 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import type { CSSProperties } from "react";
+
 import type { FirstRunGuidance } from "@/lib/onboarding/first-run";
 import type { WorkspaceRole } from "@/lib/workspaces/settings";
+
+type WorkspaceIdentityProps = {
+  name: string;
+  accentToken: string;
+  logoMediaAssetId: number | null;
+  initials: string;
+  accentTheme: {
+    badgeBackground: string;
+    badgeBorder: string;
+    badgeForeground: string;
+    surfaceBackground: string;
+    surfaceBorder: string;
+  };
+};
 
 type DashboardMetricCard = {
   label: string;
@@ -533,12 +549,14 @@ export function DashboardView({
   queueSummary,
   recentActivity,
   role,
+  workspaceIdentity,
 }: {
   actionRequired: DashboardActionRequiredItem[];
   chartDays: DashboardChartDay[];
   currentDate: string;
   firstRunGuidance: FirstRunGuidance | null;
   greeting: string;
+  workspaceIdentity: WorkspaceIdentityProps;
   hero: {
     primaryAction: { href: string; label: string };
     secondaryAction: { href: string; label: string };
@@ -623,12 +641,38 @@ export function DashboardView({
     </section>
   ) : null;
 
+  const identityStyle = {
+    "--workspace-accent-badge-background": workspaceIdentity.accentTheme.badgeBackground,
+    "--workspace-accent-badge-border": workspaceIdentity.accentTheme.badgeBorder,
+    "--workspace-accent-badge-foreground": workspaceIdentity.accentTheme.badgeForeground,
+    "--workspace-accent-surface-border": workspaceIdentity.accentTheme.surfaceBorder,
+  } as CSSProperties;
+
   if (showOnboarding) {
     return (
       <main>
         <div className="shell workspace-page dashboard-shell">
-          <header className="dashboard-welcome">
+          <header className="dashboard-welcome" style={identityStyle}>
             <div className="dashboard-welcome__copy">
+              <div className="dashboard-welcome__identity">
+                <span className="workspace-action-identity" style={identityStyle}>
+                  {workspaceIdentity.logoMediaAssetId ? (
+                    <img
+                      alt=""
+                      aria-hidden="true"
+                      className="workspace-action-identity__logo"
+                      src={`/api/media/${workspaceIdentity.logoMediaAssetId}`}
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="workspace-action-identity__badge">
+                      {workspaceIdentity.initials}
+                    </span>
+                  )}
+                  <span className="workspace-action-identity__copy">
+                    <span className="workspace-action-identity__name">{workspaceIdentity.name}</span>
+                  </span>
+                </span>
+              </div>
               <span className="dashboard-welcome__date">{currentDate}</span>
               <h1 className="dashboard-welcome__title">
                 {greeting}, {queueSummary.userName}
@@ -679,8 +723,27 @@ export function DashboardView({
     <main>
       <div className="shell workspace-page dashboard-shell">
         <div className="dashboard-hero-unit">
-          <header className="dashboard-welcome">
+          <header className="dashboard-welcome" style={identityStyle}>
             <div className="dashboard-welcome__copy">
+              <div className="dashboard-welcome__identity">
+                <span className="workspace-action-identity" style={identityStyle}>
+                  {workspaceIdentity.logoMediaAssetId ? (
+                    <img
+                      alt=""
+                      aria-hidden="true"
+                      className="workspace-action-identity__logo"
+                      src={`/api/media/${workspaceIdentity.logoMediaAssetId}`}
+                    />
+                  ) : (
+                    <span aria-hidden="true" className="workspace-action-identity__badge">
+                      {workspaceIdentity.initials}
+                    </span>
+                  )}
+                  <span className="workspace-action-identity__copy">
+                    <span className="workspace-action-identity__name">{workspaceIdentity.name}</span>
+                  </span>
+                </span>
+              </div>
               <span className="dashboard-welcome__date">{currentDate}</span>
               <h1 className="dashboard-welcome__title">
                 {greeting}, {queueSummary.userName}

@@ -1884,6 +1884,15 @@ main {
   animation: notifications-fade-up 600ms ease both;
 }
 
+.notifications-page__identity {
+  display: none;
+  margin-bottom: 0.35rem;
+}
+
+[data-sidebar-collapsed] .notifications-page__identity {
+  display: block;
+}
+
 .notifications-page__eyebrow {
   font-family: "Geist Mono", ui-monospace, monospace;
   font-size: 0.72rem;
@@ -3247,6 +3256,15 @@ select.settings-field__input {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.dashboard-welcome__identity {
+  display: none;
+  margin-bottom: 0.35rem;
+}
+
+[data-sidebar-collapsed] .dashboard-welcome__identity {
+  display: block;
 }
 
 .dashboard-welcome__copy {
