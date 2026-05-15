@@ -194,6 +194,8 @@ export type PublishingHistoryParams = {
   offset?: number;
 };
 
+export const PUBLISHING_HISTORY_PAGE_SIZE = 50;
+
 function getStatusDbFilter(tab: PublishingHistoryTab): SQL | null {
   switch (tab) {
     case "scheduled":

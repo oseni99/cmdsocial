@@ -75,6 +75,7 @@ function buildHistoryUrl(params: {
   status?: PublishingHistoryTab;
   q?: string;
   sort?: PublishingHistorySort;
+  page?: number;
 }) {
   const searchParams = new URLSearchParams();
 
@@ -90,6 +91,10 @@ function buildHistoryUrl(params: {
 
   if (params.sort && params.sort !== "recent") {
     searchParams.set("sort", params.sort);
+  }
+
+  if (params.page && params.page > 1) {
+    searchParams.set("page", String(params.page));
   }
 
   const query = searchParams.toString();
@@ -261,6 +266,8 @@ export function PublishingHistoryTable({
   bulkRescheduleAction,
   activeTab,
   activeSort,
+  currentPage = 1,
+  totalPages = 1,
   query,
   readOnly = false,
   rows,
@@ -275,6 +282,8 @@ export function PublishingHistoryTable({
   bulkRescheduleAction?: (formData: FormData) => Promise<void>;
   activeTab: PublishingHistoryTab;
   activeSort: PublishingHistorySort;
+  currentPage?: number;
+  totalPages?: number;
   query: string;
   readOnly?: boolean;
   rows: PublishingHistoryRow[];
@@ -545,6 +554,48 @@ export function PublishingHistoryTable({
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 ? (
+        <div className="publishing-history__pagination">
+          <button
+            className="button--ghost"
+            disabled={currentPage <= 1}
+            onClick={() =>
+              pushUrl(
+                buildHistoryUrl({
+                  status: activeTab,
+                  q: search,
+                  sort: activeSort,
+                  page: currentPage - 1,
+                }),
+              )
+            }
+            type="button"
+          >
+            Previous
+          </button>
+          <span className="publishing-history__page-indicator">
+            Page {currentPage} of {totalPages}
+          </span>
+          <button
+            className="button--ghost"
+            disabled={currentPage >= totalPages}
+            onClick={() =>
+              pushUrl(
+                buildHistoryUrl({
+                  status: activeTab,
+                  q: search,
+                  sort: activeSort,
+                  page: currentPage + 1,
+                }),
+              )
+            }
+            type="button"
+          >
+            Next
+          </button>
+        </div>
+      ) : null}
 
       <div
         aria-hidden={selectedRowIds.length === 0}
