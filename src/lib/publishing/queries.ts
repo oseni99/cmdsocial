@@ -194,6 +194,9 @@ export type PublishingHistoryParams = {
   offset?: number;
 };
 
+/** Publishing history used to load the full workspace queue in memory; keep SQL fetches aligned so the dashboard does not silently cap at the query default (100). */
+export const PUBLISHING_HISTORY_DASHBOARD_FETCH_LIMIT = 50_000;
+
 function getStatusDbFilter(tab: PublishingHistoryTab): SQL | null {
   switch (tab) {
     case "scheduled":

@@ -48,6 +48,7 @@ import {
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
   getQueueWorkspaceState,
+  PUBLISHING_HISTORY_DASHBOARD_FETCH_LIMIT,
   type PublishingHistoryTab as QueryHistoryTab,
   type PublishingHistorySort as QueryHistorySort,
 } from "@/lib/publishing/queries";
@@ -1184,6 +1185,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
           status: activeTab as QueryHistoryTab,
           q: query || undefined,
           sort: activeSort as QueryHistorySort,
+          limit: PUBLISHING_HISTORY_DASHBOARD_FETCH_LIMIT,
         }),
       ])
     : [
