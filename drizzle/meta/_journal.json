@@ -344,6 +344,20 @@
       "when": 1778716800000,
       "tag": "0048_remove_legacy_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1778803200000,
+      "tag": "0049_activity_member_deactivated",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1778889600000,
+      "tag": "0050_user_clerk_name_fields",
+      "breakpoints": true
     }
   ]
 }

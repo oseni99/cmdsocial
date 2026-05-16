@@ -28,6 +28,14 @@ _Avoid_: bulk publish, auto publish
 The frozen media selection attached to a scheduled publication at scheduling time.
 _Avoid_: live media lookup, current media selection
 
+**Clerk Identity**:
+The external auth-provider user record owned by Clerk, including the Clerk user ID, first name, last name, verified emails, and provider-side account lifecycle events.
+_Avoid_: app user, local user
+
+**CMD Social User Record**:
+The row in CMD Social's Postgres `users` table that maps a human identity into the product, including `clerk_user_id`, `email`, Clerk-synced `first_name` and `last_name`, CMD Social-owned `display_name`, account deactivation state, and workspace membership relationships.
+_Avoid_: local DB, local user, local row
+
 ## Relationships
 
 - A **Scheduling Intent** is created from one **Content Item**.
@@ -46,6 +54,8 @@ _Avoid_: live media lookup, current media selection
 - A scheduled publication uses a **Media Snapshot** created when the scheduling intent is accepted.
 - Accepted scheduling targets are written atomically with their scheduled publications, **Media Snapshots**, and publication events.
 - Minimum scheduling lead time is enforced as a **Scheduling Failure** before scheduled publications are created.
+- A **Clerk Identity** can map to one **CMD Social User Record**.
+- Clerk is the source of truth for auth-provider identity fields like first name and last name, while CMD Social owns `display_name` as a product-facing name Clerk does not read or write.
 
 ## Example dialogue
 
@@ -87,6 +97,9 @@ _Avoid_: live media lookup, current media selection
 >
 > **Dev:** "Is scheduling too close to the current time just a form validation issue?"
 > **Domain expert:** "No. Minimum lead time protects delivery reliability and is enforced as a **Scheduling Failure**."
+>
+> **Dev:** "When Clerk sends a `user.updated` webhook, should it update the display name?"
+> **Domain expert:** "No. Clerk syncs first and last name into the **CMD Social User Record**. `display_name` is owned by CMD Social and is not overwritten by Clerk."
 
 ## Flagged ambiguities
 
@@ -95,3 +108,4 @@ _Avoid_: live media lookup, current media selection
 - "Account" is ambiguous; use **Connected Account** for publishable social destinations and **Workspace** for the customer account.
 - "Redirect" is transport behavior; use **Scheduling Failure** for product reasons a scheduling intent cannot be accepted.
 - Earlier discussion treated missing **Platform Versions** as skipped during **Schedule All**. Resolved: **Schedule All** may create missing **Platform Versions**, but scheduling still requires readiness and review approval.
+- "Local DB" is ambiguous when discussing Clerk. Use **CMD Social Postgres database** for the database, and **CMD Social User Record** for the specific `users` row that maps a **Clerk Identity** into the product.

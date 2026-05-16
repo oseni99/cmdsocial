@@ -14,6 +14,8 @@ import { buildDefaultWorkspaceName, isValidEmail, normalizeEmail } from "./user-
 async function createWorkspaceOwnerUser(params: {
   clerkUserId?: string | null;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
   displayName: string | null;
   emailVerifiedAt?: Date | null;
 }) {
@@ -25,11 +27,15 @@ async function createWorkspaceOwnerUser(params: {
   }
 
   const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
+  const normalizedFirstName = normalizeOptionalClerkNameForStorage(params.firstName);
+  const normalizedLastName = normalizeOptionalClerkNameForStorage(params.lastName);
   const insertedUsers = await db
     .insert(users)
     .values({
       email: normalizedEmail,
       clerkUserId: params.clerkUserId ?? null,
+      firstName: normalizedFirstName,
+      lastName: normalizedLastName,
       displayName: normalizedDisplayName,
       emailVerifiedAt: params.emailVerifiedAt ?? null,
       timezone: "America/Chicago",
@@ -46,6 +52,8 @@ async function createWorkspaceOwnerUser(params: {
 
   const defaultName = buildDefaultWorkspaceName({
     displayName: normalizedDisplayName,
+    firstName: normalizedFirstName,
+    lastName: normalizedLastName,
     email: params.email,
   });
   const insertedWorkspaces = await db
@@ -97,15 +105,31 @@ function normalizeClerkUserId(clerkUserId: string) {
   return normalizedClerkUserId;
 }
 
+function normalizeOptionalClerkNameForStorage(value: string | null | undefined) {
+  const trimmedValue = value?.trim() ?? "";
+
+  if (!trimmedValue) {
+    return null;
+  }
+
+  return trimmedValue.slice(0, 255);
+}
+
 async function createDefaultWorkspaceForExistingUser(params: {
   userId: number;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
   displayName: string | null;
 }) {
   const db = getDb();
   const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
+  const normalizedFirstName = normalizeOptionalClerkNameForStorage(params.firstName);
+  const normalizedLastName = normalizeOptionalClerkNameForStorage(params.lastName);
   const defaultName = buildDefaultWorkspaceName({
     displayName: normalizedDisplayName,
+    firstName: normalizedFirstName,
+    lastName: normalizedLastName,
     email: params.email,
   });
   const insertedWorkspaces = await db
@@ -146,6 +170,8 @@ async function createDefaultWorkspaceForExistingUser(params: {
 async function ensureUserHasWorkspace(params: {
   userId: number;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
   displayName: string | null;
 }) {
   const db = getDb();
@@ -202,6 +228,8 @@ async function ensureUserHasWorkspace(params: {
   return createDefaultWorkspaceForExistingUser({
     userId: params.userId,
     email: params.email,
+    firstName: params.firstName,
+    lastName: params.lastName,
     displayName: params.displayName,
   });
 }
@@ -209,12 +237,16 @@ async function ensureUserHasWorkspace(params: {
 export async function findOrCreateClerkUser(params: {
   clerkUserId: string;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
   displayName: string | null;
   emailVerifiedAt: Date;
 }) {
   const db = getDb();
   const clerkUserId = normalizeClerkUserId(params.clerkUserId);
   const normalizedEmail = normalizeEmail(params.email);
+  const normalizedFirstName = normalizeOptionalClerkNameForStorage(params.firstName);
+  const normalizedLastName = normalizeOptionalClerkNameForStorage(params.lastName);
   const normalizedDisplayName = normalizeOptionalDisplayNameForStorage(params.displayName);
 
   if (!isValidEmail(normalizedEmail)) {
@@ -246,6 +278,8 @@ export async function findOrCreateClerkUser(params: {
       .update(users)
       .set({
         emailVerifiedAt: params.emailVerifiedAt,
+        firstName: normalizedFirstName,
+        lastName: normalizedLastName,
         displayName: normalizeOptionalDisplayNameForStorage(
           matchedClerkUser.displayName ?? normalizedDisplayName,
         ),
@@ -256,6 +290,8 @@ export async function findOrCreateClerkUser(params: {
     const workspaceId = await ensureUserHasWorkspace({
       userId: matchedClerkUser.id,
       email: normalizedEmail,
+      firstName: normalizedFirstName,
+      lastName: normalizedLastName,
       displayName: normalizeOptionalDisplayNameForStorage(
         matchedClerkUser.displayName ?? normalizedDisplayName,
       ),
@@ -294,6 +330,8 @@ export async function findOrCreateClerkUser(params: {
       .set({
         clerkUserId,
         emailVerifiedAt: params.emailVerifiedAt,
+        firstName: normalizedFirstName,
+        lastName: normalizedLastName,
         displayName: normalizeOptionalDisplayNameForStorage(
           matchedEmailUser.displayName ?? normalizedDisplayName,
         ),
@@ -304,6 +342,8 @@ export async function findOrCreateClerkUser(params: {
     const workspaceId = await ensureUserHasWorkspace({
       userId: matchedEmailUser.id,
       email: normalizedEmail,
+      firstName: normalizedFirstName,
+      lastName: normalizedLastName,
       displayName: normalizeOptionalDisplayNameForStorage(
         matchedEmailUser.displayName ?? normalizedDisplayName,
       ),
@@ -319,6 +359,8 @@ export async function findOrCreateClerkUser(params: {
   return createWorkspaceOwnerUser({
     clerkUserId,
     email: normalizedEmail,
+    firstName: normalizedFirstName,
+    lastName: normalizedLastName,
     displayName: normalizedDisplayName,
     emailVerifiedAt: params.emailVerifiedAt,
   });

@@ -55,23 +55,15 @@ function isMissingClerkMiddlewareError(error: unknown) {
   );
 }
 
-function getClerkDisplayName(user: Awaited<ReturnType<typeof getClerkCurrentUser>>) {
+function getClerkNameFields(user: Awaited<ReturnType<typeof getClerkCurrentUser>>) {
   if (!user) {
-    return null;
+    return { firstName: null, lastName: null };
   }
 
-  const fullName = user.fullName?.trim();
-
-  if (fullName) {
-    return fullName;
-  }
-
-  const composedName = [user.firstName, user.lastName]
-    .map((value) => value?.trim())
-    .filter(Boolean)
-    .join(" ");
-
-  return composedName || null;
+  return {
+    firstName: user.firstName?.trim() || null,
+    lastName: user.lastName?.trim() || null,
+  };
 }
 
 function getVerifiedClerkEmail(user: Awaited<ReturnType<typeof getClerkCurrentUser>>) {
@@ -163,7 +155,8 @@ async function getClerkBackedSession(): Promise<CurrentProductSession | null> {
 
   const mappedUser = await findOrCreateClerkUser({
     clerkUserId: clerkUser.id,
-    displayName: getClerkDisplayName(clerkUser),
+    ...getClerkNameFields(clerkUser),
+    displayName: null,
     email,
     emailVerifiedAt: new Date(),
   });
