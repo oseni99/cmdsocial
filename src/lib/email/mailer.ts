@@ -79,13 +79,27 @@ export async function sendWorkspaceInvitationEmail(params: WorkspaceInviteEmailP
 
   const text = await render(emailComponent, { plainText: true });
 
-  await resend.emails.send({
+  const sendResult = await resend.emails.send({
     from,
     to: params.invitedEmail,
     subject: `${params.inviterName} invited you to join ${params.workspaceName} on CMD Social`,
     react: emailComponent,
     text,
   });
+
+  if (sendResult.error) {
+    console.error("[workspace-invite-email-send-failed]", {
+      invitedEmail: params.invitedEmail,
+      workspaceName: params.workspaceName,
+      error: sendResult.error,
+    });
+
+    return {
+      mode,
+      inviteUrl,
+      delivered: false,
+    } as const;
+  }
 
   return {
     mode,

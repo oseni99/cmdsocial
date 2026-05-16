@@ -67,7 +67,9 @@ export async function POST(_request: Request, context: RouteContext) {
     return NextResponse.json({
       message: delivery.delivered
         ? `Invitation resent to ${refreshedInvitation.invitedEmail}.`
-        : `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`,
+        : delivery.mode === "resend"
+          ? `The email provider could not send the message, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`
+          : `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`,
     });
   } catch (error) {
     if (error instanceof Error && error.message) {
