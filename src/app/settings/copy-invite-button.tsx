@@ -41,6 +41,12 @@ export function PendingInviteActions({ invitationId }: PendingInviteActionsProps
         }
 
         await navigator.clipboard.writeText(payload.inviteLink);
+      } else if (payload?.inviteLink) {
+        try {
+          await navigator.clipboard.writeText(payload.inviteLink);
+        } catch {
+          // Clipboard can fail after async work; the message still explains next steps.
+        }
       }
 
       setStatus({
