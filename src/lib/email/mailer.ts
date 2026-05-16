@@ -100,13 +100,17 @@ export async function sendWorkspaceInvitationEmail(params: WorkspaceInviteEmailP
   const resend = new Resend(process.env.RESEND_API_KEY!.trim());
   const from = process.env.EMAIL_FROM!.trim();
 
-  await resend.emails.send({
+  const sendResult = await resend.emails.send({
     from,
     to: params.invitedEmail,
     subject: `${params.inviterName} invited you to join ${params.workspaceName} on CMD Social`,
     text: buildWorkspaceInviteEmailText({ ...params, inviteUrl }),
     html: buildWorkspaceInviteEmailHtml({ ...params, inviteUrl }),
   });
+
+  if (sendResult.error) {
+    throw new Error(sendResult.error.message);
+  }
 
   return {
     mode,
