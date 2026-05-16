@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { SafeLinkPreview } from "@/components/content/safe-link-preview";
+import { extractSafeLinkPreview } from "@/lib/content/link-preview";
 import { autosaveContentItem, updateContentItem } from "./actions";
 
 type ContentStage = "draft" | "ready";
@@ -50,6 +52,7 @@ export function BaseContentAutosaveForm({
       }),
     [body],
   );
+  const linkPreview = useMemo(() => extractSafeLinkPreview(body), [body]);
 
   function updateDirtyState(nextValues: {
     body: string;
@@ -131,6 +134,7 @@ export function BaseContentAutosaveForm({
           value={body}
         />
       </label>
+      <SafeLinkPreview label="Link in main post" preview={linkPreview} />
       <p
         aria-live="polite"
         className={`autosave-status autosave-status--${saveState}`}

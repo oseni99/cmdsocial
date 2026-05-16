@@ -6,6 +6,8 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { ChannelTabBar, useChannelTabs } from "./channel-tabs";
 
+import { SafeLinkPreview } from "@/components/content/safe-link-preview";
+import { extractSafeLinkPreview } from "@/lib/content/link-preview";
 import type { YouTubePlaylistOption } from "@/lib/connections/youtube-api";
 import type {
   VariantReviewState,
@@ -889,6 +891,7 @@ export function PlatformEditorAutosaveForm({
       youtubePrivacyStatus,
     ],
   );
+  const linkPreview = useMemo(() => extractSafeLinkPreview(body), [body]);
   const scheduleAllIncludedPlatforms = useMemo(
     () => new Set(resolveScheduleAllIncludedPlatforms(scheduleAllRows, scheduleAllOverrides)),
     [scheduleAllOverrides, scheduleAllRows],
@@ -1217,6 +1220,7 @@ export function PlatformEditorAutosaveForm({
               value={body}
             />
           </label>
+          <SafeLinkPreview label={`Link in ${activePlatformLabel} version`} preview={linkPreview} />
           <p
             aria-live="polite"
             className={`autosave-status autosave-status--${saveState}`}

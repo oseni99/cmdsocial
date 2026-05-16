@@ -12,6 +12,7 @@ import { PlatformEditorAutosaveForm } from "./platform-editor-autosave-form";
 import { ScheduleAllTrigger } from "./schedule-all-trigger";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { RouteFeedbackToast } from "@/components/route-feedback-toast";
+import { SafeLinkPreview } from "@/components/content/safe-link-preview";
 import {
   addSourceImageToVariantSelection,
   moveVariantImage,
@@ -44,6 +45,7 @@ import {
   type YouTubePlaylistOption,
 } from "@/lib/connections/youtube-api";
 import { getPlatformMediaSelectionLimit } from "@/lib/content/variant-validation";
+import { extractSafeLinkPreview } from "@/lib/content/link-preview";
 import { getWorkspaceAccentTheme, getWorkspaceInitials } from "@/lib/workspaces/settings";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import { getDb } from "@/lib/db/client";
@@ -1142,6 +1144,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
       : contentMediaRows.length > 0
         ? "Using global media."
         : "No media attached.";
+  const mainPostLinkPreview = extractSafeLinkPreview(contentItem.body);
+  const activeVersionLinkPreview = extractSafeLinkPreview(activeVariant?.body ?? contentItem.body);
 
   return (
     <main>
@@ -1182,6 +1186,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   <p className="table__copy" style={{ whiteSpace: "pre-wrap" }}>
                     {contentItem.body}
                   </p>
+                  <SafeLinkPreview label="Link in main post" preview={mainPostLinkPreview} />
                 </div>
               ) : (
                 <BaseContentAutosaveForm
@@ -1289,6 +1294,10 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   <p className="table__copy" style={{ whiteSpace: "pre-wrap" }}>
                     {activeVariant?.body ?? contentItem.body}
                   </p>
+                  <SafeLinkPreview
+                    label={`Link in ${activePlatformLabel} version`}
+                    preview={activeVersionLinkPreview}
+                  />
                   <p className="table__subcopy">
                     Accounts:{" "}
                     {activeSelectedAccounts.length > 0
