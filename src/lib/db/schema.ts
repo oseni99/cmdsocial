@@ -145,6 +145,8 @@ export const users = pgTable(
     id: serial("id").primaryKey(),
     email: varchar("email", { length: 255 }).notNull(),
     clerkUserId: varchar("clerk_user_id", { length: 255 }),
+    firstName: varchar("first_name", { length: 255 }),
+    lastName: varchar("last_name", { length: 255 }),
     displayName: varchar("display_name", { length: 255 }),
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),

@@ -3,7 +3,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { findOrCreateClerkUser } from "@/lib/auth/accounts";
 import { getDb } from "@/lib/db/client";
 import { users, workspaceActivityEvents, workspaceMemberships } from "@/lib/db/schema";
-import { normalizeOptionalDisplayNameForStorage } from "@/lib/forms/server-action-validation";
 import { normalizeEmail } from "@/lib/auth/user-provisioning";
 import { appendWorkspaceActivityEvent, appendWorkspaceActivityEvents } from "@/lib/workspaces/activity-events";
 
@@ -19,7 +18,6 @@ type ClerkUserPayload = {
   id?: string | null;
   first_name?: string | null;
   last_name?: string | null;
-  full_name?: string | null;
   email_addresses?: ClerkEmailAddress[];
   primary_email_address_id?: string | null;
 };
@@ -29,19 +27,21 @@ export type ClerkWebhookEventPayload = {
   type?: string | null;
 };
 
-function getClerkDisplayName(data: ClerkUserPayload) {
-  const fullName = data.full_name?.trim();
+function normalizeClerkName(value: string | null | undefined) {
+  const trimmedValue = value?.trim() ?? "";
 
-  if (fullName) {
-    return normalizeOptionalDisplayNameForStorage(fullName);
+  if (!trimmedValue) {
+    return null;
   }
 
-  const composedName = [data.first_name, data.last_name]
-    .map((value) => value?.trim())
-    .filter(Boolean)
-    .join(" ");
+  return trimmedValue.slice(0, 255);
+}
 
-  return normalizeOptionalDisplayNameForStorage(composedName || null);
+function getClerkNameFields(data: ClerkUserPayload) {
+  return {
+    firstName: normalizeClerkName(data.first_name),
+    lastName: normalizeClerkName(data.last_name),
+  };
 }
 
 function getPrimaryVerifiedEmail(data: ClerkUserPayload) {
@@ -73,12 +73,11 @@ export async function handleClerkUserCreated(data: ClerkUserPayload) {
     return { action: "ignored" as const, reason: "no_verified_email" };
   }
 
-  const displayName = getClerkDisplayName(data);
-
   const result = await findOrCreateClerkUser({
     clerkUserId,
     email: verifiedEmail,
-    displayName,
+    ...getClerkNameFields(data),
+    displayName: null,
     emailVerifiedAt: new Date(),
   });
 
@@ -122,7 +121,6 @@ export async function handleClerkUserUpdated(data: ClerkUserPayload) {
     .select({
       id: users.id,
       email: users.email,
-      displayName: users.displayName,
       deactivatedAt: users.deactivatedAt,
     })
     .from(users)
@@ -138,7 +136,6 @@ export async function handleClerkUserUpdated(data: ClerkUserPayload) {
     return { action: "ignored" as const, reason: "deactivated_user" };
   }
 
-  const displayName = getClerkDisplayName(data);
   const verifiedEmail = getPrimaryVerifiedEmail(data);
 
   if (verifiedEmail && normalizeEmail(verifiedEmail) !== matchedUser.email) {
@@ -152,7 +149,7 @@ export async function handleClerkUserUpdated(data: ClerkUserPayload) {
   await db
     .update(users)
     .set({
-      displayName: matchedUser.displayName ?? displayName,
+      ...getClerkNameFields(data),
       ...(verifiedEmail ? { emailVerifiedAt: new Date() } : {}),
       updatedAt: new Date(),
     })

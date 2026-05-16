@@ -32,6 +32,8 @@ test("findOrCreateClerkUser links an existing email user and ensures a workspace
   try {
     const result = await findOrCreateClerkUser({
       clerkUserId: `${prefix}-clerk`,
+      firstName: "Clerk",
+      lastName: "Creator",
       displayName: "Clerk Creator",
       email,
       emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
@@ -43,6 +45,9 @@ test("findOrCreateClerkUser links an existing email user and ensures a workspace
     const linkedUsers = await db
       .select({
         clerkUserId: users.clerkUserId,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        displayName: users.displayName,
         activeWorkspaceId: users.activeWorkspaceId,
       })
       .from(users)
@@ -50,6 +55,9 @@ test("findOrCreateClerkUser links an existing email user and ensures a workspace
       .limit(1);
 
     assert.equal(linkedUsers[0]?.clerkUserId, `${prefix}-clerk`);
+    assert.equal(linkedUsers[0]?.firstName, "Clerk");
+    assert.equal(linkedUsers[0]?.lastName, "Creator");
+    assert.equal(linkedUsers[0]?.displayName, "Existing Creator");
     assert.equal(linkedUsers[0]?.activeWorkspaceId, result.workspaceId);
 
     const memberships = await db
@@ -70,7 +78,9 @@ test("findOrCreateClerkUser creates a new local user and default workspace", asy
 
   const result = await findOrCreateClerkUser({
     clerkUserId: `${prefix}-clerk`,
-    displayName: "New Creator",
+    firstName: "New",
+    lastName: "Creator",
+    displayName: null,
     email,
     emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
   });
@@ -81,6 +91,9 @@ test("findOrCreateClerkUser creates a new local user and default workspace", asy
     const createdUsers = await db
       .select({
         clerkUserId: users.clerkUserId,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        displayName: users.displayName,
         activeWorkspaceId: users.activeWorkspaceId,
       })
       .from(users)
@@ -88,6 +101,9 @@ test("findOrCreateClerkUser creates a new local user and default workspace", asy
       .limit(1);
 
     assert.equal(createdUsers[0]?.clerkUserId, `${prefix}-clerk`);
+    assert.equal(createdUsers[0]?.firstName, "New");
+    assert.equal(createdUsers[0]?.lastName, "Creator");
+    assert.equal(createdUsers[0]?.displayName, null);
     assert.equal(createdUsers[0]?.activeWorkspaceId, result.workspaceId);
 
     const createdWorkspaces = await db
@@ -96,7 +112,7 @@ test("findOrCreateClerkUser creates a new local user and default workspace", asy
       .where(eq(workspaces.id, result.workspaceId))
       .limit(1);
 
-    assert.equal(createdWorkspaces[0]?.name, "default-cmd");
+    assert.equal(createdWorkspaces[0]?.name, "New Creator's workspace");
   } finally {
     await db.delete(users).where(eq(users.id, result.userId));
   }

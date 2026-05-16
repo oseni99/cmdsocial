@@ -17,8 +17,14 @@ export function isValidEmail(email: string) {
 
 export function buildDefaultWorkspaceName(params: {
   displayName: string | null | undefined;
+  firstName?: string | null | undefined;
+  lastName?: string | null | undefined;
   email: string;
 }) {
-  const name = params.displayName?.trim() || params.email.split("@")[0] || "My";
+  const clerkName = [params.firstName, params.lastName]
+    .map((value) => value?.trim())
+    .filter(Boolean)
+    .join(" ");
+  const name = params.displayName?.trim() || clerkName || params.email.split("@")[0] || "My";
   return `${name}'s workspace`;
 }

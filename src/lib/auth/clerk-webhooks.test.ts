@@ -14,13 +14,15 @@ test.after(async () => {
   globalThis.__cmdSocialDb = undefined;
 });
 
-test("Clerk user.updated fills a missing local display name without changing email", async () => {
+test("Clerk user.updated syncs first and last name without changing email or display name", async () => {
   const db = getDb();
   const prefix = `clerk-webhook-update-${process.pid}-${Date.now()}`;
   const email = `${prefix}@example.com`;
   const result = await findOrCreateClerkUser({
     clerkUserId: `${prefix}-clerk`,
-    displayName: null,
+    firstName: "Original",
+    lastName: "Profile",
+    displayName: "CMD Handle",
     email,
     emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
   });
@@ -48,6 +50,8 @@ test("Clerk user.updated fills a missing local display name without changing ema
     const rows = await db
       .select({
         email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
         displayName: users.displayName,
       })
       .from(users)
@@ -55,7 +59,9 @@ test("Clerk user.updated fills a missing local display name without changing ema
       .limit(1);
 
     assert.equal(rows[0]?.email, email);
-    assert.equal(rows[0]?.displayName, "Updated Creator");
+    assert.equal(rows[0]?.firstName, "Updated");
+    assert.equal(rows[0]?.lastName, "Creator");
+    assert.equal(rows[0]?.displayName, "CMD Handle");
   } finally {
     await db.delete(users).where(eq(users.id, result.userId));
   }
@@ -159,6 +165,20 @@ test("Clerk user.created logs a member_added activity event with signup source",
     assert.equal(events[0]?.actorUserId, null);
     assert.equal(events[0]?.subjectUserId, userId);
     assert.deepEqual(events[0]?.metadata, { source: "signup" });
+
+    const createdUsers = await db
+      .select({
+        firstName: users.firstName,
+        lastName: users.lastName,
+        displayName: users.displayName,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    assert.equal(createdUsers[0]?.firstName, "New");
+    assert.equal(createdUsers[0]?.lastName, "User");
+    assert.equal(createdUsers[0]?.displayName, null);
   } finally {
     await db.delete(workspaceActivityEvents).where(eq(workspaceActivityEvents.workspaceId, workspaceId));
     await db.delete(users).where(eq(users.id, userId));
