@@ -7,6 +7,7 @@ type RouteFeedbackToastTone = "success" | "error" | "info";
 
 type RouteFeedbackToastProps = {
   message?: string | null;
+  nonce?: string | null;
   scope: string;
   title: string;
   tone?: RouteFeedbackToastTone;
@@ -14,6 +15,7 @@ type RouteFeedbackToastProps = {
 
 export function RouteFeedbackToast({
   message,
+  nonce,
   scope,
   title,
   tone = "info",
@@ -23,7 +25,7 @@ export function RouteFeedbackToast({
       return;
     }
 
-    const id = `route-feedback:${scope}:${tone}:${title}:${message}`;
+    const id = `route-feedback:${scope}:${nonce ?? message}`;
     const options = { description: message, id };
 
     if (tone === "success") {
@@ -37,7 +39,7 @@ export function RouteFeedbackToast({
     }
 
     toast.info(title, options);
-  }, [message, scope, title, tone]);
+  }, [message, nonce, scope, title, tone]);
 
   return null;
 }
