@@ -152,7 +152,7 @@ export async function handleClerkUserUpdated(data: ClerkUserPayload) {
   await db
     .update(users)
     .set({
-      displayName: matchedUser.displayName ?? displayName,
+      displayName: displayName ?? matchedUser.displayName,
       ...(verifiedEmail ? { emailVerifiedAt: new Date() } : {}),
       updatedAt: new Date(),
     })

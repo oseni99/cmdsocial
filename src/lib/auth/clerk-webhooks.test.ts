@@ -61,6 +61,51 @@ test("Clerk user.updated fills a missing local display name without changing ema
   }
 });
 
+test("Clerk user.updated replaces an existing local display name when Clerk profile changes", async () => {
+  const db = getDb();
+  const prefix = `clerk-webhook-rename-${process.pid}-${Date.now()}`;
+  const email = `${prefix}@example.com`;
+  const result = await findOrCreateClerkUser({
+    clerkUserId: `${prefix}-clerk`,
+    displayName: "Original Name",
+    email,
+    emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
+  });
+
+  try {
+    const webhookResult = await handleClerkWebhookEvent({
+      type: "user.updated",
+      data: {
+        id: `${prefix}-clerk`,
+        first_name: "Renamed",
+        last_name: "Profile",
+        primary_email_address_id: `${prefix}-email`,
+        email_addresses: [
+          {
+            id: `${prefix}-email`,
+            email_address: email,
+            verification: { status: "verified" },
+          },
+        ],
+      },
+    });
+
+    assert.equal(webhookResult.action, "updated");
+
+    const rows = await db
+      .select({
+        displayName: users.displayName,
+      })
+      .from(users)
+      .where(eq(users.id, result.userId))
+      .limit(1);
+
+    assert.equal(rows[0]?.displayName, "Renamed Profile");
+  } finally {
+    await db.delete(users).where(eq(users.id, result.userId));
+  }
+});
+
 test("Clerk user.deleted deactivates the local account and blocks relinking", async () => {
   const db = getDb();
   const prefix = `clerk-webhook-delete-${process.pid}-${Date.now()}`;
