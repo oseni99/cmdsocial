@@ -81,6 +81,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const resolvedSearchParams = (await searchParams) ?? {};
   const feedback = getSingleParam(resolvedSearchParams, "feedback");
   const message = getSingleParam(resolvedSearchParams, "message");
+  const nonce = getSingleParam(resolvedSearchParams, "t");
   const inviteLink = getSingleParam(resolvedSearchParams, "inviteLink");
   const isOwner = state.workspace.role === "owner";
   const isReadOnlySettings = !isOwner;
@@ -103,6 +104,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
         <RouteFeedbackToast
           message={message}
+          nonce={nonce}
           scope="settings"
           title={feedback === "error" ? "Something needs attention" : "Settings updated"}
           tone={feedback === "error" ? "error" : "success"}

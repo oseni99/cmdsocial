@@ -1,5 +1,7 @@
 import { Resend } from "resend";
+import { render } from "react-email";
 import { getWorkspaceRoleLabel, type WorkspaceRole } from "@/lib/workspaces/settings";
+import { WorkspaceInviteEmail } from "./components/workspace-invite-email";
 
 const DEFAULT_APP_URL = "http://127.0.0.1:3000";
 
@@ -33,47 +35,11 @@ export function buildAbsoluteAppUrl(path: string) {
   return new URL(path, getConfiguredAppUrl()).toString();
 }
 
-function getInviteExpiryLabel(expiresAt: Date) {
+function formatExpiryLabel(expiresAt: Date) {
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(expiresAt);
-}
-
-function buildWorkspaceInviteEmailText(params: WorkspaceInviteEmailParams & {
-  inviteUrl: string;
-}) {
-  return [
-    `${params.inviterName} invited you to join the ${params.workspaceName} workspace on CMD Social as a ${getWorkspaceRoleLabel(params.role)}.`,
-    "",
-    `Accept your invite: ${params.inviteUrl}`,
-    "",
-    `This invitation expires on ${getInviteExpiryLabel(params.expiresAt)}.`,
-    "",
-    "If you do not have a CMD Social account yet, sign up with the same email address that received this invite and then accept it.",
-  ].join("\n");
-}
-
-function buildWorkspaceInviteEmailHtml(params: WorkspaceInviteEmailParams & {
-  inviteUrl: string;
-}) {
-  const expiry = getInviteExpiryLabel(params.expiresAt);
-  const roleLabel = getWorkspaceRoleLabel(params.role);
-
-  return `
-    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
-      <h2 style="margin-bottom: 12px;">You were invited to join ${params.workspaceName}</h2>
-      <p><strong>${params.inviterName}</strong> invited you to join the <strong>${params.workspaceName}</strong> workspace on CMD Social as a <strong>${roleLabel}</strong>.</p>
-      <p>
-        <a href="${params.inviteUrl}" style="display: inline-block; background: #0f766e; color: white; padding: 10px 16px; border-radius: 999px; text-decoration: none;">
-          Accept invitation
-        </a>
-      </p>
-      <p>This invitation expires on <strong>${expiry}</strong>.</p>
-      <p>If you do not have a CMD Social account yet, sign up with the same email address that received this invite and then accept it.</p>
-      <p style="color: #475569;">If the button above does not work, copy and paste this link into your browser:<br />${params.inviteUrl}</p>
-    </div>
-  `;
 }
 
 export async function sendWorkspaceInvitationEmail(params: WorkspaceInviteEmailParams) {
@@ -100,12 +66,25 @@ export async function sendWorkspaceInvitationEmail(params: WorkspaceInviteEmailP
   const resend = new Resend(process.env.RESEND_API_KEY!.trim());
   const from = process.env.EMAIL_FROM!.trim();
 
+  const roleLabel = getWorkspaceRoleLabel(params.role);
+  const expiryLabel = formatExpiryLabel(params.expiresAt);
+
+  const emailComponent = WorkspaceInviteEmail({
+    inviterName: params.inviterName,
+    workspaceName: params.workspaceName,
+    roleLabel,
+    inviteUrl,
+    expiryLabel,
+  });
+
+  const text = await render(emailComponent, { plainText: true });
+
   await resend.emails.send({
     from,
     to: params.invitedEmail,
     subject: `${params.inviterName} invited you to join ${params.workspaceName} on CMD Social`,
-    text: buildWorkspaceInviteEmailText({ ...params, inviteUrl }),
-    html: buildWorkspaceInviteEmailHtml({ ...params, inviteUrl }),
+    react: emailComponent,
+    text,
   });
 
   return {
