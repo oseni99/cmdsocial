@@ -557,7 +557,10 @@ export async function createWorkspaceInvitation(formData: FormData) {
       message = `Invitation created for ${invitedEmail} and emailed successfully.`;
     } else {
       emailFailed = true;
-      message = `Invitation created for ${invitedEmail}. Email delivery is not configured, so share the invite link manually.`;
+      message =
+        delivery.mode === "resend"
+          ? `Invitation created for ${invitedEmail}, but the email provider rejected delivery. Share the invite link manually for now.`
+          : `Invitation created for ${invitedEmail}. Email delivery is not configured, so share the invite link manually.`;
     }
   } catch (error) {
     emailFailed = true;
@@ -708,7 +711,10 @@ export async function resendWorkspaceInvitation(formData: FormData) {
       message = `Invitation resent to ${refreshedInvitation.invitedEmail}.`;
     } else {
       emailFailed = true;
-      message = `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`;
+      message =
+        delivery.mode === "resend"
+          ? `The email provider rejected delivery, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually for now.`
+          : `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`;
     }
   } catch (error) {
     emailFailed = true;
