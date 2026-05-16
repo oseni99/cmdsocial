@@ -556,17 +556,17 @@ export async function createWorkspaceInvitation(formData: FormData) {
     if (delivery.delivered) {
       message = `Invitation created for ${invitedEmail} and emailed successfully.`;
     } else {
-      message = `Invitation created for ${invitedEmail}. Email delivery is not configured, so share the invite link manually.`;
       emailFailed = true;
+      message = `Invitation created for ${invitedEmail}. Email delivery is not configured, so share the invite link manually.`;
     }
   } catch (error) {
+    emailFailed = true;
     console.error("[workspace-invite-email-failed]", {
       invitedEmail,
       workspaceId: workspace.id,
       error,
     });
     message = `Invitation created for ${invitedEmail}, but email delivery failed. Share the invite link manually.`;
-    emailFailed = true;
   }
 
   redirect(buildWorkspacePath({
@@ -691,7 +691,7 @@ export async function resendWorkspaceInvitation(formData: FormData) {
     }));
   }
 
-  let message = `Fresh invite link ready for ${refreshedInvitation.invitedEmail}.`;
+  let message = `Fresh invite link ready for ${refreshedInvitation.invitedEmail}. Share it manually for now.`;
   let emailFailed = false;
 
   try {
@@ -707,10 +707,11 @@ export async function resendWorkspaceInvitation(formData: FormData) {
     if (delivery.delivered) {
       message = `Invitation resent to ${refreshedInvitation.invitedEmail}.`;
     } else {
-      message = `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`;
       emailFailed = true;
+      message = `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`;
     }
   } catch (error) {
+    emailFailed = true;
     console.error("[workspace-invitation-resend-failed]", {
       invitationId,
       invitedEmail: refreshedInvitation.invitedEmail,
@@ -719,7 +720,6 @@ export async function resendWorkspaceInvitation(formData: FormData) {
     });
 
     message = `Fresh invite link for ${refreshedInvitation.invitedEmail} is ready, but email delivery failed. Share it manually.`;
-    emailFailed = true;
   }
 
   redirect(buildWorkspacePath({
