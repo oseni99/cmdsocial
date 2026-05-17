@@ -21,9 +21,9 @@ import { isValidWorkspaceTeammateEmail } from "@/lib/forms/server-action-validat
 import { parseWorkspaceMemberRole } from "@/lib/forms/server-action-validation";
 import {
   createWorkspaceInvitationToken,
+  ensurePendingWorkspaceInvitationLink,
   getWorkspaceInvitationExpiryDate,
   getWorkspaceInvitationPath,
-  refreshWorkspaceInvitationLink,
 } from "@/lib/workspaces/invitations";
 import {
   getWorkspaceNameKey,
@@ -518,6 +518,7 @@ export async function createWorkspaceInvitation(formData: FormData) {
     invitedByUserId: workspace.currentUserId,
     invitedEmail,
     role,
+    rawToken: token.rawToken,
     tokenHash: token.tokenHash,
     expiresAt,
   }).returning({
@@ -554,13 +555,10 @@ export async function createWorkspaceInvitation(formData: FormData) {
     });
 
     if (delivery.delivered) {
-      message = `Invitation created for ${invitedEmail} and emailed successfully.`;
+      message = `Invitation sent to ${invitedEmail}.`;
     } else {
       emailFailed = true;
-      message =
-        delivery.mode === "resend"
-          ? `Invitation created for ${invitedEmail}, but the email provider rejected delivery. Share the invite link manually for now.`
-          : `Invitation created for ${invitedEmail}. Email delivery is not configured, so share the invite link manually.`;
+      message = `Invite link ready for ${invitedEmail}. Copy it below and share it with them.`;
     }
   } catch (error) {
     emailFailed = true;
@@ -569,7 +567,7 @@ export async function createWorkspaceInvitation(formData: FormData) {
       workspaceId: workspace.id,
       error,
     });
-    message = `Invitation created for ${invitedEmail}, but email delivery failed. Share the invite link manually for now.`;
+    message = `Invite link ready for ${invitedEmail}. Copy it below and share it with them.`;
   }
 
   redirect(buildWorkspacePath({
@@ -651,22 +649,22 @@ export async function copyWorkspaceInvitationLink(formData: FormData) {
     }));
   }
 
-  const refreshedInvitation = await refreshWorkspaceInvitationLink({
+  const invitationLink = await ensurePendingWorkspaceInvitationLink({
     workspaceId: workspace.id,
     invitationId,
   });
 
-  if (!refreshedInvitation.ok) {
+  if (!invitationLink.ok) {
     redirect(buildWorkspacePath({
       feedback: "error",
-      message: refreshedInvitation.message,
+      message: invitationLink.message,
     }));
   }
 
   redirect(buildWorkspacePath({
     feedback: "success",
-    message: `Fresh invite link ready for ${refreshedInvitation.invitedEmail}.`,
-    inviteLink: refreshedInvitation.invitePath,
+    message: `Invite link ready for ${invitationLink.invitedEmail}.`,
+    inviteLink: invitationLink.invitePath,
   }));
 }
 
@@ -682,56 +680,53 @@ export async function resendWorkspaceInvitation(formData: FormData) {
     }));
   }
 
-  const refreshedInvitation = await refreshWorkspaceInvitationLink({
+  const invitationLink = await ensurePendingWorkspaceInvitationLink({
     workspaceId: workspace.id,
     invitationId,
   });
 
-  if (!refreshedInvitation.ok) {
+  if (!invitationLink.ok) {
     redirect(buildWorkspacePath({
       feedback: "error",
-      message: refreshedInvitation.message,
+      message: invitationLink.message,
     }));
   }
 
-  let message = `Fresh invite link ready for ${refreshedInvitation.invitedEmail}. Share it manually for now.`;
+  let message = `Invite link ready for ${invitationLink.invitedEmail}. Copy it below and share it with them.`;
   let emailFailed = false;
 
   try {
     const delivery = await sendWorkspaceInvitationEmail({
-      invitedEmail: refreshedInvitation.invitedEmail,
+      invitedEmail: invitationLink.invitedEmail,
       workspaceName: workspace.name,
       inviterName: currentUser.displayName ?? currentUser.email,
-      role: refreshedInvitation.role,
-      invitePath: refreshedInvitation.invitePath,
-      expiresAt: refreshedInvitation.expiresAt,
+      role: invitationLink.role,
+      invitePath: invitationLink.invitePath,
+      expiresAt: invitationLink.expiresAt,
     });
 
     if (delivery.delivered) {
-      message = `Invitation resent to ${refreshedInvitation.invitedEmail}.`;
+      message = `Invitation resent to ${invitationLink.invitedEmail}.`;
     } else {
       emailFailed = true;
-      message =
-        delivery.mode === "resend"
-          ? `The email provider rejected delivery, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually for now.`
-          : `Email delivery is not configured, so share the fresh invite link with ${refreshedInvitation.invitedEmail} manually.`;
+      message = `Invite link ready for ${invitationLink.invitedEmail}. Copy it below and share it with them.`;
     }
   } catch (error) {
     emailFailed = true;
     console.error("[workspace-invitation-resend-failed]", {
       invitationId,
-      invitedEmail: refreshedInvitation.invitedEmail,
+      invitedEmail: invitationLink.invitedEmail,
       workspaceId: workspace.id,
       error,
     });
 
-    message = `We generated a fresh invite link for ${refreshedInvitation.invitedEmail}, but email delivery failed. Share it manually for now.`;
+    message = `Invite link ready for ${invitationLink.invitedEmail}. Copy it below and share it with them.`;
   }
 
   redirect(buildWorkspacePath({
     feedback: "success",
     message,
-    inviteLink: emailFailed ? refreshedInvitation.invitePath : undefined,
+    inviteLink: emailFailed ? invitationLink.invitePath : undefined,
   }));
 }
 

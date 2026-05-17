@@ -36,6 +36,10 @@ _Avoid_: app user, local user
 The row in CMD Social's Postgres `users` table that maps a human identity into the product, including `clerk_user_id`, `email`, Clerk-synced `first_name` and `last_name`, CMD Social-owned `display_name`, account deactivation state, and workspace membership relationships.
 _Avoid_: local DB, local user, local row
 
+**Workspace Invitation**:
+A pending invitation to join one workspace by email. Its invite link stays stable until the invitation expires, is revoked, or is accepted; Copy link and Resend reuse the same pending link instead of rotating it.
+_Avoid_: regenerated invite link, fresh resend token
+
 ## Relationships
 
 - A **Scheduling Intent** is created from one **Content Item**.
@@ -56,6 +60,14 @@ _Avoid_: local DB, local user, local row
 - Minimum scheduling lead time is enforced as a **Scheduling Failure** before scheduled publications are created.
 - A **Clerk Identity** can map to one **CMD Social User Record**.
 - Clerk is the source of truth for auth-provider identity fields like first name and last name, while CMD Social owns `display_name` as a product-facing name Clerk does not read or write.
+- A **Workspace Invitation** belongs to one workspace and one invited email address.
+- A pending **Workspace Invitation** has one stable invite link until expiry; Resend sends that same link and Copy link copies that same link.
+
+## Product Copy
+
+- User-facing copy must describe the user's state and next action, not internal implementation details.
+- Avoid exposing internal terms such as provider, delivery mode, worker, queue, background job, token rotation, webhook, database, or configuration in normal product surfaces.
+- Internal details belong in logs, operations pages, or developer diagnostics. Product surfaces should translate those details into user-meaningful actions like reconnecting an account, retrying a post, copying an invite link, or sharing a link.
 
 ## Example dialogue
 

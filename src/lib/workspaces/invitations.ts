@@ -54,13 +54,14 @@ export type WorkspaceInvitationRecord = {
   createdAt: Date;
 };
 
-export type RefreshWorkspaceInvitationLinkResult =
+export type PendingWorkspaceInvitationLinkResult =
   | {
       ok: true;
       invitedEmail: string;
       role: WorkspaceRole;
       expiresAt: Date;
       invitePath: string;
+      storedNewToken: boolean;
     }
   | {
       ok: false;
@@ -251,10 +252,10 @@ export async function getPendingInvitationWorkspaceLogoDataUrl(
   return `data:${asset.mimeType};base64,${bytes.toString("base64")}`;
 }
 
-export async function refreshWorkspaceInvitationLink(params: {
+export async function ensurePendingWorkspaceInvitationLink(params: {
   workspaceId: number;
   invitationId: number;
-}): Promise<RefreshWorkspaceInvitationLinkResult> {
+}): Promise<PendingWorkspaceInvitationLinkResult> {
   const db = getDb();
   const now = new Date();
   const invitationRows = await db
@@ -262,6 +263,7 @@ export async function refreshWorkspaceInvitationLink(params: {
       id: workspaceInvitations.id,
       invitedEmail: workspaceInvitations.invitedEmail,
       role: workspaceInvitations.role,
+      rawToken: workspaceInvitations.rawToken,
       status: workspaceInvitations.status,
       expiresAt: workspaceInvitations.expiresAt,
     })
@@ -306,14 +308,24 @@ export async function refreshWorkspaceInvitationLink(params: {
     };
   }
 
+  if (invitation.rawToken) {
+    return {
+      ok: true,
+      invitedEmail: invitation.invitedEmail,
+      role: invitation.role as WorkspaceRole,
+      expiresAt: invitation.expiresAt,
+      invitePath: getWorkspaceInvitationPath(invitation.rawToken),
+      storedNewToken: false,
+    };
+  }
+
   const token = createWorkspaceInvitationToken();
-  const expiresAt = getWorkspaceInvitationExpiryDate();
 
   await db
     .update(workspaceInvitations)
     .set({
+      rawToken: token.rawToken,
       tokenHash: token.tokenHash,
-      expiresAt,
       updatedAt: now,
     })
     .where(eq(workspaceInvitations.id, invitation.id));
@@ -322,8 +334,9 @@ export async function refreshWorkspaceInvitationLink(params: {
     ok: true,
     invitedEmail: invitation.invitedEmail,
     role: invitation.role as WorkspaceRole,
-    expiresAt,
+    expiresAt: invitation.expiresAt,
     invitePath: getWorkspaceInvitationPath(token.rawToken),
+    storedNewToken: true,
   };
 }
 
