@@ -232,6 +232,30 @@ function getSearchFilter(q: string): SQL | null {
   )!;
 }
 
+function getPublishingHistoryFilterConditions(
+  params: Pick<PublishingHistoryParams, "workspaceId" | "status" | "q">,
+): SQL[] {
+  const conditions: SQL[] = [
+    eq(connectedAccounts.workspaceId, params.workspaceId),
+  ];
+
+  const statusFilter = getStatusDbFilter(params.status ?? "all");
+
+  if (statusFilter) {
+    conditions.push(statusFilter);
+  }
+
+  if (params.q) {
+    const searchFilter = getSearchFilter(params.q);
+
+    if (searchFilter) {
+      conditions.push(searchFilter);
+    }
+  }
+
+  return conditions;
+}
+
 export type PublishingHistoryTabCounts = Record<PublishingHistoryTab, number>;
 
 export async function getPublishingHistoryTabCounts(
@@ -264,6 +288,29 @@ export async function getPublishingHistoryTabCounts(
   };
 }
 
+export async function getPublishingHistoryFilteredPublicationCount(
+  params: Pick<PublishingHistoryParams, "workspaceId" | "status" | "q">,
+): Promise<number> {
+  const db = getDb();
+  const conditions = getPublishingHistoryFilterConditions(params);
+
+  const rows = await db
+    .select({
+      count: sql<number>`cast(count(*) as int)`.mapWith(Number),
+    })
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .innerJoin(
+      providerAuthorizations,
+      eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
+    )
+    .where(and(...conditions));
+
+  return rows[0]?.count ?? 0;
+}
+
 export async function getPublishingHistoryRows(
   params: PublishingHistoryParams,
 ) {
@@ -271,23 +318,7 @@ export async function getPublishingHistoryRows(
   const limit = params.limit ?? 100;
   const offset = params.offset ?? 0;
 
-  const conditions: SQL[] = [
-    eq(connectedAccounts.workspaceId, params.workspaceId),
-  ];
-
-  const statusFilter = getStatusDbFilter(params.status ?? "all");
-
-  if (statusFilter) {
-    conditions.push(statusFilter);
-  }
-
-  if (params.q) {
-    const searchFilter = getSearchFilter(params.q);
-
-    if (searchFilter) {
-      conditions.push(searchFilter);
-    }
-  }
+  const conditions = getPublishingHistoryFilterConditions(params);
 
   const orderBy = params.sort === "oldest"
     ? asc(publications.scheduledFor)

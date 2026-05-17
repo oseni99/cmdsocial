@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/schema";
 
 import {
+  getPublishingHistoryFilteredPublicationCount,
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
 } from "./queries";
@@ -200,6 +201,38 @@ test("getPublishingHistoryRows filters by search query", async () => {
 
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.variantTitle, "Launch announcement");
+  } finally {
+    const db = getDb();
+    await db.delete(publications).where(eq(publications.id, matchId));
+    await db.delete(publications).where(eq(publications.id, noMatchId));
+  }
+});
+
+test("getPublishingHistoryFilteredPublicationCount matches search-filtered rows", async () => {
+  const matchId = await insertPublication({
+    titleSnapshot: "Alpha unique token xyz",
+    bodySnapshot: "Body one",
+  });
+  const noMatchId = await insertPublication({
+    titleSnapshot: "Other",
+    bodySnapshot: "Nothing",
+    scheduledFor: new Date("2026-06-01T16:00:00.000Z"),
+  });
+
+  try {
+    const count = await getPublishingHistoryFilteredPublicationCount({
+      workspaceId,
+      status: "all",
+      q: "unique token xyz",
+    });
+    const rows = await getPublishingHistoryRows({
+      workspaceId,
+      status: "all",
+      q: "unique token xyz",
+    });
+
+    assert.equal(count, 1);
+    assert.equal(rows.length, 1);
   } finally {
     const db = getDb();
     await db.delete(publications).where(eq(publications.id, matchId));

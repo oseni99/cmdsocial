@@ -104,7 +104,6 @@ test("groups publications scheduled together into one publishing history row", (
         connectionLabel: "Acme TikTok",
       }),
     ],
-    query: "",
   });
 
   assert.equal(rows.length, 1);
@@ -126,7 +125,6 @@ test("keeps separately scheduled publications as separate publishing history row
         scheduledFor: new Date("2026-06-02T15:00:00.000Z"),
       }),
     ],
-    query: "",
   });
 
   assert.equal(rows.length, 2);
@@ -152,7 +150,6 @@ test("grouped publishing history rows surface channel-level attention states", (
         lastErrorMessage: "TikTok rejected this post.",
       }),
     ],
-    query: "",
   });
 
   assert.equal(rows.length, 1);

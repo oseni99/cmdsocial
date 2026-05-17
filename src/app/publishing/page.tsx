@@ -45,6 +45,7 @@ import {
   getQueueWorkerHealthSummary,
 } from "@/lib/publishing/queue";
 import {
+  getPublishingHistoryFilteredPublicationCount,
   getPublishingHistoryRows,
   getPublishingHistoryTabCounts,
   getQueueWorkspaceState,
@@ -361,9 +362,7 @@ export function buildPublishingHistoryRows(params: {
   isReadOnly: boolean;
   owner: string;
   publications: PublicationItem[];
-  query: string;
 }) {
-  const normalizedQuery = params.query.toLowerCase();
   const groups = new Map<string, PublicationItem[]>();
 
   for (const publication of params.publications) {
@@ -1179,32 +1178,44 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
   const historyOwner = state.status === "ready"
     ? state.workspace.ownerName ?? state.workspace.ownerEmail
     : "Workspace";
-  const [historyCounts, filteredPublications] = state.status === "ready"
-    ? await Promise.all([
-        getPublishingHistoryTabCounts(state.workspace.id),
-        getPublishingHistoryRows({
-          workspaceId: state.workspace.id,
-          status: activeTab as QueryHistoryTab,
-          q: query || undefined,
-          sort: activeSort as QueryHistorySort,
-          limit: PUBLISHING_HISTORY_PAGE_SIZE,
-          offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
-        }),
-      ])
-    : [
-        { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 },
-        [],
-      ];
+  const [historyCounts, filteredPublications, searchFilteredPublicationCount] =
+    state.status === "ready"
+      ? await Promise.all([
+          getPublishingHistoryTabCounts(state.workspace.id),
+          getPublishingHistoryRows({
+            workspaceId: state.workspace.id,
+            status: activeTab as QueryHistoryTab,
+            q: query || undefined,
+            sort: activeSort as QueryHistorySort,
+            limit: PUBLISHING_HISTORY_PAGE_SIZE,
+            offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
+          }),
+          query.trim()
+            ? getPublishingHistoryFilteredPublicationCount({
+                workspaceId: state.workspace.id,
+                status: activeTab as QueryHistoryTab,
+                q: query,
+              })
+            : Promise.resolve(null),
+        ])
+      : [
+          { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 },
+          [],
+          null,
+        ];
   const historyRows = buildPublishingHistoryRows({
     activeSort,
     activeTab,
     isReadOnly,
     owner: historyOwner,
     publications: filteredPublications,
-    query: "",
   });
   const activeTabCount = historyCounts[activeTab as keyof typeof historyCounts] ?? 0;
-  const totalPages = Math.max(1, Math.ceil(activeTabCount / PUBLISHING_HISTORY_PAGE_SIZE));
+  const historyPaginationTotal =
+    query.trim() && typeof searchFilteredPublicationCount === "number"
+      ? searchFilteredPublicationCount
+      : activeTabCount;
+  const totalPages = Math.max(1, Math.ceil(historyPaginationTotal / PUBLISHING_HISTORY_PAGE_SIZE));
   const headerSubtitle =
     nextUp && state.status === "ready"
       ? `Next post ${formatFutureOffset(nextUp.scheduledFor, now)} · ${formatDate(nextUp.scheduledFor)}`
