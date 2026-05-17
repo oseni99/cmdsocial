@@ -37,10 +37,16 @@ export function PendingInviteActions({ invitationId }: PendingInviteActionsProps
 
       if (params.expectInviteLink) {
         if (!payload?.inviteLink) {
-          throw new Error("We could not generate a fresh invite link.");
+          throw new Error("We could not find that invite link.");
         }
 
         await navigator.clipboard.writeText(payload.inviteLink);
+      } else if (payload?.inviteLink) {
+        try {
+          await navigator.clipboard.writeText(payload.inviteLink);
+        } catch {
+          // Clipboard access can fail after async work; the response still explains next steps.
+        }
       }
 
       setStatus({
@@ -67,7 +73,7 @@ export function PendingInviteActions({ invitationId }: PendingInviteActionsProps
           startTransition(async () => {
             await runAction({
               path: `/api/workspace/invitations/${invitationId}/copy`,
-              successMessage: "Fresh invite link copied.",
+              successMessage: "Invite link copied.",
               pendingMessage: "We could not copy that invite link right now.",
               expectInviteLink: true,
             });

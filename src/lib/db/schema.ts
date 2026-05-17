@@ -231,6 +231,7 @@ export const workspaceInvitations = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     invitedEmail: varchar("invited_email", { length: 255 }).notNull(),
     role: workspaceMembershipRoleEnum("role").notNull().default("member"),
+    rawToken: varchar("raw_token", { length: 255 }),
     tokenHash: varchar("token_hash", { length: 64 }).notNull(),
     status: workspaceInvitationStatusEnum("status").notNull().default("pending"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

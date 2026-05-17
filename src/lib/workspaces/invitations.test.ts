@@ -1,11 +1,81 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { eq } from "drizzle-orm";
+
+import { getDb } from "@/lib/db/client";
+import {
+  users,
+  workspaceInvitations,
+  workspaces,
+} from "@/lib/db/schema";
 
 import {
   canAcceptWorkspaceInvitation,
+  createWorkspaceInvitationToken,
+  ensurePendingWorkspaceInvitationLink,
   getEffectiveWorkspaceInvitationStatus,
   getPendingInvitationWorkspaceLogoDataUrl,
 } from "./invitations";
+
+test.after(async () => {
+  await globalThis.__cmdSocialSql?.end({ timeout: 0 });
+  globalThis.__cmdSocialSql = undefined;
+  globalThis.__cmdSocialDb = undefined;
+});
+
+async function createInvitationFixture(params?: {
+  rawToken?: string | null;
+  tokenHash?: string;
+  expiresAt?: Date;
+}) {
+  const db = getDb();
+  const prefix = `workspace-invite-${process.pid}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}`;
+  const userRows = await db
+    .insert(users)
+    .values({
+      email: `${prefix}@example.com`,
+      displayName: `${prefix} user`,
+    })
+    .returning({ id: users.id });
+  const userId = userRows[0].id;
+
+  const workspaceRows = await db
+    .insert(workspaces)
+    .values({
+      userId,
+      name: `${prefix} workspace`,
+      isDefault: false,
+    })
+    .returning({ id: workspaces.id });
+  const workspaceId = workspaceRows[0].id;
+
+  const token = createWorkspaceInvitationToken();
+  const invitedEmail = `${prefix}-invited@example.com`;
+  const rawToken = Object.hasOwn(params ?? {}, "rawToken")
+    ? params?.rawToken
+    : token.rawToken;
+  const invitationRows = await db
+    .insert(workspaceInvitations)
+    .values({
+      workspaceId,
+      invitedByUserId: userId,
+      invitedEmail,
+      role: "member",
+      rawToken,
+      tokenHash: params?.tokenHash ?? token.tokenHash,
+      expiresAt: params?.expiresAt ?? new Date("2026-06-01T12:00:00.000Z"),
+    })
+    .returning({ id: workspaceInvitations.id });
+
+  return {
+    userId,
+    workspaceId,
+    invitationId: invitationRows[0].id,
+    invitedEmail,
+  };
+}
 
 test("effective invitation status marks expired pending invites as expired", () => {
   assert.equal(
@@ -102,4 +172,103 @@ test("invite-page inline logo is skipped when no logo asset is configured", asyn
     }),
     null,
   );
+});
+
+test("pending invitation links reuse the stored token until expiry", async () => {
+  const db = getDb();
+  const token = createWorkspaceInvitationToken();
+  const fixture = await createInvitationFixture({
+    rawToken: token.rawToken,
+    tokenHash: token.tokenHash,
+  });
+
+  try {
+    const firstResult = await ensurePendingWorkspaceInvitationLink({
+      workspaceId: fixture.workspaceId,
+      invitationId: fixture.invitationId,
+    });
+    const secondResult = await ensurePendingWorkspaceInvitationLink({
+      workspaceId: fixture.workspaceId,
+      invitationId: fixture.invitationId,
+    });
+
+    assert.equal(firstResult.ok, true);
+    assert.equal(secondResult.ok, true);
+    if (!firstResult.ok || !secondResult.ok) {
+      throw new Error("Expected pending invite link results.");
+    }
+
+    assert.equal(firstResult.invitedEmail, fixture.invitedEmail);
+    assert.equal(firstResult.role, "member");
+    assert.equal(firstResult.invitePath, `/invite/${encodeURIComponent(token.rawToken)}`);
+    assert.equal(firstResult.storedNewToken, false);
+    assert.equal(
+      secondResult.invitePath,
+      firstResult.invitePath,
+    );
+
+    const rows = await db
+      .select({
+        rawToken: workspaceInvitations.rawToken,
+        tokenHash: workspaceInvitations.tokenHash,
+      })
+      .from(workspaceInvitations)
+      .where(eq(workspaceInvitations.id, fixture.invitationId))
+      .limit(1);
+
+    assert.equal(rows[0]?.rawToken, token.rawToken);
+    assert.equal(rows[0]?.tokenHash, token.tokenHash);
+  } finally {
+    await db.delete(users).where(eq(users.id, fixture.userId));
+  }
+});
+
+test("legacy pending invitations store one reusable token without extending expiry", async () => {
+  const db = getDb();
+  const legacyToken = createWorkspaceInvitationToken();
+  const expiresAt = new Date("2026-06-02T12:00:00.000Z");
+  const fixture = await createInvitationFixture({
+    rawToken: null,
+    tokenHash: legacyToken.tokenHash,
+    expiresAt,
+  });
+
+  try {
+    const firstResult = await ensurePendingWorkspaceInvitationLink({
+      workspaceId: fixture.workspaceId,
+      invitationId: fixture.invitationId,
+    });
+    const secondResult = await ensurePendingWorkspaceInvitationLink({
+      workspaceId: fixture.workspaceId,
+      invitationId: fixture.invitationId,
+    });
+
+    assert.equal(firstResult.ok, true);
+    assert.equal(secondResult.ok, true);
+    if (!firstResult.ok || !secondResult.ok) {
+      throw new Error("Expected pending invite link results.");
+    }
+
+    assert.equal(firstResult.storedNewToken, true);
+    assert.equal(secondResult.storedNewToken, false);
+    assert.equal(secondResult.invitePath, firstResult.invitePath);
+    assert.equal(firstResult.expiresAt.toISOString(), expiresAt.toISOString());
+
+    const rows = await db
+      .select({
+        rawToken: workspaceInvitations.rawToken,
+        tokenHash: workspaceInvitations.tokenHash,
+        expiresAt: workspaceInvitations.expiresAt,
+      })
+      .from(workspaceInvitations)
+      .where(eq(workspaceInvitations.id, fixture.invitationId))
+      .limit(1);
+
+    assert.ok(rows[0]?.rawToken);
+    assert.notEqual(rows[0]?.rawToken, legacyToken.rawToken);
+    assert.notEqual(rows[0]?.tokenHash, legacyToken.tokenHash);
+    assert.equal(rows[0]?.expiresAt.toISOString(), expiresAt.toISOString());
+  } finally {
+    await db.delete(users).where(eq(users.id, fixture.userId));
+  }
 });
