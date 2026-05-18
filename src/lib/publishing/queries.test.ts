@@ -208,6 +208,32 @@ test("getPublishingHistoryRows filters by search query", async () => {
   }
 });
 
+test("getPublishingHistoryGroupCount respects the search query", async () => {
+  const matchId = await insertPublication({
+    titleSnapshot: "Alpha unique token xyz",
+    bodySnapshot: "Body one",
+  });
+  const noMatchId = await insertPublication({
+    titleSnapshot: "Other",
+    bodySnapshot: "Nothing",
+    scheduledFor: new Date("2026-06-01T16:00:00.000Z"),
+  });
+
+  try {
+    const count = await getPublishingHistoryGroupCount({
+      workspaceId,
+      status: "all",
+      q: "unique token xyz",
+    });
+
+    assert.equal(count, 1);
+  } finally {
+    const db = getDb();
+    await db.delete(publications).where(eq(publications.id, matchId));
+    await db.delete(publications).where(eq(publications.id, noMatchId));
+  }
+});
+
 test("getPublishingHistoryRows sorts by scheduled time", async () => {
   const earlyId = await insertPublication({
     scheduledFor: new Date("2026-06-01T10:00:00.000Z"),
