@@ -369,3 +369,54 @@ test("grouped history pagination keeps one history group on the same page", asyn
     await db.delete(providerAuthorizations).where(eq(providerAuthorizations.id, auth2!.id));
   }
 });
+
+test("published-tab group pagination orders by publish time, not scheduled time", async () => {
+  const db = getDb();
+
+  const [item2] = await db
+    .insert(contentItems)
+    .values({ workspaceId, title: `${prefix} content-2`, body: "Body 2" })
+    .returning({ id: contentItems.id });
+
+  const [variantB] = await db
+    .insert(variants)
+    .values({
+      contentItemId: item2!.id,
+      platform: "x",
+      body: "Variant B",
+      status: "ready",
+    })
+    .returning({ id: variants.id });
+
+  const oldScheduleNewPublish = await insertPublication({
+    status: "published",
+    scheduledFor: new Date("2020-01-01T12:00:00.000Z"),
+    publishedAt: new Date("2026-06-20T12:00:00.000Z"),
+  });
+
+  const recentScheduleOlderPublish = await insertPublication({
+    variantId: variantB!.id,
+    status: "published",
+    scheduledFor: new Date("2026-06-18T12:00:00.000Z"),
+    publishedAt: new Date("2026-06-10T12:00:00.000Z"),
+  });
+
+  try {
+    const page = await getPublishingHistoryRows({
+      workspaceId,
+      status: "published",
+      sort: "recent",
+      limit: 1,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+
+    assert.equal(page.length, 1);
+    assert.equal(page[0]?.id, oldScheduleNewPublish);
+  } finally {
+    await db.delete(publications).where(eq(publications.id, oldScheduleNewPublish));
+    await db.delete(publications).where(eq(publications.id, recentScheduleOlderPublish));
+    await db.delete(variants).where(eq(variants.id, variantB!.id));
+    await db.delete(contentItems).where(eq(contentItems.id, item2!.id));
+  }
+});

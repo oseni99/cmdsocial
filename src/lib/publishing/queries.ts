@@ -369,10 +369,20 @@ export async function getPublishingHistoryRows(
 
   const publicationRows = params.historyGroupPagination
     ? await (async () => {
+        // Match buildPublishingHistoryRows: published-tab groups sort by latest publish time,
+        // not scheduled time (scheduled_for can be far in the past for old schedules).
         const groupOrder =
-          params.sort === "oldest"
-            ? asc(sql`min(${publications.scheduledFor})`)
-            : desc(sql`max(${publications.scheduledFor})`);
+          params.status === "published"
+            ? params.sort === "oldest"
+              ? asc(
+                  sql`max(coalesce(${publications.publishedAt}, ${publications.scheduledFor}))`,
+                )
+              : desc(
+                  sql`max(coalesce(${publications.publishedAt}, ${publications.scheduledFor}))`,
+                )
+            : params.sort === "oldest"
+              ? asc(sql`min(${publications.scheduledFor})`)
+              : desc(sql`max(${publications.scheduledFor})`);
 
         const groupKeys = await db
           .select({
