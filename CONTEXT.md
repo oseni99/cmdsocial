@@ -28,6 +28,10 @@ _Avoid_: bulk publish, auto publish
 The frozen media selection attached to a scheduled publication at scheduling time.
 _Avoid_: live media lookup, current media selection
 
+**Publishing History Group**:
+A user-facing history row that represents one scheduled post across one or more platform-specific scheduled publications.
+_Avoid_: raw publication row, delivery row, history cluster
+
 **Clerk Identity**:
 The external auth-provider user record owned by Clerk, including the Clerk user ID, first name, last name, verified emails, and provider-side account lifecycle events.
 _Avoid_: app user, local user
@@ -47,6 +51,10 @@ _Avoid_: regenerated invite link, fresh resend token
 - A **Scheduling Intent** targets one or more **Platform Versions** and **Connected Accounts**.
 - A **Scheduling Intent** produces one or more scheduled publications when accepted.
 - A **Scheduling Intent** can produce one **Scheduling Failure** instead of scheduled publications.
+- A **Publishing History Group** can contain one or more scheduled publications from the same user-facing scheduled post.
+- A **Publishing History Group** should have durable identity from the accepted scheduling flow instead of being inferred only from content and scheduled time.
+- Publishing History is group-first: tabs, pagination, sorting, and search should operate on **Publishing History Groups** unless copy explicitly names platform-level deliveries.
+- A **Publishing History Group** has one primary aggregate status; if any scheduled publication in the group needs user action, that status takes priority over fully successful deliveries.
 - **Schedule All** may create missing **Platform Versions** from base content before applying readiness and review rules.
 - **Schedule All** schedules only **Platform Versions** that satisfy validation, connected account, duplicate, and review rules.
 - An auto-created **Platform Version** is saved as ready when it passes validation and invalid when it fails validation.
@@ -112,6 +120,15 @@ _Avoid_: regenerated invite link, fresh resend token
 >
 > **Dev:** "When Clerk sends a `user.updated` webhook, should it update the display name?"
 > **Domain expert:** "No. Clerk syncs first and last name into the **CMD Social User Record**. `display_name` is owned by CMD Social and is not overwritten by Clerk."
+>
+> **Dev:** "If one post goes to X and LinkedIn, should Publishing History show one row or two?"
+> **Domain expert:** "One **Publishing History Group**. The row can show platform-level delivery detail, but the history surface counts and pages the user-facing post group."
+>
+> **Dev:** "If X published but LinkedIn failed, is that group Published or Failed?"
+> **Domain expert:** "It should appear once with a needs-action status, because the user still has a delivery to fix; the row should explain the mixed outcome."
+>
+> **Dev:** "Can we infer a **Publishing History Group** from content item and scheduled time?"
+> **Domain expert:** "Only as a temporary compatibility path. The accepted scheduling flow should assign durable group identity so two close scheduling intents do not collapse into one history row."
 
 ## Flagged ambiguities
 
@@ -121,3 +138,5 @@ _Avoid_: regenerated invite link, fresh resend token
 - "Redirect" is transport behavior; use **Scheduling Failure** for product reasons a scheduling intent cannot be accepted.
 - Earlier discussion treated missing **Platform Versions** as skipped during **Schedule All**. Resolved: **Schedule All** may create missing **Platform Versions**, but scheduling still requires readiness and review approval.
 - "Local DB" is ambiguous when discussing Clerk. Use **CMD Social Postgres database** for the database, and **CMD Social User Record** for the specific `users` row that maps a **Clerk Identity** into the product.
+- "Publishing History count" is ambiguous unless it names the unit. Resolved: user-facing Publishing History counts **Publishing History Groups**; platform-level delivery counts are secondary detail.
+- "Same content item near the same scheduled time" is not a reliable definition of one **Publishing History Group**. Resolved: durable group identity should come from the accepted scheduling flow.

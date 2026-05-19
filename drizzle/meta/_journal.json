@@ -365,6 +365,13 @@
       "when": 1778976000000,
       "tag": "0051_stable_invite_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1779062400000,
+      "tag": "0052_publication_history_group_id",
+      "breakpoints": true
     }
   ]
 }

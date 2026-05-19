@@ -220,6 +220,7 @@ test("acceptSchedulingIntent creates publications with media snapshots and event
         status: publications.status,
         variantId: publications.variantId,
         connectedAccountId: publications.connectedAccountId,
+        publishingHistoryGroupId: publications.publishingHistoryGroupId,
         bodySnapshot: publications.bodySnapshot,
         scheduledTimezone: publications.scheduledTimezone,
       })
@@ -231,9 +232,11 @@ test("acceptSchedulingIntent creates publications with media snapshots and event
       status: "scheduled",
       variantId: fixture.variantId,
       connectedAccountId: fixture.connectedAccountId,
+      publishingHistoryGroupId: result.createdPublications[0]?.publishingHistoryGroupId,
       bodySnapshot: `${prefix} x body`,
       scheduledTimezone: "America/Chicago",
     });
+    assert.match(publicationRows[0]?.publishingHistoryGroupId ?? "", /^[0-9a-f-]{36}$/);
 
     const mediaRows = await db
       .select({

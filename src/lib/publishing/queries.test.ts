@@ -24,6 +24,7 @@ const prefix = `queries-test-${process.pid}-${Date.now()}`;
 let workspaceId: number;
 let connectedAccountId: number;
 let contentItemId: number;
+let providerAuthorizationId: number;
 let variantId: number;
 let userId: number;
 
@@ -53,6 +54,7 @@ test.before(async () => {
       status: "active",
     })
     .returning({ id: providerAuthorizations.id });
+  providerAuthorizationId = auth!.id;
 
   const [account] = await db
     .insert(connectedAccounts)
@@ -393,5 +395,120 @@ test("grouped history pagination keeps one history group on the same page", asyn
     await db.delete(variants).where(eq(variants.id, variant2!.id));
     await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
     await db.delete(providerAuthorizations).where(eq(providerAuthorizations.id, auth2!.id));
+  }
+});
+
+test("durable publishing history group identity separates close scheduling intents", async () => {
+  const db = getDb();
+  const sharedTime = new Date("2026-06-11T12:00:00.000Z");
+  const firstGroupId = "11111111-1111-4111-8111-111111111111";
+  const secondGroupId = "22222222-2222-4222-8222-222222222222";
+
+  const [account2] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId,
+      platform: "x",
+      accountType: "x_account",
+      platformAccountId: `${prefix}-x-second-close-intent`,
+      userLabel: `${prefix} X second`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const pub1Id = await insertPublication({
+    publishingHistoryGroupId: firstGroupId,
+    scheduledFor: sharedTime,
+  });
+  const pub2Id = await insertPublication({
+    publishingHistoryGroupId: secondGroupId,
+    connectedAccountId: account2!.id,
+    scheduledFor: sharedTime,
+  });
+
+  try {
+    assert.equal(await getPublishingHistoryGroupCount({ workspaceId, status: "all" }), 2);
+
+    const page1 = await getPublishingHistoryRows({
+      workspaceId,
+      sort: "oldest",
+      limit: 1,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+    const page2 = await getPublishingHistoryRows({
+      workspaceId,
+      sort: "oldest",
+      limit: 1,
+      offset: 1,
+      historyGroupPagination: true,
+    });
+
+    assert.equal(page1.length, 1);
+    assert.equal(page2.length, 1);
+    assert.notEqual(page1[0]?.publishingHistoryGroupId, page2[0]?.publishingHistoryGroupId);
+  } finally {
+    await db.delete(publications).where(eq(publications.id, pub1Id));
+    await db.delete(publications).where(eq(publications.id, pub2Id));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
+  }
+});
+
+test("failed grouped history tab returns every delivery in a mixed-outcome group", async () => {
+  const db = getDb();
+  const sharedTime = new Date("2026-06-12T12:00:00.000Z");
+  const groupId = "33333333-3333-4333-8333-333333333333";
+
+  const [account2] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId,
+      platform: "x",
+      accountType: "x_account",
+      platformAccountId: `${prefix}-x-mixed-outcome`,
+      userLabel: `${prefix} X mixed`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const publishedId = await insertPublication({
+    publishingHistoryGroupId: groupId,
+    status: "published",
+    scheduledFor: sharedTime,
+    publishedAt: new Date("2026-06-12T12:01:00.000Z"),
+  });
+  const failedId = await insertPublication({
+    publishingHistoryGroupId: groupId,
+    connectedAccountId: account2!.id,
+    status: "failed",
+    scheduledFor: sharedTime,
+  });
+
+  try {
+    const counts = await getPublishingHistoryTabCounts(workspaceId);
+
+    assert.equal(counts.all, 1);
+    assert.equal(counts.failed, 1);
+    assert.equal(counts.published, 0);
+
+    const failedRows = await getPublishingHistoryRows({
+      workspaceId,
+      status: "failed",
+      sort: "recent",
+      limit: 1,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+
+    assert.deepEqual(
+      failedRows.map((row) => row.id).sort((a, b) => a - b),
+      [publishedId, failedId].sort((a, b) => a - b),
+    );
+  } finally {
+    await db.delete(publications).where(eq(publications.id, publishedId));
+    await db.delete(publications).where(eq(publications.id, failedId));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
   }
 });
