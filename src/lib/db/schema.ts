@@ -612,6 +612,7 @@ export const publications = pgTable(
     connectedAccountId: integer("connected_account_id")
       .notNull()
       .references(() => connectedAccounts.id, { onDelete: "cascade" }),
+    publishingHistoryGroupId: varchar("publishing_history_group_id", { length: 36 }),
     titleSnapshot: varchar("title_snapshot", { length: 255 }),
     bodySnapshot: text("body_snapshot").notNull(),
     publicationPreparation: jsonb("publication_preparation").$type<Record<
@@ -644,6 +645,9 @@ export const publications = pgTable(
     variantIdx: index("publications_variant_idx").on(table.variantId),
     connectionIdx: index("publications_connected_account_idx").on(
       table.connectedAccountId,
+    ),
+    publishingHistoryGroupIdx: index("publications_history_group_idx").on(
+      table.publishingHistoryGroupId,
     ),
     scheduleIdx: index("publications_schedule_idx").on(
       table.status,

@@ -132,6 +132,34 @@ test("keeps separately scheduled publications as separate publishing history row
   assert.equal(rows.length, 2);
 });
 
+test("uses durable publishing history group identity before scheduled-time bucketing", () => {
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+        scheduledFor: new Date("2026-06-01T15:00:00.000Z"),
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: "22222222-2222-4222-8222-222222222222",
+        scheduledFor: new Date("2026-06-01T15:01:00.000Z"),
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 2);
+  assert.deepEqual(
+    rows.map((row) => row.publicationIds),
+    [[2], [1]],
+  );
+});
+
 test("grouped publishing history rows surface channel-level attention states", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",

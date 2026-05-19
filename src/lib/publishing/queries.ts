@@ -200,13 +200,17 @@ export const PUBLISHING_HISTORY_PAGE_SIZE = 50;
 const publishingHistoryGroupBucket = sql`
   floor((extract(epoch from ${publications.scheduledFor}) * 1000) / 300000)::bigint
 `;
+const publishingHistoryGroupKey = sql<string>`
+  coalesce(
+    ${publications.publishingHistoryGroupId},
+    concat(${contentItems.id}::text, ':', ${publishingHistoryGroupBucket}::text)
+  )
+`;
 
 function getPublishingHistoryConditions(
   params: Pick<PublishingHistoryParams, "workspaceId" | "status" | "q">,
 ): SQL[] {
-  const conditions: SQL[] = [
-    eq(connectedAccounts.workspaceId, params.workspaceId),
-  ];
+  const conditions: SQL[] = getPublishingHistoryWorkspaceConditions(params.workspaceId);
 
   const statusFilter = getStatusDbFilter(params.status ?? "all");
 
@@ -223,6 +227,50 @@ function getPublishingHistoryConditions(
   }
 
   return conditions;
+}
+
+function getPublishingHistoryWorkspaceConditions(workspaceId: number): SQL[] {
+  return [eq(connectedAccounts.workspaceId, workspaceId)];
+}
+
+function getPublishingHistoryGroupHaving(
+  params: Pick<PublishingHistoryParams, "status" | "q">,
+): SQL | undefined {
+  const clauses: SQL[] = [];
+  const status = params.status ?? "all";
+
+  switch (status) {
+    case "scheduled":
+      clauses.push(sql`not bool_or(${publications.status} in ('failed', 'reconnect_needed'))`);
+      clauses.push(sql`not bool_or(${publications.status} = 'publishing')`);
+      clauses.push(sql`bool_or(${publications.status} = 'scheduled')`);
+      break;
+    case "sending":
+      clauses.push(sql`not bool_or(${publications.status} in ('failed', 'reconnect_needed'))`);
+      clauses.push(sql`bool_or(${publications.status} = 'publishing')`);
+      break;
+    case "published":
+      clauses.push(sql`not bool_or(${publications.status} in ('failed', 'reconnect_needed', 'publishing', 'scheduled'))`);
+      clauses.push(sql`not bool_and(${publications.status} = 'canceled')`);
+      break;
+    case "failed":
+      clauses.push(sql`bool_or(${publications.status} in ('failed', 'reconnect_needed'))`);
+      break;
+    case "paused":
+      clauses.push(sql`bool_and(${publications.status} = 'canceled')`);
+      break;
+    case "all":
+    default:
+      break;
+  }
+
+  const searchFilter = params.q ? getSearchFilter(params.q) : null;
+
+  if (searchFilter) {
+    clauses.push(sql`bool_or(${searchFilter})`);
+  }
+
+  return clauses.length > 0 ? and(...clauses) : undefined;
 }
 
 function getStatusDbFilter(tab: PublishingHistoryTab): SQL | null {
@@ -266,40 +314,26 @@ export type PublishingHistoryTabCounts = Record<PublishingHistoryTab, number>;
 export async function getPublishingHistoryTabCounts(
   workspaceId: number,
 ): Promise<PublishingHistoryTabCounts> {
-  const db = getDb();
+  const [all, scheduled, sending, published, failed, paused] = await Promise.all([
+    getPublishingHistoryGroupCount({ workspaceId, status: "all" }),
+    getPublishingHistoryGroupCount({ workspaceId, status: "scheduled" }),
+    getPublishingHistoryGroupCount({ workspaceId, status: "sending" }),
+    getPublishingHistoryGroupCount({ workspaceId, status: "published" }),
+    getPublishingHistoryGroupCount({ workspaceId, status: "failed" }),
+    getPublishingHistoryGroupCount({ workspaceId, status: "paused" }),
+  ]);
 
-  const rows = await db
-    .select({
-      scheduled: sql<number>`cast(coalesce(sum(case when ${publications.status} = 'scheduled' then 1 else 0 end), 0) as int)`.mapWith(Number),
-      sending: sql<number>`cast(coalesce(sum(case when ${publications.status} = 'publishing' then 1 else 0 end), 0) as int)`.mapWith(Number),
-      published: sql<number>`cast(coalesce(sum(case when ${publications.status} = 'published' then 1 else 0 end), 0) as int)`.mapWith(Number),
-      failed: sql<number>`cast(coalesce(sum(case when ${publications.status} in ('failed', 'reconnect_needed') then 1 else 0 end), 0) as int)`.mapWith(Number),
-      paused: sql<number>`cast(coalesce(sum(case when ${publications.status} = 'canceled' then 1 else 0 end), 0) as int)`.mapWith(Number),
-      total: sql<number>`cast(count(*) as int)`.mapWith(Number),
-    })
-    .from(publications)
-    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
-    .where(eq(connectedAccounts.workspaceId, workspaceId));
-
-  const row = rows[0] ?? { scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0, total: 0 };
-
-  return {
-    all: row.total,
-    scheduled: row.scheduled,
-    sending: row.sending,
-    published: row.published,
-    failed: row.failed,
-    paused: row.paused,
-  };
+  return { all, scheduled, sending, published, failed, paused };
 }
 
 export async function getPublishingHistoryGroupCount(
   params: Pick<PublishingHistoryParams, "workspaceId" | "status" | "q">,
 ): Promise<number> {
   const db = getDb();
-  const conditions = getPublishingHistoryConditions(params);
+  const conditions = getPublishingHistoryWorkspaceConditions(params.workspaceId);
+  const groupHaving = getPublishingHistoryGroupHaving(params);
 
-  const grouped = db
+  const groupedQuery = db
     .select({ marker: sql`1`.as("marker") })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -310,8 +344,11 @@ export async function getPublishingHistoryGroupCount(
       eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
     )
     .where(and(...conditions))
-    .groupBy(contentItems.id, publishingHistoryGroupBucket)
-    .as("publishing_history_groups");
+    .groupBy(publishingHistoryGroupKey);
+
+  const grouped = (groupHaving ? groupedQuery.having(groupHaving) : groupedQuery).as(
+    "publishing_history_groups",
+  );
 
   const rows = await db
     .select({ count: sql<number>`cast(count(*) as int)`.mapWith(Number) })
@@ -322,6 +359,7 @@ export async function getPublishingHistoryGroupCount(
 
 const publishingHistoryRowSelect = {
   id: publications.id,
+  publishingHistoryGroupId: publications.publishingHistoryGroupId,
   status: publications.status,
   scheduledFor: publications.scheduledFor,
   scheduledTimezone: publications.scheduledTimezone,
@@ -370,14 +408,23 @@ export async function getPublishingHistoryRows(
   const publicationRows = params.historyGroupPagination
     ? await (async () => {
         const groupOrder =
-          params.sort === "oldest"
-            ? asc(sql`min(${publications.scheduledFor})`)
-            : desc(sql`max(${publications.scheduledFor})`);
+          params.status === "published"
+            ? params.sort === "oldest"
+              ? asc(
+                  sql`max(coalesce(${publications.publishedAt}, ${publications.scheduledFor}))`,
+                )
+              : desc(
+                  sql`max(coalesce(${publications.publishedAt}, ${publications.scheduledFor}))`,
+                )
+            : params.sort === "oldest"
+              ? asc(sql`min(${publications.scheduledFor})`)
+              : desc(sql`max(${publications.scheduledFor})`);
 
-        const groupKeys = await db
+        const groupConditions = getPublishingHistoryWorkspaceConditions(params.workspaceId);
+        const groupHaving = getPublishingHistoryGroupHaving(params);
+        const groupKeysBaseQuery = db
           .select({
-            contentItemId: contentItems.id,
-            bucket: publishingHistoryGroupBucket,
+            groupKey: publishingHistoryGroupKey,
           })
           .from(publications)
           .innerJoin(variants, eq(variants.id, publications.variantId))
@@ -387,9 +434,13 @@ export async function getPublishingHistoryRows(
             providerAuthorizations,
             eq(providerAuthorizations.id, connectedAccounts.providerAuthorizationId),
           )
-          .where(and(...conditions))
-          .groupBy(contentItems.id, publishingHistoryGroupBucket)
-          .orderBy(groupOrder, asc(contentItems.id))
+          .where(and(...groupConditions))
+          .groupBy(publishingHistoryGroupKey);
+        const groupKeysQuery = groupHaving
+          ? groupKeysBaseQuery.having(groupHaving)
+          : groupKeysBaseQuery;
+        const groupKeys = await groupKeysQuery
+          .orderBy(groupOrder, asc(sql`min(${contentItems.id})`))
           .limit(limit)
           .offset(offset);
 
@@ -399,15 +450,12 @@ export async function getPublishingHistoryRows(
 
         const groupPredicate = or(
           ...groupKeys.map((key) =>
-            and(
-              eq(contentItems.id, key.contentItemId),
-              eq(publishingHistoryGroupBucket, key.bucket),
-            ),
+            eq(publishingHistoryGroupKey, key.groupKey),
           ),
         );
 
         return await publicationBase
-          .where(and(...conditions, groupPredicate))
+          .where(and(...groupConditions, groupPredicate))
           .orderBy(orderBy, asc(publications.id));
       })()
     : await publicationBase

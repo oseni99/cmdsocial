@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { asc, eq, inArray } from "drizzle-orm";
 
 import {
@@ -49,6 +51,7 @@ export type SchedulingIntentResult =
         id: number;
         variantId: number;
         connectedAccountId: number;
+        publishingHistoryGroupId: string | null;
       }>;
       duplicateTargetCount: number;
       skippedTargets: Array<{
@@ -312,9 +315,11 @@ export async function acceptSchedulingIntent(
     effectiveMediaByVariantId.set(target.variantId, effectiveSources);
   }
 
+  const publishingHistoryGroupId = randomUUID();
   const publicationValues = acceptedTargets.map((target) => ({
     variantId: target.variantId,
     connectedAccountId: target.connectedAccountId,
+    publishingHistoryGroupId,
     titleSnapshot: target.titleSnapshot,
     bodySnapshot: target.bodySnapshot,
     scheduledFor: input.scheduledFor,
@@ -337,6 +342,7 @@ export async function acceptSchedulingIntent(
           id: publications.id,
           variantId: publications.variantId,
           connectedAccountId: publications.connectedAccountId,
+          publishingHistoryGroupId: publications.publishingHistoryGroupId,
         });
 
       const publicationMediaValues = buildPublicationMediaSnapshotRows({

@@ -74,6 +74,9 @@ type ReadyPublishingState = Extract<
 >;
 
 type PublicationItem = ReadyPublishingState["items"][number];
+type PublishingHistoryPublicationItem = PublicationItem & {
+  publishingHistoryGroupId?: string | null;
+};
 
 type PublishingHistoryTab =
   | "all"
@@ -361,15 +364,15 @@ export function buildPublishingHistoryRows(params: {
   activeTab: PublishingHistoryTab;
   isReadOnly: boolean;
   owner: string;
-  publications: PublicationItem[];
+  publications: PublishingHistoryPublicationItem[];
   query: string;
 }) {
   const normalizedQuery = params.query.toLowerCase();
-  const groups = new Map<string, PublicationItem[]>();
+  const groups = new Map<string, PublishingHistoryPublicationItem[]>();
 
   for (const publication of params.publications) {
     const bucket = Math.floor(publication.scheduledFor.getTime() / 300_000);
-    const key = `${publication.contentItemId}-${bucket}`;
+    const key = publication.publishingHistoryGroupId ?? `${publication.contentItemId}-${bucket}`;
     const group = groups.get(key) ?? [];
     group.push(publication);
     groups.set(key, group);
