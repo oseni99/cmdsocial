@@ -44,6 +44,21 @@ function getClerkNameFields(data: ClerkUserPayload) {
   };
 }
 
+/** Only include columns for name keys actually present on the webhook payload (avoids wiping DB names on partial events). */
+function getClerkNameFieldUpdates(data: ClerkUserPayload) {
+  const updates: Partial<{ firstName: string | null; lastName: string | null }> = {};
+
+  if (Object.hasOwn(data, "first_name")) {
+    updates.firstName = normalizeClerkName(data.first_name);
+  }
+
+  if (Object.hasOwn(data, "last_name")) {
+    updates.lastName = normalizeClerkName(data.last_name);
+  }
+
+  return updates;
+}
+
 function getPrimaryVerifiedEmail(data: ClerkUserPayload) {
   const emailAddresses = data.email_addresses ?? [];
   const primaryEmail = emailAddresses.find(
@@ -149,7 +164,7 @@ export async function handleClerkUserUpdated(data: ClerkUserPayload) {
   await db
     .update(users)
     .set({
-      ...getClerkNameFields(data),
+      ...getClerkNameFieldUpdates(data),
       ...(verifiedEmail ? { emailVerifiedAt: new Date() } : {}),
       updatedAt: new Date(),
     })

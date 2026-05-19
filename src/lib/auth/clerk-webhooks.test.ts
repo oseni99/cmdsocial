@@ -67,6 +67,55 @@ test("Clerk user.updated syncs first and last name without changing email or dis
   }
 });
 
+test("Clerk user.updated preserves stored names when name fields are omitted from payload", async () => {
+  const db = getDb();
+  const prefix = `clerk-webhook-update-names-omit-${process.pid}-${Date.now()}`;
+  const email = `${prefix}@example.com`;
+  const result = await findOrCreateClerkUser({
+    clerkUserId: `${prefix}-clerk`,
+    firstName: "Kept",
+    lastName: "Names",
+    displayName: "Display Unchanged",
+    email,
+    emailVerifiedAt: new Date("2026-05-09T12:00:00.000Z"),
+  });
+
+  try {
+    const webhookResult = await handleClerkWebhookEvent({
+      type: "user.updated",
+      data: {
+        id: `${prefix}-clerk`,
+        primary_email_address_id: `${prefix}-email`,
+        email_addresses: [
+          {
+            id: `${prefix}-email`,
+            email_address: email,
+            verification: { status: "verified" },
+          },
+        ],
+      },
+    });
+
+    assert.equal(webhookResult.action, "updated");
+
+    const rows = await db
+      .select({
+        firstName: users.firstName,
+        lastName: users.lastName,
+        displayName: users.displayName,
+      })
+      .from(users)
+      .where(eq(users.id, result.userId))
+      .limit(1);
+
+    assert.equal(rows[0]?.firstName, "Kept");
+    assert.equal(rows[0]?.lastName, "Names");
+    assert.equal(rows[0]?.displayName, "Display Unchanged");
+  } finally {
+    await db.delete(users).where(eq(users.id, result.userId));
+  }
+});
+
 test("Clerk user.deleted deactivates the local account and blocks relinking", async () => {
   const db = getDb();
   const prefix = `clerk-webhook-delete-${process.pid}-${Date.now()}`;
