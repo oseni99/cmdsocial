@@ -113,6 +113,66 @@ test("groups publications scheduled together into one publishing history row", (
   assert.equal(rows[0]?.status, "scheduled");
 });
 
+test("grouped publishing history uses groupId in open link when rows share a durable group id", () => {
+  const groupId = "11111111-1111-4111-8111-111111111111";
+  const shared = new Date("2026-06-01T15:00:00.000Z");
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: groupId,
+        scheduledFor: shared,
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: groupId,
+        variantPlatform: "tiktok",
+        connectedAccountId: 102,
+        connectionLabel: "Acme TikTok",
+        scheduledFor: shared,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0]?.openHref?.includes(`groupId=${groupId}`), rows[0]?.openHref);
+  assert.ok(!rows[0]?.openHref?.includes("bucket="));
+});
+
+test("grouped publishing history uses bucket open link when durable group ids are absent", () => {
+  const shared = new Date("2026-06-01T15:00:00.000Z");
+  const bucket = Math.floor(shared.getTime() / 300_000);
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        scheduledFor: shared,
+      }),
+      createPublication({
+        id: 2,
+        variantPlatform: "tiktok",
+        connectedAccountId: 102,
+        connectionLabel: "Acme TikTok",
+        scheduledFor: shared,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0]?.openHref?.includes(`bucket=${bucket}`));
+  assert.ok(!rows[0]?.openHref?.includes("groupId="));
+});
+
 test("keeps separately scheduled publications as separate publishing history rows", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",

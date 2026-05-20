@@ -5,6 +5,7 @@ import {
   matchesPublicationWebhookDelivery,
   getGroupedPublicationsState,
   parsePublicationGroupScheduledFor,
+  isPublishingHistoryGroupId,
 } from "./ops";
 
 test("matches a webhook delivery when metadata contains the exact external post id", () => {
@@ -127,9 +128,20 @@ test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket",
   assert.deepEqual(options, { scheduledFor: "2026-05-13T14:30:00.000Z" });
 });
 
-test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {
+test("getGroupedPublicationsState accepts optional scheduledFor and groupId in options", () => {
   assert.equal(typeof getGroupedPublicationsState, "function");
   assert.equal(getGroupedPublicationsState.length, 3);
+});
+
+test("isPublishingHistoryGroupId accepts UUID-shaped group ids", () => {
+  assert.equal(isPublishingHistoryGroupId("11111111-1111-4111-8111-111111111111"), true);
+  assert.equal(isPublishingHistoryGroupId("  22222222-2222-4222-8222-222222222222  "), true);
+});
+
+test("isPublishingHistoryGroupId rejects non-UUID values", () => {
+  assert.equal(isPublishingHistoryGroupId(""), false);
+  assert.equal(isPublishingHistoryGroupId("not-a-uuid"), false);
+  assert.equal(isPublishingHistoryGroupId("11111111-1111-1111-1111-1111111111111"), false);
 });
 
 test("parsePublicationGroupScheduledFor returns a Date for valid ISO strings", () => {

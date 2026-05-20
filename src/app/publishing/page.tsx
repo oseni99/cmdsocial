@@ -350,8 +350,21 @@ function getGroupedPublishingHistorySecondaryAction(publications: PublicationIte
   return getHistoryRowSecondaryAction(publicationNeedingAction);
 }
 
-function getGroupedPublishingHistoryOpenHref(publications: PublicationItem[]) {
+function getGroupedPublishingHistoryOpenHref(publications: PublishingHistoryPublicationItem[]) {
   if (publications.length > 1) {
+    const durableId = publications[0]?.publishingHistoryGroupId;
+    const sharedDurableGroup =
+      typeof durableId === "string" &&
+      durableId.length > 0 &&
+      publications.every((publication) => publication.publishingHistoryGroupId === durableId);
+
+    if (sharedDurableGroup) {
+      const contentItemId = publications[0].contentItemId;
+      return `/history/publication/group?contentItemId=${contentItemId}&groupId=${encodeURIComponent(
+        durableId,
+      )}`;
+    }
+
     const bucket = Math.floor(publications[0].scheduledFor.getTime() / 300_000);
     return `/history/publication/group?contentItemId=${publications[0].contentItemId}&bucket=${bucket}`;
   }
