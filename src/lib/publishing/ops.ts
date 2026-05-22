@@ -279,20 +279,32 @@ export function parsePublicationGroupScheduledFor(raw: string | undefined): Date
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
+const PUBLICATION_HISTORY_GROUP_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function getGroupedPublicationsState(
   contentItemId: number,
   bucket: number,
-  options?: { scheduledFor?: string },
+  options?: { scheduledFor?: string; historyGroupId?: string },
 ) {
   const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
+
+  const historyGroupId =
+    typeof options?.historyGroupId === "string" ? options.historyGroupId.trim() : "";
+  const wantsHistoryGroup = historyGroupId.length > 0;
 
   const wantsExactScheduledFor =
     typeof options?.scheduledFor === "string" && options.scheduledFor.trim().length > 0;
 
   let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between>;
 
-  if (wantsExactScheduledFor) {
+  if (wantsHistoryGroup) {
+    if (!PUBLICATION_HISTORY_GROUP_ID_PATTERN.test(historyGroupId)) {
+      return { status: "not_found" as const, workspace };
+    }
+    scheduledForFilter = eq(publications.publishingHistoryGroupId, historyGroupId);
+  } else if (wantsExactScheduledFor) {
     const scheduledAt = parsePublicationGroupScheduledFor(options?.scheduledFor);
     if (!scheduledAt) {
       return { status: "not_found" as const, workspace };
