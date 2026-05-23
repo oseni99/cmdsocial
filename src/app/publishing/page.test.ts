@@ -160,6 +160,63 @@ test("uses durable publishing history group identity before scheduled-time bucke
   );
 });
 
+test("grouped publishing history open link carries durable group id when present", () => {
+  const groupId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const sharedTime = new Date("2026-06-01T15:00:00.000Z");
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: groupId,
+        scheduledFor: sharedTime,
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: groupId,
+        scheduledFor: sharedTime,
+        connectedAccountId: 101,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0]?.openHref,
+    `/history/publication/group?contentItemId=10&groupId=${encodeURIComponent(groupId)}`,
+  );
+});
+
+test("grouped publishing history open link falls back to time bucket without durable group id", () => {
+  const sharedTime = new Date("2026-06-01T15:00:00.000Z");
+  const bucket = Math.floor(sharedTime.getTime() / 300_000);
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        scheduledFor: sharedTime,
+      }),
+      createPublication({
+        id: 2,
+        scheduledFor: sharedTime,
+        connectedAccountId: 101,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.openHref, `/history/publication/group?contentItemId=10&bucket=${bucket}`);
+});
+
 test("grouped publishing history rows surface channel-level attention states", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",
