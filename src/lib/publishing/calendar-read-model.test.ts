@@ -17,6 +17,7 @@ import {
 function makeRow(overrides: Partial<CalendarPublicationRow> & { publicationId: number }): CalendarPublicationRow {
   return {
     contentItemId: 1,
+    publishingHistoryGroupId: null,
     scheduledFor: new Date("2026-05-12T14:00:00.000Z"),
     scheduledTimezone: "America/Chicago",
     bodySnapshot: "Hello world",
@@ -206,6 +207,7 @@ describe("groupCalendarPublications", () => {
 
     const item = dayWithItems.plannedItems[0]!;
     assert.equal(item.groupKey, `10:${scheduledFor.toISOString()}`);
+    assert.equal(item.publishingHistoryGroupId, null);
     assert.equal(item.destinations.length, 2);
     assert.equal(item.destinations[0]!.platform, "x");
     assert.equal(item.destinations[1]!.platform, "linkedin");
@@ -256,6 +258,60 @@ describe("groupCalendarPublications", () => {
     const dayWithItems = result.days.find((d) => d.plannedItems.length > 0);
     assert.ok(dayWithItems);
     assert.equal(dayWithItems.plannedItems.length, 2);
+  });
+
+  test("separates durable scheduling batches that share the same scheduledFor timestamp", () => {
+    const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
+    const groupA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const groupB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+    const rows: CalendarPublicationRow[] = [
+      makeRow({
+        publicationId: 1,
+        contentItemId: 10,
+        scheduledFor,
+        publishingHistoryGroupId: groupA,
+        platform: "x",
+        accountLabel: "X",
+      }),
+      makeRow({
+        publicationId: 2,
+        contentItemId: 10,
+        scheduledFor,
+        publishingHistoryGroupId: groupA,
+        platform: "linkedin",
+        accountLabel: "LI",
+      }),
+      makeRow({
+        publicationId: 3,
+        contentItemId: 10,
+        scheduledFor,
+        publishingHistoryGroupId: groupB,
+        platform: "instagram",
+        accountLabel: "IG",
+      }),
+    ];
+
+    const result = groupCalendarPublications({
+      rows,
+      mediaRows: [],
+      workspaceTimezone: tz,
+      weekStart,
+      weekEnd,
+    });
+
+    const dayWithItems = result.days.find((d) => d.plannedItems.length > 0);
+    assert.ok(dayWithItems);
+    assert.equal(dayWithItems.plannedItems.length, 2);
+
+    const groupAItem = dayWithItems.plannedItems.find((i) => i.publishingHistoryGroupId === groupA);
+    const groupBItem = dayWithItems.plannedItems.find((i) => i.publishingHistoryGroupId === groupB);
+    assert.ok(groupAItem);
+    assert.ok(groupBItem);
+    assert.equal(groupAItem.destinations.length, 2);
+    assert.equal(groupBItem.destinations.length, 1);
+    assert.equal(groupAItem.groupKey, `pg:${groupA}`);
+    assert.equal(groupBItem.groupKey, `pg:${groupB}`);
   });
 });
 

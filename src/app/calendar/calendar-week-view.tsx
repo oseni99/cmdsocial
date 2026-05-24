@@ -12,6 +12,7 @@ type Destination = {
 type PlannedItemData = {
   groupKey: string;
   contentItemId: number;
+  publishingHistoryGroupId: string | null;
   scheduledForIso: string;
   timeLabel: string;
   originalTimeLabel: string | null;
@@ -88,7 +89,9 @@ function CalendarCard({
   item: PlannedItemData;
   canWrite: boolean;
 }) {
-  const groupDetailHref = `/history/publication/group?contentItemId=${item.contentItemId}&scheduledFor=${encodeURIComponent(item.scheduledForIso)}`;
+  const groupDetailHref = item.publishingHistoryGroupId
+    ? `/history/publication/group?contentItemId=${item.contentItemId}&publishingHistoryGroupId=${encodeURIComponent(item.publishingHistoryGroupId)}`
+    : `/history/publication/group?contentItemId=${item.contentItemId}&scheduledFor=${encodeURIComponent(item.scheduledForIso)}`;
   const contentHref = `/content/${item.contentItemId}`;
   const visibleDestinations = item.destinations.slice(0, MAX_VISIBLE_DESTINATIONS);
   const overflowCount = item.destinations.length - MAX_VISIBLE_DESTINATIONS;

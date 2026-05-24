@@ -170,6 +170,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
             plannedItems: day.plannedItems.map((item) => ({
               groupKey: item.groupKey,
               contentItemId: item.contentItemId,
+              publishingHistoryGroupId: item.publishingHistoryGroupId,
               scheduledForIso: item.scheduledFor.toISOString(),
               timeLabel: item.timeLabel,
               originalTimeLabel: item.originalTimeLabel,

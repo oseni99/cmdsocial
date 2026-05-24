@@ -282,29 +282,38 @@ export function parsePublicationGroupScheduledFor(raw: string | undefined): Date
 export async function getGroupedPublicationsState(
   contentItemId: number,
   bucket: number,
-  options?: { scheduledFor?: string },
+  options?: { scheduledFor?: string; publishingHistoryGroupId?: string },
 ) {
   const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
 
+  const groupIdRaw =
+    typeof options?.publishingHistoryGroupId === "string"
+      ? options.publishingHistoryGroupId.trim()
+      : "";
+  const wantsGroupId = groupIdRaw.length > 0;
+
   const wantsExactScheduledFor =
     typeof options?.scheduledFor === "string" && options.scheduledFor.trim().length > 0;
 
-  let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between>;
+  const timeScopeFilter: ReturnType<typeof eq> | ReturnType<typeof between> | null = wantsGroupId
+    ? null
+    : wantsExactScheduledFor
+      ? (() => {
+          const scheduledAt = parsePublicationGroupScheduledFor(options?.scheduledFor);
+          return scheduledAt ? eq(publications.scheduledFor, scheduledAt) : null;
+        })()
+      : (() => {
+          const bucketStart = new Date(bucket * 300_000);
+          const bucketEnd = new Date((bucket + 1) * 300_000);
+          if (!Number.isFinite(bucketStart.getTime()) || !Number.isFinite(bucketEnd.getTime())) {
+            return null;
+          }
+          return between(publications.scheduledFor, bucketStart, bucketEnd);
+        })();
 
-  if (wantsExactScheduledFor) {
-    const scheduledAt = parsePublicationGroupScheduledFor(options?.scheduledFor);
-    if (!scheduledAt) {
-      return { status: "not_found" as const, workspace };
-    }
-    scheduledForFilter = eq(publications.scheduledFor, scheduledAt);
-  } else {
-    const bucketStart = new Date(bucket * 300_000);
-    const bucketEnd = new Date((bucket + 1) * 300_000);
-    if (!Number.isFinite(bucketStart.getTime()) || !Number.isFinite(bucketEnd.getTime())) {
-      return { status: "not_found" as const, workspace };
-    }
-    scheduledForFilter = between(publications.scheduledFor, bucketStart, bucketEnd);
+  if (!wantsGroupId && timeScopeFilter === null) {
+    return { status: "not_found" as const, workspace };
   }
 
   const rows = await db
@@ -332,7 +341,9 @@ export async function getGroupedPublicationsState(
       and(
         eq(contentItems.id, contentItemId),
         eq(contentItems.workspaceId, workspace.id),
-        scheduledForFilter,
+        ...(wantsGroupId
+          ? [eq(publications.publishingHistoryGroupId, groupIdRaw)]
+          : [timeScopeFilter!]),
       ),
     )
     .orderBy(asc(publications.id));

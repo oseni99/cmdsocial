@@ -198,8 +198,13 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
   const contentItemIdStr = getParam(resolvedParams, "contentItemId");
   const bucketStr = getParam(resolvedParams, "bucket");
   const scheduledForStr = getParam(resolvedParams, "scheduledFor");
+  const publishingHistoryGroupIdStr = getParam(resolvedParams, "publishingHistoryGroupId");
   const scheduledForTrimmed =
     typeof scheduledForStr === "string" ? scheduledForStr.trim() : "";
+  const publishingHistoryGroupIdTrimmed =
+    typeof publishingHistoryGroupIdStr === "string"
+      ? publishingHistoryGroupIdStr.trim()
+      : "";
 
   const contentItemId = Number(contentItemIdStr);
 
@@ -207,17 +212,22 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
     notFound();
   }
 
+  const hasGroupId = publishingHistoryGroupIdTrimmed.length > 0;
   const hasScheduledFor = scheduledForTrimmed.length > 0;
   const bucket = Number(bucketStr);
 
-  if (!hasScheduledFor && !Number.isInteger(bucket)) {
+  if (!hasGroupId && !hasScheduledFor && !Number.isInteger(bucket)) {
     notFound();
   }
 
   const state = await getGroupedPublicationsState(
     contentItemId,
     bucket,
-    hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : undefined,
+    hasGroupId
+      ? { publishingHistoryGroupId: publishingHistoryGroupIdTrimmed }
+      : hasScheduledFor
+        ? { scheduledFor: scheduledForTrimmed }
+        : undefined,
   );
 
   if (state.status === "not_found") {
