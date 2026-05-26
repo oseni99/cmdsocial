@@ -455,6 +455,70 @@ test("durable publishing history group identity separates close scheduling inten
   }
 });
 
+test("grouped history pagination with search returns only matching publications in the group", async () => {
+  const db = getDb();
+  const sharedTime = new Date("2026-06-13T12:00:00.000Z");
+  const groupId = "44444444-4444-4444-8444-444444444444";
+
+  const [account2] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId,
+      platform: "x",
+      accountType: "x_account",
+      platformAccountId: `${prefix}-x-search-group`,
+      userLabel: `${prefix} X search peer`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const [variant2] = await db
+    .insert(variants)
+    .values({
+      contentItemId,
+      platform: "linkedin",
+      body: "LinkedIn variant for search test",
+      status: "ready",
+    })
+    .returning({ id: variants.id });
+
+  const matchId = await insertPublication({
+    publishingHistoryGroupId: groupId,
+    scheduledFor: sharedTime,
+    titleSnapshot: "Rocket launch day",
+    bodySnapshot: "Countdown",
+  });
+  const noMatchId = await insertPublication({
+    publishingHistoryGroupId: groupId,
+    variantId: variant2!.id,
+    connectedAccountId: account2!.id,
+    scheduledFor: sharedTime,
+    titleSnapshot: "Unrelated quarterly update",
+    bodySnapshot: "Finance notes",
+  });
+
+  try {
+    const rows = await getPublishingHistoryRows({
+      workspaceId,
+      status: "all",
+      q: "Rocket",
+      sort: "recent",
+      limit: 10,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.id, matchId);
+  } finally {
+    await db.delete(publications).where(eq(publications.id, matchId));
+    await db.delete(publications).where(eq(publications.id, noMatchId));
+    await db.delete(variants).where(eq(variants.id, variant2!.id));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
+  }
+});
+
 test("failed grouped history tab returns every delivery in a mixed-outcome group", async () => {
   const db = getDb();
   const sharedTime = new Date("2026-06-12T12:00:00.000Z");

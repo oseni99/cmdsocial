@@ -454,8 +454,19 @@ export async function getPublishingHistoryRows(
           ),
         );
 
+        if (!groupPredicate) {
+          return [];
+        }
+
+        const searchFilter = params.q ? getSearchFilter(params.q) : null;
+        const rowConditions: SQL[] = [...groupConditions, groupPredicate];
+
+        if (searchFilter) {
+          rowConditions.push(searchFilter);
+        }
+
         return await publicationBase
-          .where(and(...groupConditions, groupPredicate))
+          .where(and(...rowConditions))
           .orderBy(orderBy, asc(publications.id));
       })()
     : await publicationBase
