@@ -43,6 +43,7 @@ import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import {
   getQueueWorkerHeartbeatStatus,
   getQueueWorkerHealthSummary,
+  publicationBelongsToNextCluster,
 } from "@/lib/publishing/queue";
 import {
   getPublishingHistoryGroupCount,
@@ -1170,11 +1171,7 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     )
     .sort((left, right) => left.scheduledFor.getTime() - right.scheduledFor.getTime())[0] ?? null;
   const nextCluster = nextUp
-    ? publications.filter(
-        (publication) =>
-          publication.contentItemId === nextUp.contentItemId &&
-          publication.scheduledFor.getTime() === nextUp.scheduledFor.getTime(),
-      )
+    ? publications.filter((publication) => publicationBelongsToNextCluster(publication, nextUp))
     : [];
   const attentionItems = publications.filter(
     (publication) =>

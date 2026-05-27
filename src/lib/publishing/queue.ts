@@ -5,6 +5,7 @@ export type {
 export { processDuePublications } from "@/lib/publishing/queue-processor";
 
 export type {
+  NextClusterPublicationAttrs,
   QueueWorkerHeartbeatStatus,
   QueueWorkerHealthSummary,
 } from "@/lib/publishing/queue-read-model";
@@ -12,4 +13,5 @@ export {
   getQueuePublications,
   getQueueWorkerHeartbeatStatus,
   getQueueWorkerHealthSummary,
+  publicationBelongsToNextCluster,
 } from "@/lib/publishing/queue-read-model";

@@ -24,6 +24,31 @@ export type QueueWorkerHealthSummary = {
   failed: number;
 };
 
+export type NextClusterPublicationAttrs = {
+  publishingHistoryGroupId: string | null;
+  contentItemId: number;
+  scheduledFor: Date;
+};
+
+/**
+ * When the anchor publication has a durable `publishingHistoryGroupId`, only publications in
+ * that group belong in the same "next post" cluster; legacy rows still match by content and
+ * scheduled time.
+ */
+export function publicationBelongsToNextCluster(
+  publication: NextClusterPublicationAttrs,
+  anchor: NextClusterPublicationAttrs,
+): boolean {
+  if (anchor.publishingHistoryGroupId) {
+    return publication.publishingHistoryGroupId === anchor.publishingHistoryGroupId;
+  }
+
+  return (
+    publication.contentItemId === anchor.contentItemId &&
+    publication.scheduledFor.getTime() === anchor.scheduledFor.getTime()
+  );
+}
+
 export type QueueWorkerHeartbeatStatus = {
   activeWorkerCount: number;
   staleWorkerCount: number;
@@ -42,6 +67,7 @@ export async function getQueuePublications(workspaceId: number) {
   const publicationRows = await db
     .select({
       id: publications.id,
+      publishingHistoryGroupId: publications.publishingHistoryGroupId,
       status: publications.status,
       scheduledFor: publications.scheduledFor,
       scheduledTimezone: publications.scheduledTimezone,
