@@ -39,6 +39,7 @@ import {
   getIntraBatchExactDuplicateKeys,
   isExactDuplicatePublicationConstraintError,
 } from "@/lib/publishing/exact-duplicate-guards";
+import { buildPublicationGroupDetailHref } from "@/lib/publishing/ops";
 import { appendPublicationEvent } from "@/lib/publishing/publication-events";
 import {
   getQueueWorkerHeartbeatStatus,
@@ -350,10 +351,21 @@ function getGroupedPublishingHistorySecondaryAction(publications: PublicationIte
   return getHistoryRowSecondaryAction(publicationNeedingAction);
 }
 
-function getGroupedPublishingHistoryOpenHref(publications: PublicationItem[]) {
+function getGroupedPublishingHistoryOpenHref(publications: PublishingHistoryPublicationItem[]) {
   if (publications.length > 1) {
-    const bucket = Math.floor(publications[0].scheduledFor.getTime() / 300_000);
-    return `/history/publication/group?contentItemId=${publications[0].contentItemId}&bucket=${bucket}`;
+    const primaryPublication = publications[0];
+    const durableGroupId = primaryPublication.publishingHistoryGroupId?.trim();
+    const allShareDurableGroupId =
+      !!durableGroupId
+      && publications.every(
+        (publication) => publication.publishingHistoryGroupId?.trim() === durableGroupId,
+      );
+
+    return buildPublicationGroupDetailHref({
+      contentItemId: primaryPublication.contentItemId,
+      publishingHistoryGroupId: allShareDurableGroupId ? durableGroupId : null,
+      scheduledFor: primaryPublication.scheduledFor,
+    });
   }
 
   return getPublicationHistoryOpenHref(publications[0]);

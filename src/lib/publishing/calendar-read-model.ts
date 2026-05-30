@@ -23,6 +23,7 @@ export type CalendarDestination = {
 export type CalendarPlannedItem = {
   groupKey: string;
   contentItemId: number;
+  publishingHistoryGroupId: string | null;
   scheduledFor: Date;
   timeLabel: string;
   originalTimeLabel: string | null;
@@ -55,6 +56,7 @@ export type CalendarWeek = {
 export type CalendarPublicationRow = {
   publicationId: number;
   contentItemId: number;
+  publishingHistoryGroupId: string | null;
   scheduledFor: Date;
   scheduledTimezone: string;
   bodySnapshot: string;
@@ -285,7 +287,9 @@ export function groupCalendarPublications(params: {
   const groupOrder: string[] = [];
 
   for (const row of rows) {
-    const groupKey = `${row.contentItemId}:${row.scheduledFor.toISOString()}`;
+    const groupKey = row.publishingHistoryGroupId
+      ? `group:${row.publishingHistoryGroupId}`
+      : `${row.contentItemId}:${row.scheduledFor.toISOString()}`;
     const existing = groupMap.get(groupKey);
 
     if (existing) {
@@ -337,6 +341,7 @@ export function groupCalendarPublications(params: {
     const item: CalendarPlannedItem = {
       groupKey,
       contentItemId: first.contentItemId,
+      publishingHistoryGroupId: first.publishingHistoryGroupId,
       scheduledFor: first.scheduledFor,
       timeLabel: formatTimeLabel(first.scheduledFor, workspaceTimezone),
       originalTimeLabel: computeOriginalTimeLabel(groupRows, workspaceTimezone),
@@ -406,6 +411,7 @@ export async function getCalendarWeekPublications(params: {
     .select({
       publicationId: publications.id,
       contentItemId: contentItems.id,
+      publishingHistoryGroupId: publications.publishingHistoryGroupId,
       scheduledFor: publications.scheduledFor,
       scheduledTimezone: publications.scheduledTimezone,
       bodySnapshot: publications.bodySnapshot,

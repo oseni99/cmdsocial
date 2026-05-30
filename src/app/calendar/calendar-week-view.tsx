@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { buildPublicationGroupDetailHref } from "@/lib/publishing/ops";
 import { useState } from "react";
 
 type Destination = {
@@ -12,6 +14,7 @@ type Destination = {
 type PlannedItemData = {
   groupKey: string;
   contentItemId: number;
+  publishingHistoryGroupId: string | null;
   scheduledForIso: string;
   timeLabel: string;
   originalTimeLabel: string | null;
@@ -88,7 +91,11 @@ function CalendarCard({
   item: PlannedItemData;
   canWrite: boolean;
 }) {
-  const groupDetailHref = `/history/publication/group?contentItemId=${item.contentItemId}&scheduledFor=${encodeURIComponent(item.scheduledForIso)}`;
+  const groupDetailHref = buildPublicationGroupDetailHref({
+    contentItemId: item.contentItemId,
+    publishingHistoryGroupId: item.publishingHistoryGroupId,
+    scheduledFor: new Date(item.scheduledForIso),
+  });
   const contentHref = `/content/${item.contentItemId}`;
   const visibleDestinations = item.destinations.slice(0, MAX_VISIBLE_DESTINATIONS);
   const overflowCount = item.destinations.length - MAX_VISIBLE_DESTINATIONS;

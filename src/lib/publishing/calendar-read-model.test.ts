@@ -17,6 +17,7 @@ import {
 function makeRow(overrides: Partial<CalendarPublicationRow> & { publicationId: number }): CalendarPublicationRow {
   return {
     contentItemId: 1,
+    publishingHistoryGroupId: null,
     scheduledFor: new Date("2026-05-12T14:00:00.000Z"),
     scheduledTimezone: "America/Chicago",
     bodySnapshot: "Hello world",
@@ -209,6 +210,43 @@ describe("groupCalendarPublications", () => {
     assert.equal(item.destinations.length, 2);
     assert.equal(item.destinations[0]!.platform, "x");
     assert.equal(item.destinations[1]!.platform, "linkedin");
+  });
+
+  test("separates durable publishing history groups that share the same scheduled time", () => {
+    const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
+
+    const rows: CalendarPublicationRow[] = [
+      makeRow({
+        publicationId: 1,
+        contentItemId: 10,
+        publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+        scheduledFor,
+      }),
+      makeRow({
+        publicationId: 2,
+        contentItemId: 10,
+        publishingHistoryGroupId: "22222222-2222-4222-8222-222222222222",
+        scheduledFor,
+        platform: "linkedin",
+        accountLabel: "LinkedIn Page",
+      }),
+    ];
+
+    const result = groupCalendarPublications({
+      rows,
+      mediaRows: [],
+      workspaceTimezone: tz,
+      weekStart,
+      weekEnd,
+    });
+
+    const dayWithItems = result.days.find((day) => day.plannedItems.length > 0);
+    assert.ok(dayWithItems);
+    assert.equal(dayWithItems.plannedItems.length, 2);
+    assert.notEqual(
+      dayWithItems.plannedItems[0]!.publishingHistoryGroupId,
+      dayWithItems.plannedItems[1]!.publishingHistoryGroupId,
+    );
   });
 
   test("separates groups with same contentItem but different scheduledFor", () => {
