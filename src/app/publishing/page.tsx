@@ -350,10 +350,19 @@ function getGroupedPublishingHistorySecondaryAction(publications: PublicationIte
   return getHistoryRowSecondaryAction(publicationNeedingAction);
 }
 
-function getGroupedPublishingHistoryOpenHref(publications: PublicationItem[]) {
+export function getGroupedPublishingHistoryOpenHref(
+  publications: PublishingHistoryPublicationItem[],
+) {
   if (publications.length > 1) {
-    const bucket = Math.floor(publications[0].scheduledFor.getTime() / 300_000);
-    return `/history/publication/group?contentItemId=${publications[0].contentItemId}&bucket=${bucket}`;
+    const primaryPublication = publications[0];
+    const groupId = primaryPublication.publishingHistoryGroupId;
+
+    if (groupId) {
+      return `/history/publication/group?groupId=${encodeURIComponent(groupId)}`;
+    }
+
+    const bucket = Math.floor(primaryPublication.scheduledFor.getTime() / 300_000);
+    return `/history/publication/group?contentItemId=${primaryPublication.contentItemId}&bucket=${bucket}`;
   }
 
   return getPublicationHistoryOpenHref(publications[0]);

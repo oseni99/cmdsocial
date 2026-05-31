@@ -279,32 +279,61 @@ export function parsePublicationGroupScheduledFor(raw: string | undefined): Date
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
-export async function getGroupedPublicationsState(
-  contentItemId: number,
-  bucket: number,
-  options?: { scheduledFor?: string },
-) {
+export type GroupedPublicationsQuery =
+  | {
+      kind: "groupId";
+      groupId: string;
+    }
+  | {
+      kind: "legacy";
+      contentItemId: number;
+      bucket: number;
+      scheduledFor?: string;
+    };
+
+export async function getGroupedPublicationsState(query: GroupedPublicationsQuery) {
   const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
 
-  const wantsExactScheduledFor =
-    typeof options?.scheduledFor === "string" && options.scheduledFor.trim().length > 0;
+  let publicationFilter: ReturnType<typeof and>;
 
-  let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between>;
+  if (query.kind === "groupId") {
+    const groupId = query.groupId.trim();
 
-  if (wantsExactScheduledFor) {
-    const scheduledAt = parsePublicationGroupScheduledFor(options?.scheduledFor);
-    if (!scheduledAt) {
+    if (!groupId) {
       return { status: "not_found" as const, workspace };
     }
-    scheduledForFilter = eq(publications.scheduledFor, scheduledAt);
+
+    publicationFilter = and(
+      eq(publications.publishingHistoryGroupId, groupId),
+      eq(contentItems.workspaceId, workspace.id),
+    );
   } else {
-    const bucketStart = new Date(bucket * 300_000);
-    const bucketEnd = new Date((bucket + 1) * 300_000);
-    if (!Number.isFinite(bucketStart.getTime()) || !Number.isFinite(bucketEnd.getTime())) {
-      return { status: "not_found" as const, workspace };
+    const wantsExactScheduledFor =
+      typeof query.scheduledFor === "string" && query.scheduledFor.trim().length > 0;
+
+    let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between>;
+
+    if (wantsExactScheduledFor) {
+      const scheduledAt = parsePublicationGroupScheduledFor(query.scheduledFor);
+      if (!scheduledAt) {
+        return { status: "not_found" as const, workspace };
+      }
+      scheduledForFilter = eq(publications.scheduledFor, scheduledAt);
+    } else {
+      const bucketStart = new Date(query.bucket * 300_000);
+      const bucketEnd = new Date((query.bucket + 1) * 300_000);
+      if (!Number.isFinite(bucketStart.getTime()) || !Number.isFinite(bucketEnd.getTime())) {
+        return { status: "not_found" as const, workspace };
+      }
+      scheduledForFilter = between(publications.scheduledFor, bucketStart, bucketEnd);
     }
-    scheduledForFilter = between(publications.scheduledFor, bucketStart, bucketEnd);
+
+    publicationFilter = and(
+      eq(contentItems.id, query.contentItemId),
+      eq(contentItems.workspaceId, workspace.id),
+      scheduledForFilter,
+    );
   }
 
   const rows = await db
@@ -328,13 +357,7 @@ export async function getGroupedPublicationsState(
     .innerJoin(variants, eq(variants.id, publications.variantId))
     .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
     .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
-    .where(
-      and(
-        eq(contentItems.id, contentItemId),
-        eq(contentItems.workspaceId, workspace.id),
-        scheduledForFilter,
-      ),
-    )
+    .where(publicationFilter)
     .orderBy(asc(publications.id));
 
   if (rows.length === 0) {

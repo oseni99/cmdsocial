@@ -127,9 +127,9 @@ test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket",
   assert.deepEqual(options, { scheduledFor: "2026-05-13T14:30:00.000Z" });
 });
 
-test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {
+test("getGroupedPublicationsState accepts grouped publication query objects", () => {
   assert.equal(typeof getGroupedPublicationsState, "function");
-  assert.equal(getGroupedPublicationsState.length, 3);
+  assert.equal(getGroupedPublicationsState.length, 1);
 });
 
 test("parsePublicationGroupScheduledFor returns a Date for valid ISO strings", () => {

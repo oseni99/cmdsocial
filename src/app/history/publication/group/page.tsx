@@ -195,30 +195,37 @@ function getLivePostHref(params: {
 
 export default async function PublicationGroupPage({ searchParams }: GroupPageProps) {
   const resolvedParams = (await searchParams) ?? {};
-  const contentItemIdStr = getParam(resolvedParams, "contentItemId");
-  const bucketStr = getParam(resolvedParams, "bucket");
-  const scheduledForStr = getParam(resolvedParams, "scheduledFor");
-  const scheduledForTrimmed =
-    typeof scheduledForStr === "string" ? scheduledForStr.trim() : "";
+  const groupId = getParam(resolvedParams, "groupId")?.trim() ?? "";
 
-  const contentItemId = Number(contentItemIdStr);
+  const state = groupId
+    ? await getGroupedPublicationsState({ kind: "groupId", groupId })
+    : await (async () => {
+        const contentItemIdStr = getParam(resolvedParams, "contentItemId");
+        const bucketStr = getParam(resolvedParams, "bucket");
+        const scheduledForStr = getParam(resolvedParams, "scheduledFor");
+        const scheduledForTrimmed =
+          typeof scheduledForStr === "string" ? scheduledForStr.trim() : "";
 
-  if (!Number.isInteger(contentItemId)) {
-    notFound();
-  }
+        const contentItemId = Number(contentItemIdStr);
 
-  const hasScheduledFor = scheduledForTrimmed.length > 0;
-  const bucket = Number(bucketStr);
+        if (!Number.isInteger(contentItemId)) {
+          notFound();
+        }
 
-  if (!hasScheduledFor && !Number.isInteger(bucket)) {
-    notFound();
-  }
+        const hasScheduledFor = scheduledForTrimmed.length > 0;
+        const bucket = Number(bucketStr);
 
-  const state = await getGroupedPublicationsState(
-    contentItemId,
-    bucket,
-    hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : undefined,
-  );
+        if (!hasScheduledFor && !Number.isInteger(bucket)) {
+          notFound();
+        }
+
+        return getGroupedPublicationsState({
+          kind: "legacy",
+          contentItemId,
+          bucket,
+          ...(hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : {}),
+        });
+      })();
 
   if (state.status === "not_found") {
     notFound();
@@ -248,7 +255,7 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
           <div className="pub-group-header__actions">
             <Link
               className="pub-group-header__action pub-group-header__action--primary"
-              href={`/content/${contentItemId}`}
+              href={`/content/${firstPub.contentItemId}`}
             >
               Open original content
             </Link>

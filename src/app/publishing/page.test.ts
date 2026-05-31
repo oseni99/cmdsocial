@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildPublishingHistoryRows,
   formatPublicationEventReasonCode,
+  getGroupedPublishingHistoryOpenHref,
   getPublicationDisplayTitle,
   getPublicationEventTransitionLabel,
   getPublicationHistoryStatusDetail,
@@ -130,6 +131,25 @@ test("keeps separately scheduled publications as separate publishing history row
   });
 
   assert.equal(rows.length, 2);
+});
+
+test("grouped publishing history open links use durable group id when available", () => {
+  const groupId = "11111111-1111-4111-8111-111111111111";
+
+  assert.equal(
+    getGroupedPublishingHistoryOpenHref([
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: groupId,
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: groupId,
+        variantPlatform: "tiktok",
+      }),
+    ]),
+    `/history/publication/group?groupId=${encodeURIComponent(groupId)}`,
+  );
 });
 
 test("uses durable publishing history group identity before scheduled-time bucketing", () => {
