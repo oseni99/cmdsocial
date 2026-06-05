@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   matchesPublicationWebhookDelivery,
   getGroupedPublicationsState,
+  getGroupedPublicationsStateByPublishingHistoryGroupId,
   parsePublicationGroupScheduledFor,
 } from "./ops";
 
@@ -130,6 +131,11 @@ test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket",
 test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {
   assert.equal(typeof getGroupedPublicationsState, "function");
   assert.equal(getGroupedPublicationsState.length, 3);
+});
+
+test("getGroupedPublicationsStateByPublishingHistoryGroupId is exported for durable group links", () => {
+  assert.equal(typeof getGroupedPublicationsStateByPublishingHistoryGroupId, "function");
+  assert.equal(getGroupedPublicationsStateByPublishingHistoryGroupId.length, 1);
 });
 
 test("parsePublicationGroupScheduledFor returns a Date for valid ISO strings", () => {

@@ -132,6 +132,39 @@ test("keeps separately scheduled publications as separate publishing history row
   assert.equal(rows.length, 2);
 });
 
+test("grouped publishing history links use durable group id when available", () => {
+  const groupId = "11111111-1111-4111-8111-111111111111";
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: groupId,
+        variantPlatform: "x",
+        connectedAccountId: 101,
+        connectionLabel: "Acme X",
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: groupId,
+        variantPlatform: "linkedin",
+        connectedAccountId: 102,
+        connectionLabel: "Acme LinkedIn",
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0]?.openHref,
+    `/history/publication/group?groupId=${encodeURIComponent(groupId)}`,
+  );
+});
+
 test("uses durable publishing history group identity before scheduled-time bucketing", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",
