@@ -279,6 +279,92 @@ export function parsePublicationGroupScheduledFor(raw: string | undefined): Date
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
+const PUBLISHING_HISTORY_GROUP_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isPublishingHistoryGroupId(value: string | undefined): value is string {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed.length > 0 && PUBLISHING_HISTORY_GROUP_ID_PATTERN.test(trimmed);
+}
+
+const groupedPublicationRowSelect = {
+  id: publications.id,
+  status: publications.status,
+  scheduledFor: publications.scheduledFor,
+  publishedAt: publications.publishedAt,
+  externalPostId: publications.externalPostId,
+  lastErrorMessage: publications.lastErrorMessage,
+  titleSnapshot: publications.titleSnapshot,
+  bodySnapshot: publications.bodySnapshot,
+  variantPlatform: variants.platform,
+  contentItemId: contentItems.id,
+  contentItemTitle: contentItems.title,
+  accountLabel: connectedAccounts.userLabel,
+  platformHandle: connectedAccounts.platformHandle,
+  platformDisplayName: connectedAccounts.platformDisplayName,
+};
+
+async function loadGroupedPublicationMedia(
+  rows: Array<{ id: number }>,
+) {
+  const db = getDb();
+  const mediaByPublication = new Map<
+    number,
+    Array<{ id: number; kind: string; originalFilename: string | null }>
+  >();
+
+  for (const row of rows) {
+    const mediaRows = await db
+      .select({
+        id: publicationMedia.id,
+        kind: publicationMedia.kind,
+        originalFilename: publicationMedia.originalFilename,
+      })
+      .from(publicationMedia)
+      .where(eq(publicationMedia.publicationId, row.id));
+    mediaByPublication.set(row.id, mediaRows);
+  }
+
+  return mediaByPublication;
+}
+
+export async function getGroupedPublicationsStateByPublishingHistoryGroupId(
+  publishingHistoryGroupId: string,
+) {
+  const workspace = await requireCurrentUserWorkspaceAccess();
+  const db = getDb();
+  const normalizedGroupId = publishingHistoryGroupId.trim();
+
+  if (!isPublishingHistoryGroupId(normalizedGroupId)) {
+    return { status: "not_found" as const, workspace };
+  }
+
+  const rows = await db
+    .select(groupedPublicationRowSelect)
+    .from(publications)
+    .innerJoin(variants, eq(variants.id, publications.variantId))
+    .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+    .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
+    .where(
+      and(
+        eq(publications.publishingHistoryGroupId, normalizedGroupId),
+        eq(contentItems.workspaceId, workspace.id),
+      ),
+    )
+    .orderBy(asc(publications.id));
+
+  if (rows.length === 0) {
+    return { status: "not_found" as const, workspace };
+  }
+
+  return {
+    status: "ready" as const,
+    workspace,
+    publications: rows,
+    mediaByPublication: await loadGroupedPublicationMedia(rows),
+  };
+}
+
 export async function getGroupedPublicationsState(
   contentItemId: number,
   bucket: number,
@@ -308,22 +394,7 @@ export async function getGroupedPublicationsState(
   }
 
   const rows = await db
-    .select({
-      id: publications.id,
-      status: publications.status,
-      scheduledFor: publications.scheduledFor,
-      publishedAt: publications.publishedAt,
-      externalPostId: publications.externalPostId,
-      lastErrorMessage: publications.lastErrorMessage,
-      titleSnapshot: publications.titleSnapshot,
-      bodySnapshot: publications.bodySnapshot,
-      variantPlatform: variants.platform,
-      contentItemId: contentItems.id,
-      contentItemTitle: contentItems.title,
-      accountLabel: connectedAccounts.userLabel,
-      platformHandle: connectedAccounts.platformHandle,
-      platformDisplayName: connectedAccounts.platformDisplayName,
-    })
+    .select(groupedPublicationRowSelect)
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))
     .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
@@ -341,23 +412,10 @@ export async function getGroupedPublicationsState(
     return { status: "not_found" as const, workspace };
   }
 
-  const mediaByPublication = new Map<number, Array<{ id: number; kind: string; originalFilename: string | null }>>();
-  for (const row of rows) {
-    const mediaRows = await db
-      .select({
-        id: publicationMedia.id,
-        kind: publicationMedia.kind,
-        originalFilename: publicationMedia.originalFilename,
-      })
-      .from(publicationMedia)
-      .where(eq(publicationMedia.publicationId, row.id));
-    mediaByPublication.set(row.id, mediaRows);
-  }
-
   return {
     status: "ready" as const,
     workspace,
     publications: rows,
-    mediaByPublication,
+    mediaByPublication: await loadGroupedPublicationMedia(rows),
   };
 }

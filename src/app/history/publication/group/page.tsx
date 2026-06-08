@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getGroupedPublicationsState } from "@/lib/publishing/ops";
+import {
+  getGroupedPublicationsState,
+  getGroupedPublicationsStateByPublishingHistoryGroupId,
+  isPublishingHistoryGroupId,
+} from "@/lib/publishing/ops";
 import { buildSignedPublicationMediaPath } from "@/lib/media/publication-media";
 
 export const dynamic = "force-dynamic";
@@ -195,6 +199,18 @@ function getLivePostHref(params: {
 
 export default async function PublicationGroupPage({ searchParams }: GroupPageProps) {
   const resolvedParams = (await searchParams) ?? {};
+  const groupId = getParam(resolvedParams, "groupId");
+
+  if (isPublishingHistoryGroupId(groupId)) {
+    const state = await getGroupedPublicationsStateByPublishingHistoryGroupId(groupId);
+
+    if (state.status === "not_found") {
+      notFound();
+    }
+
+    return renderPublicationGroupPage(state);
+  }
+
   const contentItemIdStr = getParam(resolvedParams, "contentItemId");
   const bucketStr = getParam(resolvedParams, "bucket");
   const scheduledForStr = getParam(resolvedParams, "scheduledFor");
@@ -224,6 +240,20 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
     notFound();
   }
 
+  return renderPublicationGroupPage(state);
+}
+
+function renderPublicationGroupPage(
+  state: Extract<
+    Awaited<
+      ReturnType<
+        | typeof getGroupedPublicationsState
+        | typeof getGroupedPublicationsStateByPublishingHistoryGroupId
+      >
+    >,
+    { status: "ready" }
+  >,
+) {
   const { publications: pubs, workspace, mediaByPublication } = state;
   const workspaceName = workspace.name?.trim() || "this workspace";
   const firstPub = pubs[0];
@@ -248,7 +278,7 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
           <div className="pub-group-header__actions">
             <Link
               className="pub-group-header__action pub-group-header__action--primary"
-              href={`/content/${contentItemId}`}
+              href={`/content/${firstPub.contentItemId}`}
             >
               Open original content
             </Link>
