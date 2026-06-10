@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   matchesPublicationWebhookDelivery,
   getGroupedPublicationsState,
+  isPublishingHistoryGroupId,
   parsePublicationGroupScheduledFor,
 } from "./ops";
 
@@ -144,4 +145,17 @@ test("parsePublicationGroupScheduledFor returns null for invalid or empty input"
   assert.equal(parsePublicationGroupScheduledFor("   "), null);
   assert.equal(parsePublicationGroupScheduledFor("not-a-date"), null);
   assert.equal(parsePublicationGroupScheduledFor("false"), null);
+});
+
+test("isPublishingHistoryGroupId accepts canonical UUID values", () => {
+  assert.equal(
+    isPublishingHistoryGroupId("11111111-1111-4111-8111-111111111111"),
+    true,
+  );
+});
+
+test("isPublishingHistoryGroupId rejects bucket-style legacy keys", () => {
+  assert.equal(isPublishingHistoryGroupId("10:1234567"), false);
+  assert.equal(isPublishingHistoryGroupId(""), false);
+  assert.equal(isPublishingHistoryGroupId(undefined), false);
 });
