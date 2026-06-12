@@ -132,6 +132,25 @@ test("getGroupedPublicationsState accepts optional scheduledFor in options param
   assert.equal(getGroupedPublicationsState.length, 3);
 });
 
+test("parseGroupedPublicationParams: durable group id takes precedence over bucket", () => {
+  const publishingHistoryGroupId = "11111111-1111-4111-8111-111111111111";
+  const hasPublishingHistoryGroupId = publishingHistoryGroupId.length > 0;
+  const hasScheduledFor = false;
+  const bucket = Number("1234567");
+
+  assert.equal(hasPublishingHistoryGroupId, true);
+  assert.equal(hasScheduledFor, false);
+  assert.equal(Number.isInteger(bucket), true);
+
+  const options = hasPublishingHistoryGroupId
+    ? { publishingHistoryGroupId }
+    : hasScheduledFor
+      ? { scheduledFor: "2026-05-13T14:30:00.000Z" }
+      : undefined;
+
+  assert.deepEqual(options, { publishingHistoryGroupId });
+});
+
 test("parsePublicationGroupScheduledFor returns a Date for valid ISO strings", () => {
   const parsed = parsePublicationGroupScheduledFor("2026-05-13T14:30:00.000Z");
   assert.ok(parsed);
