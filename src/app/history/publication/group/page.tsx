@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getGroupedPublicationsState } from "@/lib/publishing/ops";
+import {
+  getGroupedPublicationsState,
+  getGroupedPublicationsStateByPublishingHistoryGroupId,
+} from "@/lib/publishing/ops";
 import { buildSignedPublicationMediaPath } from "@/lib/media/publication-media";
 
 export const dynamic = "force-dynamic";
@@ -195,36 +198,42 @@ function getLivePostHref(params: {
 
 export default async function PublicationGroupPage({ searchParams }: GroupPageProps) {
   const resolvedParams = (await searchParams) ?? {};
+  const groupId = getParam(resolvedParams, "groupId")?.trim() ?? "";
   const contentItemIdStr = getParam(resolvedParams, "contentItemId");
   const bucketStr = getParam(resolvedParams, "bucket");
   const scheduledForStr = getParam(resolvedParams, "scheduledFor");
   const scheduledForTrimmed =
     typeof scheduledForStr === "string" ? scheduledForStr.trim() : "";
 
-  const contentItemId = Number(contentItemIdStr);
+  const state = groupId
+    ? await getGroupedPublicationsStateByPublishingHistoryGroupId(groupId)
+    : await (async () => {
+        const contentItemId = Number(contentItemIdStr);
 
-  if (!Number.isInteger(contentItemId)) {
-    notFound();
-  }
+        if (!Number.isInteger(contentItemId)) {
+          notFound();
+        }
 
-  const hasScheduledFor = scheduledForTrimmed.length > 0;
-  const bucket = Number(bucketStr);
+        const hasScheduledFor = scheduledForTrimmed.length > 0;
+        const bucket = Number(bucketStr);
 
-  if (!hasScheduledFor && !Number.isInteger(bucket)) {
-    notFound();
-  }
+        if (!hasScheduledFor && !Number.isInteger(bucket)) {
+          notFound();
+        }
 
-  const state = await getGroupedPublicationsState(
-    contentItemId,
-    bucket,
-    hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : undefined,
-  );
+        return getGroupedPublicationsState(
+          contentItemId,
+          bucket,
+          hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : undefined,
+        );
+      })();
 
   if (state.status === "not_found") {
     notFound();
   }
 
   const { publications: pubs, workspace, mediaByPublication } = state;
+  const contentItemId = pubs[0].contentItemId;
   const workspaceName = workspace.name?.trim() || "this workspace";
   const firstPub = pubs[0];
   const displayTitle = firstPub.titleSnapshot?.trim() || firstPub.contentItemTitle?.trim() || null;
