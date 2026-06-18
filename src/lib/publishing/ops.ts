@@ -282,17 +282,21 @@ export function parsePublicationGroupScheduledFor(raw: string | undefined): Date
 export async function getGroupedPublicationsState(
   contentItemId: number,
   bucket: number,
-  options?: { scheduledFor?: string },
+  options?: { scheduledFor?: string; publishingHistoryGroupId?: string },
 ) {
   const workspace = await requireCurrentUserWorkspaceAccess();
   const db = getDb();
 
+  const publishingHistoryGroupId = options?.publishingHistoryGroupId?.trim() ?? "";
+  const wantsPublishingHistoryGroupId = publishingHistoryGroupId.length > 0;
   const wantsExactScheduledFor =
     typeof options?.scheduledFor === "string" && options.scheduledFor.trim().length > 0;
 
-  let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between>;
+  let scheduledForFilter: ReturnType<typeof eq> | ReturnType<typeof between> | undefined;
 
-  if (wantsExactScheduledFor) {
+  if (wantsPublishingHistoryGroupId) {
+    scheduledForFilter = undefined;
+  } else if (wantsExactScheduledFor) {
     const scheduledAt = parsePublicationGroupScheduledFor(options?.scheduledFor);
     if (!scheduledAt) {
       return { status: "not_found" as const, workspace };
@@ -330,9 +334,11 @@ export async function getGroupedPublicationsState(
     .innerJoin(connectedAccounts, eq(connectedAccounts.id, publications.connectedAccountId))
     .where(
       and(
-        eq(contentItems.id, contentItemId),
+        wantsPublishingHistoryGroupId
+          ? eq(publications.publishingHistoryGroupId, publishingHistoryGroupId)
+          : eq(contentItems.id, contentItemId),
         eq(contentItems.workspaceId, workspace.id),
-        scheduledForFilter,
+        ...(scheduledForFilter ? [scheduledForFilter] : []),
       ),
     )
     .orderBy(asc(publications.id));

@@ -195,29 +195,36 @@ function getLivePostHref(params: {
 
 export default async function PublicationGroupPage({ searchParams }: GroupPageProps) {
   const resolvedParams = (await searchParams) ?? {};
+  const publishingHistoryGroupId = getParam(resolvedParams, "publishingHistoryGroupId")?.trim() ?? "";
   const contentItemIdStr = getParam(resolvedParams, "contentItemId");
   const bucketStr = getParam(resolvedParams, "bucket");
   const scheduledForStr = getParam(resolvedParams, "scheduledFor");
   const scheduledForTrimmed =
     typeof scheduledForStr === "string" ? scheduledForStr.trim() : "";
 
+  const hasPublishingHistoryGroupId = publishingHistoryGroupId.length > 0;
   const contentItemId = Number(contentItemIdStr);
-
-  if (!Number.isInteger(contentItemId)) {
-    notFound();
-  }
-
   const hasScheduledFor = scheduledForTrimmed.length > 0;
   const bucket = Number(bucketStr);
 
-  if (!hasScheduledFor && !Number.isInteger(bucket)) {
-    notFound();
+  if (!hasPublishingHistoryGroupId) {
+    if (!Number.isInteger(contentItemId)) {
+      notFound();
+    }
+
+    if (!hasScheduledFor && !Number.isInteger(bucket)) {
+      notFound();
+    }
   }
 
   const state = await getGroupedPublicationsState(
-    contentItemId,
+    hasPublishingHistoryGroupId ? -1 : contentItemId,
     bucket,
-    hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : undefined,
+    hasPublishingHistoryGroupId
+      ? { publishingHistoryGroupId }
+      : hasScheduledFor
+        ? { scheduledFor: scheduledForTrimmed }
+        : undefined,
   );
 
   if (state.status === "not_found") {
@@ -227,6 +234,7 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
   const { publications: pubs, workspace, mediaByPublication } = state;
   const workspaceName = workspace.name?.trim() || "this workspace";
   const firstPub = pubs[0];
+  const resolvedContentItemId = firstPub.contentItemId;
   const displayTitle = firstPub.titleSnapshot?.trim() || firstPub.contentItemTitle?.trim() || null;
   const bodySnippet = firstPub.bodySnapshot?.trim();
   const headline = displayTitle || (bodySnippet && bodySnippet.length > 80 ? `${bodySnippet.slice(0, 77).trimEnd()}…` : bodySnippet) || null;
@@ -248,7 +256,7 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
           <div className="pub-group-header__actions">
             <Link
               className="pub-group-header__action pub-group-header__action--primary"
-              href={`/content/${contentItemId}`}
+              href={`/content/${resolvedContentItemId}`}
             >
               Open original content
             </Link>

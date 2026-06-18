@@ -160,6 +160,61 @@ test("uses durable publishing history group identity before scheduled-time bucke
   );
 });
 
+test("grouped publishing history rows link by durable group id when present", () => {
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+        variantPlatform: "linkedin",
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0]?.openHref,
+    "/history/publication/group?publishingHistoryGroupId=11111111-1111-4111-8111-111111111111",
+  );
+});
+
+test("grouped publishing history rows fall back to exact scheduled time without durable group id", () => {
+  const scheduledFor = new Date("2026-06-01T15:00:00.000Z");
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        scheduledFor,
+      }),
+      createPublication({
+        id: 2,
+        scheduledFor,
+        variantPlatform: "linkedin",
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0]?.openHref,
+    `/history/publication/group?contentItemId=10&scheduledFor=${encodeURIComponent(scheduledFor.toISOString())}`,
+  );
+});
+
 test("grouped publishing history rows surface channel-level attention states", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",

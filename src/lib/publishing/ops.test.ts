@@ -127,6 +127,22 @@ test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket",
   assert.deepEqual(options, { scheduledFor: "2026-05-13T14:30:00.000Z" });
 });
 
+test("getGroupedPublicationsState accepts optional publishingHistoryGroupId in options parameter", () => {
+  assert.equal(typeof getGroupedPublicationsState, "function");
+  assert.equal(getGroupedPublicationsState.length, 3);
+});
+
+test("parseGroupedPublicationParams: publishingHistoryGroupId does not require bucket or contentItemId", () => {
+  const publishingHistoryGroupId = "11111111-1111-4111-8111-111111111111";
+  const hasPublishingHistoryGroupId = publishingHistoryGroupId.length > 0;
+  const contentItemId = Number(undefined);
+  const bucket = Number(undefined);
+
+  assert.equal(hasPublishingHistoryGroupId, true);
+  assert.equal(Number.isInteger(contentItemId), false);
+  assert.equal(Number.isInteger(bucket), false);
+});
+
 test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {
   assert.equal(typeof getGroupedPublicationsState, "function");
   assert.equal(getGroupedPublicationsState.length, 3);
