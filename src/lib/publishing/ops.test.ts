@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildPublicationGroupDetailHref,
   matchesPublicationWebhookDelivery,
   getGroupedPublicationsState,
   parsePublicationGroupScheduledFor,
@@ -144,4 +145,30 @@ test("parsePublicationGroupScheduledFor returns null for invalid or empty input"
   assert.equal(parsePublicationGroupScheduledFor("   "), null);
   assert.equal(parsePublicationGroupScheduledFor("not-a-date"), null);
   assert.equal(parsePublicationGroupScheduledFor("false"), null);
+});
+
+test("buildPublicationGroupDetailHref prefers durable group identity over time buckets", () => {
+  const scheduledFor = new Date("2026-06-01T15:00:00.000Z");
+
+  assert.equal(
+    buildPublicationGroupDetailHref({
+      contentItemId: 42,
+      publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+      scheduledFor,
+    }),
+    "/history/publication/group?contentItemId=42&groupId=11111111-1111-4111-8111-111111111111",
+  );
+});
+
+test("buildPublicationGroupDetailHref falls back to bucket routing for legacy groups", () => {
+  const scheduledFor = new Date("2026-06-01T15:00:00.000Z");
+
+  assert.equal(
+    buildPublicationGroupDetailHref({
+      contentItemId: 42,
+      publishingHistoryGroupId: null,
+      scheduledFor,
+    }),
+    "/history/publication/group?contentItemId=42&bucket=5934420",
+  );
 });
