@@ -160,6 +160,35 @@ test("uses durable publishing history group identity before scheduled-time bucke
   );
 });
 
+test("grouped publishing history rows link to durable group detail routes", () => {
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+        variantPlatform: "x",
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: "11111111-1111-4111-8111-111111111111",
+        variantPlatform: "linkedin",
+        connectedAccountId: 101,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0]?.openHref,
+    "/history/publication/group?contentItemId=10&groupId=11111111-1111-4111-8111-111111111111",
+  );
+});
+
 test("grouped publishing history rows surface channel-level attention states", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",
