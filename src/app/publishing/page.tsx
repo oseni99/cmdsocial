@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -44,6 +45,7 @@ import {
   getQueueWorkerHeartbeatStatus,
   getQueueWorkerHealthSummary,
 } from "@/lib/publishing/queue";
+import { buildPublicationGroupDetailHref } from "@/lib/publishing/ops";
 import {
   getPublishingHistoryGroupCount,
   getPublishingHistoryRows,
@@ -350,10 +352,14 @@ function getGroupedPublishingHistorySecondaryAction(publications: PublicationIte
   return getHistoryRowSecondaryAction(publicationNeedingAction);
 }
 
-function getGroupedPublishingHistoryOpenHref(publications: PublicationItem[]) {
+function getGroupedPublishingHistoryOpenHref(publications: PublishingHistoryPublicationItem[]) {
   if (publications.length > 1) {
-    const bucket = Math.floor(publications[0].scheduledFor.getTime() / 300_000);
-    return `/history/publication/group?contentItemId=${publications[0].contentItemId}&bucket=${bucket}`;
+    const primaryPublication = publications[0];
+    return buildPublicationGroupDetailHref({
+      contentItemId: primaryPublication.contentItemId,
+      publishingHistoryGroupId: primaryPublication.publishingHistoryGroupId,
+      scheduledFor: primaryPublication.scheduledFor,
+    });
   }
 
   return getPublicationHistoryOpenHref(publications[0]);
@@ -840,6 +846,8 @@ async function bulkReschedulePublications(formData: FormData) {
   );
 
   try {
+    const rescheduledGroupId = randomUUID();
+
     await Promise.all(
       eligibleRows.map((row) =>
         db
@@ -848,6 +856,9 @@ async function bulkReschedulePublications(formData: FormData) {
             status: "scheduled",
             scheduledFor,
             scheduledTimezone,
+            publishingHistoryGroupId: rescheduledGroupId,
+            publicationPreparation: null,
+            preparedAt: null,
             nextRetryAt: getInitialPublicationAttemptAt({
               scheduledFor,
               mediaKinds: mediaByPublication.get(row.publicationId) ?? [],
