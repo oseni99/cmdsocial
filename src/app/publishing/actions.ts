@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -410,6 +411,9 @@ export async function reschedulePublication(formData: FormData) {
         status: "scheduled",
         scheduledFor,
         scheduledTimezone,
+        publishingHistoryGroupId: randomUUID(),
+        publicationPreparation: null,
+        preparedAt: null,
         nextRetryAt: getInitialPublicationAttemptAt({
           scheduledFor,
           mediaKinds: mediaRows.map((media) => media.kind),
