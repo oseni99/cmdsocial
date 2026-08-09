@@ -24,6 +24,7 @@ export type CalendarPlannedItem = {
   groupKey: string;
   contentItemId: number;
   scheduledFor: Date;
+  publishingHistoryGroupId: string | null;
   timeLabel: string;
   originalTimeLabel: string | null;
   bodyPreview: string | null;
@@ -60,6 +61,7 @@ export type CalendarPublicationRow = {
   bodySnapshot: string;
   platform: string;
   accountLabel: string;
+  publishingHistoryGroupId: string | null;
 };
 
 export type CalendarMediaRow = {
@@ -285,7 +287,8 @@ export function groupCalendarPublications(params: {
   const groupOrder: string[] = [];
 
   for (const row of rows) {
-    const groupKey = `${row.contentItemId}:${row.scheduledFor.toISOString()}`;
+    const groupKey = row.publishingHistoryGroupId
+      ?? `${row.contentItemId}:${row.scheduledFor.toISOString()}`;
     const existing = groupMap.get(groupKey);
 
     if (existing) {
@@ -338,6 +341,7 @@ export function groupCalendarPublications(params: {
       groupKey,
       contentItemId: first.contentItemId,
       scheduledFor: first.scheduledFor,
+      publishingHistoryGroupId: first.publishingHistoryGroupId,
       timeLabel: formatTimeLabel(first.scheduledFor, workspaceTimezone),
       originalTimeLabel: computeOriginalTimeLabel(groupRows, workspaceTimezone),
       bodyPreview: first.bodySnapshot ?? null,
@@ -411,6 +415,7 @@ export async function getCalendarWeekPublications(params: {
       bodySnapshot: publications.bodySnapshot,
       platform: variants.platform,
       accountLabel: connectedAccounts.userLabel,
+      publishingHistoryGroupId: publications.publishingHistoryGroupId,
     })
     .from(publications)
     .innerJoin(variants, eq(variants.id, publications.variantId))

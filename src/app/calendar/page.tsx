@@ -171,6 +171,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
               groupKey: item.groupKey,
               contentItemId: item.contentItemId,
               scheduledForIso: item.scheduledFor.toISOString(),
+              publishingHistoryGroupId: item.publishingHistoryGroupId,
               timeLabel: item.timeLabel,
               originalTimeLabel: item.originalTimeLabel,
               bodyPreview: item.bodyPreview,
