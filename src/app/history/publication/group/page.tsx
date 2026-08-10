@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getGroupedPublicationsState } from "@/lib/publishing/ops";
+import {
+  getGroupedPublicationsState,
+  isPublishingHistoryGroupId,
+} from "@/lib/publishing/ops";
 import { buildSignedPublicationMediaPath } from "@/lib/media/publication-media";
 
 export const dynamic = "force-dynamic";
@@ -198,8 +201,10 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
   const contentItemIdStr = getParam(resolvedParams, "contentItemId");
   const bucketStr = getParam(resolvedParams, "bucket");
   const scheduledForStr = getParam(resolvedParams, "scheduledFor");
+  const groupIdStr = getParam(resolvedParams, "groupId");
   const scheduledForTrimmed =
     typeof scheduledForStr === "string" ? scheduledForStr.trim() : "";
+  const groupIdTrimmed = typeof groupIdStr === "string" ? groupIdStr.trim() : "";
 
   const contentItemId = Number(contentItemIdStr);
 
@@ -207,17 +212,22 @@ export default async function PublicationGroupPage({ searchParams }: GroupPagePr
     notFound();
   }
 
-  const hasScheduledFor = scheduledForTrimmed.length > 0;
+  const hasPublishingHistoryGroupId = isPublishingHistoryGroupId(groupIdTrimmed);
+  const hasScheduledFor = !hasPublishingHistoryGroupId && scheduledForTrimmed.length > 0;
   const bucket = Number(bucketStr);
 
-  if (!hasScheduledFor && !Number.isInteger(bucket)) {
+  if (!hasPublishingHistoryGroupId && !hasScheduledFor && !Number.isInteger(bucket)) {
     notFound();
   }
 
   const state = await getGroupedPublicationsState(
     contentItemId,
     bucket,
-    hasScheduledFor ? { scheduledFor: scheduledForTrimmed } : undefined,
+    hasPublishingHistoryGroupId
+      ? { publishingHistoryGroupId: groupIdTrimmed }
+      : hasScheduledFor
+        ? { scheduledFor: scheduledForTrimmed }
+        : undefined,
   );
 
   if (state.status === "not_found") {
