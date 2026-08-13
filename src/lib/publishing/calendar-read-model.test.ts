@@ -22,6 +22,7 @@ function makeRow(overrides: Partial<CalendarPublicationRow> & { publicationId: n
     bodySnapshot: "Hello world",
     platform: "x",
     accountLabel: "My X Account",
+    publishingHistoryGroupId: null,
     ...overrides,
   };
 }
@@ -181,6 +182,43 @@ describe("groupCalendarPublications", () => {
     for (const day of result.days) {
       assert.equal(day.plannedItems.length, 0);
     }
+  });
+
+  test("groups publications by durable publishing history group identity", () => {
+    const scheduledFor = new Date("2026-05-12T14:00:00.000Z");
+    const firstGroupId = "11111111-1111-4111-8111-111111111111";
+    const secondGroupId = "22222222-2222-4222-8222-222222222222";
+
+    const rows: CalendarPublicationRow[] = [
+      makeRow({
+        publicationId: 1,
+        contentItemId: 10,
+        scheduledFor,
+        publishingHistoryGroupId: firstGroupId,
+      }),
+      makeRow({
+        publicationId: 2,
+        contentItemId: 10,
+        scheduledFor,
+        platform: "linkedin",
+        accountLabel: "LinkedIn Page",
+        publishingHistoryGroupId: secondGroupId,
+      }),
+    ];
+
+    const result = groupCalendarPublications({
+      rows,
+      mediaRows: [],
+      workspaceTimezone: tz,
+      weekStart,
+      weekEnd,
+    });
+
+    const dayWithItems = result.days.find((d) => d.plannedItems.length > 0);
+    assert.ok(dayWithItems);
+    assert.equal(dayWithItems.plannedItems.length, 2);
+    assert.equal(dayWithItems.plannedItems[0]!.publishingHistoryGroupId, firstGroupId);
+    assert.equal(dayWithItems.plannedItems[1]!.publishingHistoryGroupId, secondGroupId);
   });
 
   test("groups publications by contentItemId and exact scheduledFor time", () => {
