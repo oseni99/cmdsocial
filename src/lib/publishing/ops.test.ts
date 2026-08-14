@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  isPublishingHistoryGroupId,
   matchesPublicationWebhookDelivery,
   getGroupedPublicationsState,
   parsePublicationGroupScheduledFor,
@@ -125,6 +126,15 @@ test("parseGroupedPublicationParams: scheduledFor takes precedence over bucket",
 
   const options = hasScheduledFor ? { scheduledFor: scheduledForStr } : undefined;
   assert.deepEqual(options, { scheduledFor: "2026-05-13T14:30:00.000Z" });
+});
+
+test("isPublishingHistoryGroupId accepts canonical UUID values", () => {
+  assert.equal(
+    isPublishingHistoryGroupId("11111111-1111-4111-8111-111111111111"),
+    true,
+  );
+  assert.equal(isPublishingHistoryGroupId("not-a-group-id"), false);
+  assert.equal(isPublishingHistoryGroupId(undefined), false);
 });
 
 test("getGroupedPublicationsState accepts optional scheduledFor in options parameter", () => {

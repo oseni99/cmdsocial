@@ -160,6 +160,67 @@ test("uses durable publishing history group identity before scheduled-time bucke
   );
 });
 
+test("grouped publishing history open links use durable group identity when available", () => {
+  const groupId = "11111111-1111-4111-8111-111111111111";
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        publishingHistoryGroupId: groupId,
+        variantPlatform: "x",
+        connectedAccountId: 101,
+      }),
+      createPublication({
+        id: 2,
+        publishingHistoryGroupId: groupId,
+        variantPlatform: "tiktok",
+        connectedAccountId: 102,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(
+    rows[0]?.openHref,
+    `/history/publication/group?contentItemId=10&groupId=${encodeURIComponent(groupId)}`,
+  );
+});
+
+test("grouped publishing history open links keep bucket fallback for legacy rows", () => {
+  const scheduledFor = new Date("2026-06-01T15:00:00.000Z");
+  const bucket = Math.floor(scheduledFor.getTime() / 300_000);
+  const rows = buildPublishingHistoryRows({
+    activeSort: "recent",
+    activeTab: "all",
+    isReadOnly: false,
+    owner: "Acme Team",
+    publications: [
+      createPublication({
+        id: 1,
+        scheduledFor,
+        variantPlatform: "x",
+        connectedAccountId: 101,
+      }),
+      createPublication({
+        id: 2,
+        scheduledFor,
+        variantPlatform: "tiktok",
+        connectedAccountId: 102,
+      }),
+    ],
+    query: "",
+  });
+
+  assert.equal(
+    rows[0]?.openHref,
+    `/history/publication/group?contentItemId=10&bucket=${bucket}`,
+  );
+});
+
 test("grouped publishing history rows surface channel-level attention states", () => {
   const rows = buildPublishingHistoryRows({
     activeSort: "recent",
