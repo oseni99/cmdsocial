@@ -372,6 +372,20 @@
       "when": 1779062400000,
       "tag": "0052_publication_history_group_id",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1779148800000,
+      "tag": "0053_content_review_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1779235200000,
+      "tag": "0054_activity_review_note_added",
+      "breakpoints": true
     }
   ]
 }

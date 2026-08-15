@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { ChannelTabBar, useChannelTabs } from "./channel-tabs";
@@ -103,11 +103,23 @@ type PlatformEditorAutosaveFormProps = {
   unavailableAccountCount: number;
   mediaPanel?: ReactNode;
   historyPanel?: ReactNode;
+  reviewNotesPanel?: ReactNode;
 };
 
-type SaveState = "saved" | "unsaved" | "saving" | "error";
+export type SaveState = "saved" | "unsaved" | "saving" | "error";
 type ScheduleAllOverrides = Partial<Record<EditorPlatform, boolean>>;
 type TikTokPhotoMusicMode = "recommended" | "none";
+
+type PlatformEditorReviewContextValue = {
+  reviewState: VariantReviewState;
+  saveState: SaveState;
+};
+
+const PlatformEditorReviewContext = createContext<PlatformEditorReviewContextValue | null>(null);
+
+export function usePlatformEditorReviewState() {
+  return useContext(PlatformEditorReviewContext);
+}
 
 const AUTOSAVE_DELAY_MS = 900;
 const SCHEDULE_DATE_RANGE_MONTHS = 12;
@@ -800,6 +812,7 @@ export function PlatformEditorAutosaveForm({
   unavailableAccountCount,
   mediaPanel,
   historyPanel,
+  reviewNotesPanel,
 }: PlatformEditorAutosaveFormProps) {
   const { activeTab, setActiveTab } = useChannelTabs();
   const [title, setTitle] = useState(initialTitle);
@@ -1433,6 +1446,14 @@ export function PlatformEditorAutosaveForm({
             </div>
           ) : null}
         </div>
+        {reviewNotesPanel ? (
+          <section className="content-workbench__section review-notes-panel">
+            <p className="editor-section-title">Review notes</p>
+            <PlatformEditorReviewContext.Provider value={{ reviewState, saveState }}>
+              {reviewNotesPanel}
+            </PlatformEditorReviewContext.Provider>
+          </section>
+        ) : null}
       </article>
       </div>
 
