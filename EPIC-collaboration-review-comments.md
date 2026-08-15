@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned.
+Review Notes V1 implemented locally; automated release gates pass. Manual multi-role browser smoke and focused commit remain before shipment.
 
 This epic owns the next collaboration layer on top of the shipped review / approval workflow.
 
@@ -83,7 +83,7 @@ Review notes live **inside the selected channel version**, below the Workflow st
 
 - **Add note** — leave review feedback on the current channel version.
 - **Approve with note** — approve the version and attach an explanation in one action. This combines the existing approval flow with a review note.
-- Optionally edit/delete own recent note if the implementation stays small.
+- Notes are append-only in V1 so approval audit context stays durable.
 - No separate `request changes` state in V1. Teammates use notes plus `Draft` to communicate what needs to change.
 
 ## Resolved Decisions

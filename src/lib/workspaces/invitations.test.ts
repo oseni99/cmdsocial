@@ -17,6 +17,8 @@ import {
   getPendingInvitationWorkspaceLogoDataUrl,
 } from "./invitations";
 
+const INVITATION_TEST_FUTURE_OFFSET_MS = 7 * 24 * 60 * 60 * 1000;
+
 test.after(async () => {
   await globalThis.__cmdSocialSql?.end({ timeout: 0 });
   globalThis.__cmdSocialSql = undefined;
@@ -65,7 +67,9 @@ async function createInvitationFixture(params?: {
       role: "member",
       rawToken,
       tokenHash: params?.tokenHash ?? token.tokenHash,
-      expiresAt: params?.expiresAt ?? new Date("2026-06-01T12:00:00.000Z"),
+      expiresAt:
+        params?.expiresAt
+        ?? new Date(Date.now() + INVITATION_TEST_FUTURE_OFFSET_MS),
     })
     .returning({ id: workspaceInvitations.id });
 
@@ -226,7 +230,7 @@ test("pending invitation links reuse the stored token until expiry", async () =>
 test("legacy pending invitations store one reusable token without extending expiry", async () => {
   const db = getDb();
   const legacyToken = createWorkspaceInvitationToken();
-  const expiresAt = new Date("2026-06-02T12:00:00.000Z");
+  const expiresAt = new Date(Date.now() + INVITATION_TEST_FUTURE_OFFSET_MS);
   const fixture = await createInvitationFixture({
     rawToken: null,
     tokenHash: legacyToken.tokenHash,

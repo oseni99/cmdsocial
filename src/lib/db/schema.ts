@@ -129,6 +129,7 @@ export const workspaceActivityEventTypeEnum = pgEnum("workspace_activity_event_t
   "content_review_requested",
   "content_review_approved",
   "member_deactivated",
+  "review_note_added",
 ]);
 export const providerWebhookStatusEnum = pgEnum("provider_webhook_status", [
   "received",
@@ -469,6 +470,44 @@ export const variants = pgTable(
     contentItemPlatformUnique: uniqueIndex(
       "variants_content_item_platform_unique",
     ).on(table.contentItemId, table.platform),
+  }),
+);
+
+export const contentReviewNotes = pgTable(
+  "content_review_notes",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    contentItemId: integer("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    variantId: integer("variant_id")
+      .notNull()
+      .references(() => variants.id, { onDelete: "cascade" }),
+    authorUserId: integer("author_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    variantCreatedIdx: index("content_review_notes_variant_created_idx").on(
+      table.variantId,
+      table.createdAt,
+    ),
+    workspaceIdx: index("content_review_notes_workspace_idx").on(
+      table.workspaceId,
+    ),
+    contentItemIdx: index("content_review_notes_content_item_idx").on(
+      table.contentItemId,
+    ),
   }),
 );
 

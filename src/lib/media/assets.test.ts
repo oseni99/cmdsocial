@@ -6,7 +6,6 @@ import test from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { getDb } from "@/lib/db/client";
-import { requireDefaultWorkspace } from "@/lib/db/workspace";
 import {
   connectedAccounts,
   contentMedia,
@@ -17,6 +16,7 @@ import {
   publications,
   variants,
   variantMedia,
+  workspaces,
 } from "@/lib/db/schema";
 import {
   addContentMediaAssetToVariantSelection,
@@ -29,6 +29,22 @@ import {
 } from "./assets";
 import { createLocalMediaStorage } from "./storage";
 
+async function getDefaultWorkspaceFixture() {
+  const db = getDb();
+  const rows = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.isDefault, true))
+    .orderBy(workspaces.id)
+    .limit(1);
+
+  if (!rows[0]) {
+    throw new Error("Seed a default workspace before running media asset tests.");
+  }
+
+  return rows[0];
+}
+
 test.after(async () => {
   await globalThis.__cmdSocialSql?.end({ timeout: 0 });
   globalThis.__cmdSocialSql = undefined;
@@ -37,7 +53,7 @@ test.after(async () => {
 
 test("attachUploadedImageToVariant stores one image, creates a variant when needed, and links media in order", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Media upload test ${Date.now()}`;
@@ -170,7 +186,7 @@ test("attachUploadedImageToVariant rejects non-image uploads before writing anyt
 
 test("attachUploadedImageToContent accepts supported video uploads and stores them as video assets", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Video upload test ${Date.now()}`;
@@ -232,7 +248,7 @@ test("attachUploadedImageToContent accepts supported video uploads and stores th
 
 test("attachUploadedImageToContent truncates overlong filenames before persisting media assets", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Long filename upload test ${Date.now()}`;
@@ -290,7 +306,7 @@ test("attachUploadedImageToContent truncates overlong filenames before persistin
 
 test("getWorkspaceMediaAssetFile only returns assets scoped to the requested workspace", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Media lookup test ${Date.now()}`;
@@ -349,7 +365,7 @@ test("getWorkspaceMediaAssetFile only returns assets scoped to the requested wor
 
 test("removeVariantMediaAttachment deletes orphaned assets, removes the file, and normalizes remaining sort order", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Media remove test ${Date.now()}`;
@@ -433,7 +449,7 @@ test("removeVariantMediaAttachment deletes orphaned assets, removes the file, an
 
 test("removeVariantMediaAttachment keeps a shared asset when another variant still links to it", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Media shared remove test ${Date.now()}`;
@@ -521,7 +537,7 @@ test("removeVariantMediaAttachment keeps a shared asset when another variant sti
 
 test("removeContentMediaAttachment also clears linked platform selections and normalizes remaining sort order", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Source remove cascade test ${Date.now()}`;
@@ -631,7 +647,7 @@ test("removeContentMediaAttachment also clears linked platform selections and no
 
 test("removeContentMediaAttachment keeps an asset when a scheduled publication still references it", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Source remove publication reference test ${Date.now()}`;
@@ -779,7 +795,7 @@ test("removeContentMediaAttachment keeps an asset when a scheduled publication s
 
 test("moveVariantMediaAttachment reorders attachments within a variant safely", async () => {
   const db = getDb();
-  const workspace = await requireDefaultWorkspace();
+  const workspace = await getDefaultWorkspaceFixture();
   const root = await mkdtemp(path.join(os.tmpdir(), "cmd-social-media-assets-"));
   const storage = createLocalMediaStorage(root);
   const uniqueBody = `Media reorder test ${Date.now()}`;

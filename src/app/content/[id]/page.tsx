@@ -8,12 +8,15 @@ import { formatMediaFeedbackFilename } from "@/app/content/feedback-filenames";
 import { BaseContentAutosaveForm } from "./base-content-autosave-form";
 import { ContentMediaDropzone } from "./content-media-dropzone";
 import { MediaLightboxTrigger } from "./media-lightbox-trigger";
+import { AddReviewNoteForm } from "./add-review-note-form";
 import { PlatformEditorAutosaveForm } from "./platform-editor-autosave-form";
+import { ReviewNotesThread } from "./review-notes-thread";
 import { ScheduleAllTrigger } from "./schedule-all-trigger";
 import { FeedbackBanner } from "@/components/feedback-banner";
 import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
   addSourceImageToVariantSelection,
+  approveWithNote,
   moveVariantImage,
   removeContentImage,
   removeVariantImage,
@@ -32,6 +35,7 @@ import {
   getYouTubePrivacyStatus,
   getYouTubePlaylistSelection,
   isTikTokPhotoAutoAddMusicEnabled,
+  type VariantReviewState,
 } from "@/lib/content/variant-settings";
 import {
   listTikTokCreatorInfo,
@@ -45,6 +49,7 @@ import {
 } from "@/lib/connections/youtube-api";
 import { getPlatformMediaSelectionLimit } from "@/lib/content/variant-validation";
 import { getWorkspaceAccentTheme, getWorkspaceInitials } from "@/lib/workspaces/settings";
+import { listNotesForVariant } from "@/lib/content/review-notes";
 import { buildScheduleAllPlatformPlan } from "@/lib/content/schedule-all";
 import { getDb } from "@/lib/db/client";
 import { requireCurrentUserWorkspaceAccess } from "@/lib/db/workspace";
@@ -72,6 +77,14 @@ export const dynamic = "force-dynamic";
 export const EDITOR_PLATFORMS = ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"] as const;
 
 type EditorPlatform = (typeof EDITOR_PLATFORMS)[number];
+
+export function buildPlatformEditorInstanceKey(
+  contentItemId: number,
+  activePlatform: EditorPlatform,
+  reviewState: VariantReviewState,
+): string {
+  return `${contentItemId}-${activePlatform}-${reviewState}`;
+}
 type ScheduleAllPreflightCheck = {
   label: string;
   passed: boolean;
@@ -731,6 +744,25 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         : [];
   const activeYouTubePlaylistSelection = getYouTubePlaylistSelection(activeVariant?.settings);
   const activeAccountCount = effectiveSelectedConnectedAccountIds.length;
+  const activeVariantReviewNotes = activeVariant
+    ? await listNotesForVariant({
+        workspaceId: workspace.id,
+        variantId: activeVariant.id,
+      })
+    : [];
+  const activeReviewNotesThread = activeVariant ? (
+    <ReviewNotesThread
+      notes={activeVariantReviewNotes.map((note) => ({
+        id: note.id,
+        variantId: note.variantId,
+        authorUserId: note.authorUserId,
+        authorDisplayName: note.authorDisplayName,
+        body: note.body,
+        createdAt: note.createdAt.toISOString(),
+        updatedAt: note.updatedAt.toISOString(),
+      }))}
+    />
+  ) : null;
   const activeVariantMedia = activeVariant ? (mediaByVariantId.get(activeVariant.id) ?? []) : [];
   const activeMediaMode = (activeVariant?.mediaMode ?? "inherit") as VariantMediaMode;
   const activeEffectiveMedia =
@@ -1299,10 +1331,20 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                         ? "No connected accounts available"
                         : "No preferred accounts selected"}
                   </p>
+                  {activeReviewNotesThread ? (
+                    <section className="content-workbench__section review-notes-panel">
+                      <p className="editor-section-title">Review notes</p>
+                      {activeReviewNotesThread}
+                    </section>
+                  ) : null}
                 </div>
               ) : (
                 <PlatformEditorAutosaveForm
-                  key={`${contentItem.id}-${activePlatform}`}
+                  key={buildPlatformEditorInstanceKey(
+                    contentItem.id,
+                    activePlatform,
+                    getVariantReviewState(activeVariant?.settings),
+                  )}
                   activePlatform={activePlatform}
                   activePlatformLabel={activePlatformLabel}
                   activeVariantId={activeVariant?.id ?? null}
@@ -1347,6 +1389,23 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                   canApprove={workspace.role === "owner"}
                   requireReviewApproval={workspace.requireReviewApproval}
                   unavailableAccountCount={unavailableAccountCount}
+                  reviewNotesPanel={
+                    activeVariant ? (
+                      <>
+                        {activeReviewNotesThread}
+                        {!isReadOnly ? (
+                          <AddReviewNoteForm
+                            approveWithNote={approveWithNote}
+                            canApprove={workspace.role === "owner"}
+                            channelLabel={activePlatformLabel}
+                            contentItemId={contentItem.id}
+                            reviewState={getVariantReviewState(activeVariant.settings)}
+                            variantId={activeVariant.id}
+                          />
+                        ) : null}
+                      </>
+                    ) : null
+                  }
                   mediaPanel={
                     <section className="content-workbench__section">
                       <p className="editor-section-title">Channel media</p>
