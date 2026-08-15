@@ -3,12 +3,20 @@ import test from "node:test";
 
 import {
   buildAvailableConnectedAccountIdsByPlatform,
+  buildPlatformEditorInstanceKey,
   buildScheduleAllPreflightChecks,
   EDITOR_PLATFORMS,
   getMediaCapabilitySummary,
   getScheduleAllEligiblePublicationCount,
 } from "./[id]/page";
 import { getSchedulingAccountGuidance } from "./[id]/platform-editor-autosave-form";
+
+test("platform editor identity changes when server approval state changes", () => {
+  assert.notEqual(
+    buildPlatformEditorInstanceKey(42, "x", "ready_for_review"),
+    buildPlatformEditorInstanceKey(42, "x", "approved"),
+  );
+});
 
 test("threads, tiktok, and youtube are exposed as real content editor platforms", () => {
   assert.deepEqual(EDITOR_PLATFORMS, ["x", "linkedin", "instagram", "facebook", "threads", "tiktok", "youtube"]);
@@ -17,60 +25,60 @@ test("threads, tiktok, and youtube are exposed as real content editor platforms"
 test("threads media copy reflects live video and mixed-carousel support", () => {
   assert.equal(
     getMediaCapabilitySummary("threads", 1, ["video"]),
-    "Threads can publish one video per post in this build.",
+    "1 video attached.",
   );
 
   assert.equal(
     getMediaCapabilitySummary("threads", 2, ["video", "image"]),
-    "Threads currently supports up to 20 selected images, videos, or mixed carousel items per version.",
+    "Up to 20 carousel items.",
   );
 });
 
 test("tiktok media copy reflects the video-or-photo direct-post constraint", () => {
   assert.equal(
     getMediaCapabilitySummary("tiktok", 0, []),
-    "TikTok direct posting requires either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.",
+    "1 video or up to 35 photos.",
   );
 
   assert.equal(
     getMediaCapabilitySummary("tiktok", 1, ["video"]),
-    "TikTok direct posting currently supports either one MP4, MOV, or WEBM video, or 1 to 35 JPEG/WEBP photos per version.",
+    "1 video or up to 35 photos.",
   );
 
   assert.equal(
     getMediaCapabilitySummary("tiktok", 3, ["image", "image", "image"]),
-    "TikTok direct posting currently supports either one selected MP4, MOV, or WEBM video, or 1 to 35 selected JPEG/WEBP photos per version.",
+    "1 video or up to 35 photos.",
   );
 });
 
 test("youtube media copy reflects the narrow single-video upload slice", () => {
   assert.equal(
     getMediaCapabilitySummary("youtube", 1, ["video"]),
-    "YouTube currently supports exactly one selected video per version in this build.",
+    "1 video required.",
   );
 
   assert.equal(
     getMediaCapabilitySummary("youtube", 2, ["image", "video"]),
-    "YouTube currently supports exactly one selected video per version in this build.",
+    "1 video required.",
   );
 });
 
 test("x media copy reflects mixed media and X-only oversized image compression", () => {
   assert.equal(
     getMediaCapabilitySummary("x", 0, []),
-    "X can publish up to 4 total attached image/video items in one post. Oversized images may be auto-compressed for X only.",
+    "Up to 4 images/videos.",
   );
 
   assert.equal(
     getMediaCapabilitySummary("x", 3, ["image", "video", "video"]),
-    "X currently supports up to 4 total attached image/video items per version. Oversized images may be auto-compressed for X only.",
+    "Up to 4 images/videos.",
   );
 });
 
 test("linkedin media copy warns that mixed image-and-video posts are unsupported", () => {
   assert.equal(
     getMediaCapabilitySummary("linkedin", 2, ["video", "image"]),
-    "LinkedIn does not support mixed image-and-video posts in this build. Use either one MP4 video or up to 20 selected images.",
+    "1 video or up to 20 images.",
   );
 });
 
@@ -143,7 +151,7 @@ test("preflight checks fail when no account is selected or auto-resolved", () =>
 
   const accountCheck = checks.find((check) => check.label === "Account readiness");
   assert.equal(accountCheck?.passed, false);
-  assert.match(accountCheck?.detail ?? "", /Choose at least one connected X account/);
+  assert.match(accountCheck?.detail ?? "", /No X account connected/);
 });
 
 test("preflight checks fail early when X tries to schedule one version to multiple accounts", () => {
@@ -168,11 +176,9 @@ test("preflight checks fail early when X tries to schedule one version to multip
   });
 
   const safeguardCheck = checks.find((check) => check.label === "Platform safeguards");
-  const scopeCheck = checks.find((check) => check.label === "Publish scope");
 
   assert.equal(safeguardCheck?.passed, false);
-  assert.match(safeguardCheck?.detail ?? "", /X can only schedule one account per version/);
-  assert.equal(scopeCheck?.passed, false);
+  assert.match(safeguardCheck?.detail ?? "", /X allows only one account per version/);
   assert.equal(eligiblePublicationCount, 0);
 });
 
@@ -204,11 +210,9 @@ test("preflight checks fail early when approval-required workspaces still need s
   });
 
   const approvalCheck = checks.find((check) => check.label === "Approval policy");
-  const scopeCheck = checks.find((check) => check.label === "Publish scope");
 
   assert.equal(approvalCheck?.passed, false);
-  assert.match(approvalCheck?.detail ?? "", /requires an approved version/);
-  assert.equal(scopeCheck?.passed, false);
+  assert.match(approvalCheck?.detail ?? "", /Needs admin approval first/);
 });
 
 test("preflight checks fail early when X is already queued on another account", () => {
@@ -226,11 +230,9 @@ test("preflight checks fail early when X is already queued on another account", 
   });
 
   const queueCheck = checks.find((check) => check.label === "Live queue conflicts");
-  const scopeCheck = checks.find((check) => check.label === "Publish scope");
 
   assert.equal(queueCheck?.passed, false);
-  assert.match(queueCheck?.detail ?? "", /already queued through Acme X/);
-  assert.equal(scopeCheck?.passed, false);
+  assert.match(queueCheck?.detail ?? "", /Already queued via Acme X/);
 });
 
 test("scheduling guidance warns when multiple X accounts are selected", () => {

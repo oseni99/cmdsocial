@@ -37,7 +37,7 @@ test("workspaces with content and connections are guided toward publishing", () 
     connectionCount: 2,
   });
 
-  assert.equal(guidance.primaryAction.href, "/publishing");
+  assert.equal(guidance.primaryAction.href, "/content");
 });
 
 test("first-run checklist marks the starter workspace rename as incomplete", () => {
