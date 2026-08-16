@@ -299,6 +299,89 @@ function getPublishingHistorySort(rawValue: string | undefined): PublishingHisto
   return rawValue === "oldest" ? "oldest" : "recent";
 }
 
+/** Clamps the requested page to the last page that has results (used for grouped history pagination). */
+export function getEffectivePublishingHistoryPage(params: {
+  currentPage: number;
+  historyGroupCount: number;
+  pageSize: number;
+}) {
+  const totalPages = Math.max(1, Math.ceil(params.historyGroupCount / params.pageSize));
+  const effectivePage = Math.min(Math.max(1, params.currentPage), totalPages);
+
+  return { effectivePage, totalPages };
+}
+
+export function buildPublishingHistoryCanonicalPath(
+  resolvedSearchParams: RouteSearchParams,
+  history: {
+    status: PublishingHistoryTab;
+    q: string;
+    sort: PublishingHistorySort;
+    page: number;
+  },
+) {
+  const searchParams = new URLSearchParams();
+  const feedback = getSingleSearchParam(resolvedSearchParams, "feedback");
+  const routeMessage = getSingleSearchParam(resolvedSearchParams, "message");
+
+  if (feedback) {
+    searchParams.set("feedback", feedback);
+  }
+
+  if (routeMessage) {
+    searchParams.set("message", routeMessage);
+  }
+
+  if (history.status !== "all") {
+    searchParams.set("status", history.status);
+  }
+
+  const trimmedQuery = history.q.trim();
+
+  if (trimmedQuery) {
+    searchParams.set("q", trimmedQuery);
+  }
+
+  if (history.sort !== "recent") {
+    searchParams.set("sort", history.sort);
+  }
+
+  if (history.page > 1) {
+    searchParams.set("page", String(history.page));
+  }
+
+  const queryString = searchParams.toString();
+
+  return queryString ? `/publishing?${queryString}` : "/publishing";
+}
+
+export function getPublishingHistoryRedirectPath(params: {
+  searchParams: RouteSearchParams;
+  status: PublishingHistoryTab;
+  q: string;
+  sort: PublishingHistorySort;
+  currentPage: number;
+  historyGroupCount: number;
+  pageSize: number;
+}) {
+  const { effectivePage } = getEffectivePublishingHistoryPage({
+    currentPage: params.currentPage,
+    historyGroupCount: params.historyGroupCount,
+    pageSize: params.pageSize,
+  });
+
+  if (effectivePage === params.currentPage) {
+    return null;
+  }
+
+  return buildPublishingHistoryCanonicalPath(params.searchParams, {
+    status: params.status,
+    q: params.q,
+    sort: params.sort,
+    page: effectivePage,
+  });
+}
+
 function getGroupedPublishingHistoryStatus(publications: PublicationItem[]) {
   const statuses = publications.map((publication) => publication.status);
 
@@ -1184,23 +1267,46 @@ export default async function PublishingPage({ searchParams }: PublishingPagePro
     ? state.workspace.ownerName ?? state.workspace.ownerEmail
     : "Workspace";
   const [historyCounts, historyGroupCount, filteredPublications] = state.status === "ready"
-    ? await Promise.all([
-        getPublishingHistoryTabCounts(state.workspace.id),
-        getPublishingHistoryGroupCount({
-          workspaceId: state.workspace.id,
-          status: activeTab as QueryHistoryTab,
-          q: query || undefined,
-        }),
-        getPublishingHistoryRows({
+    ? await (async () => {
+        const [counts, groupCount] = await Promise.all([
+          getPublishingHistoryTabCounts(state.workspace.id),
+          getPublishingHistoryGroupCount({
+            workspaceId: state.workspace.id,
+            status: activeTab as QueryHistoryTab,
+            q: query || undefined,
+          }),
+        ]);
+        const { effectivePage } = getEffectivePublishingHistoryPage({
+          currentPage,
+          historyGroupCount: groupCount,
+          pageSize: PUBLISHING_HISTORY_PAGE_SIZE,
+        });
+        const redirectPath = getPublishingHistoryRedirectPath({
+          searchParams: resolvedSearchParams,
+          status: activeTab,
+          q: query,
+          sort: activeSort,
+          currentPage,
+          historyGroupCount: groupCount,
+          pageSize: PUBLISHING_HISTORY_PAGE_SIZE,
+        });
+
+        if (redirectPath) {
+          redirect(redirectPath);
+        }
+
+        const rows = await getPublishingHistoryRows({
           workspaceId: state.workspace.id,
           status: activeTab as QueryHistoryTab,
           q: query || undefined,
           sort: activeSort as QueryHistorySort,
           limit: PUBLISHING_HISTORY_PAGE_SIZE,
-          offset: (currentPage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
+          offset: (effectivePage - 1) * PUBLISHING_HISTORY_PAGE_SIZE,
           historyGroupPagination: true,
-        }),
-      ])
+        });
+
+        return [counts, groupCount, rows] as const;
+      })()
     : [
         { all: 0, scheduled: 0, sending: 0, published: 0, failed: 0, paused: 0 },
         0,
