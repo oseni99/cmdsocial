@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  getPublishingHistoryRedirectPath,
   buildPublishingHistoryRows,
   formatPublicationEventReasonCode,
+  getEffectivePublishingHistoryPage,
   getPublicationDisplayTitle,
   getPublicationEventTransitionLabel,
   getPublicationHistoryStatusDetail,
@@ -324,5 +326,64 @@ test("queue health hint keeps stale-heartbeat wording user-facing", () => {
       copy:
         "Publishing is quiet right now, but new scheduled posts may not move until delivery is active again. Check the queue before the next post is due.",
     },
+  );
+});
+
+test("getEffectivePublishingHistoryPage clamps to the last page with results", () => {
+  assert.deepEqual(
+    getEffectivePublishingHistoryPage({
+      currentPage: 5,
+      historyGroupCount: 60,
+      pageSize: 50,
+    }),
+    { effectivePage: 2, totalPages: 2 },
+  );
+});
+
+test("getEffectivePublishingHistoryPage maps an empty result set to page 1", () => {
+  assert.deepEqual(
+    getEffectivePublishingHistoryPage({
+      currentPage: 4,
+      historyGroupCount: 0,
+      pageSize: 50,
+    }),
+    { effectivePage: 1, totalPages: 1 },
+  );
+});
+
+test("redirects an out-of-range history URL to the last valid page and keeps its state", () => {
+  assert.equal(
+    getPublishingHistoryRedirectPath({
+      searchParams: {
+        feedback: "error",
+        message: "Publishing needs attention",
+        status: "failed",
+        q: "  holiday launch  ",
+        sort: "oldest",
+        page: "4",
+      },
+      status: "failed",
+      q: "holiday launch",
+      sort: "oldest",
+      currentPage: 4,
+      historyGroupCount: 60,
+      pageSize: 50,
+    }),
+    "/publishing?feedback=error&message=Publishing+needs+attention&status=failed&q=holiday+launch&sort=oldest&page=2",
+  );
+});
+
+test("does not redirect a history URL that already names a valid page", () => {
+  assert.equal(
+    getPublishingHistoryRedirectPath({
+      searchParams: { status: "failed", page: "2" },
+      status: "failed",
+      q: "",
+      sort: "recent",
+      currentPage: 2,
+      historyGroupCount: 60,
+      pageSize: 50,
+    }),
+    null,
   );
 });
