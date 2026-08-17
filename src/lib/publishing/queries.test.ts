@@ -455,6 +455,164 @@ test("durable publishing history group identity separates close scheduling inten
   }
 });
 
+test("grouped history pagination search returns every delivery in a matched group", async () => {
+  const db = getDb();
+  const sharedTime = new Date("2026-06-13T12:00:00.000Z");
+  const groupId = "44444444-4444-4444-8444-444444444444";
+
+  const [auth2] = await db
+    .insert(providerAuthorizations)
+    .values({
+      workspaceId,
+      provider: "linkedin",
+      providerUserId: `${prefix}-li-user-search`,
+      status: "active",
+    })
+    .returning({ id: providerAuthorizations.id });
+
+  const [account2] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId: auth2!.id,
+      platform: "linkedin",
+      accountType: "linkedin_member",
+      platformAccountId: `${prefix}-li-acct-search`,
+      userLabel: `${prefix} LI search`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const [variant2] = await db
+    .insert(variants)
+    .values({
+      contentItemId,
+      platform: "linkedin",
+      body: "LinkedIn variant search",
+      status: "ready",
+    })
+    .returning({ id: variants.id });
+
+  const matchId = await insertPublication({
+    publishingHistoryGroupId: groupId,
+    scheduledFor: sharedTime,
+    titleSnapshot: "Holiday promo alpha",
+    bodySnapshot: "Details inside",
+  });
+  const noMatchId = await insertPublication({
+    variantId: variant2!.id,
+    connectedAccountId: account2!.id,
+    publishingHistoryGroupId: groupId,
+    scheduledFor: sharedTime,
+    titleSnapshot: "Other channel copy",
+    bodySnapshot: "Revenue memo alpha",
+  });
+
+  try {
+    const count = await getPublishingHistoryGroupCount({
+      workspaceId,
+      status: "all",
+      q: "holiday",
+    });
+    assert.equal(count, 1);
+
+    const rows = await getPublishingHistoryRows({
+      workspaceId,
+      status: "all",
+      q: "holiday",
+      sort: "recent",
+      limit: 10,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+
+    assert.deepEqual(
+      rows.map((row) => row.id).sort((a, b) => a - b),
+      [matchId, noMatchId].sort((a, b) => a - b),
+    );
+  } finally {
+    await db.delete(publications).where(eq(publications.id, matchId));
+    await db.delete(publications).where(eq(publications.id, noMatchId));
+    await db.delete(variants).where(eq(variants.id, variant2!.id));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
+    await db.delete(providerAuthorizations).where(eq(providerAuthorizations.id, auth2!.id));
+  }
+});
+
+test("grouped history pagination on scheduled tab returns every delivery in a scheduled group", async () => {
+  const db = getDb();
+  const sharedTime = new Date("2026-06-14T12:00:00.000Z");
+  const groupId = "55555555-5555-4555-8555-555555555555";
+
+  const [auth2] = await db
+    .insert(providerAuthorizations)
+    .values({
+      workspaceId,
+      provider: "linkedin",
+      providerUserId: `${prefix}-li-user-mixed-sched`,
+      status: "active",
+    })
+    .returning({ id: providerAuthorizations.id });
+
+  const [account2] = await db
+    .insert(connectedAccounts)
+    .values({
+      workspaceId,
+      providerAuthorizationId: auth2!.id,
+      platform: "linkedin",
+      accountType: "linkedin_member",
+      platformAccountId: `${prefix}-li-acct-mixed-sched`,
+      userLabel: `${prefix} LI mixed sched`,
+      status: "active",
+    })
+    .returning({ id: connectedAccounts.id });
+
+  const [variant2] = await db
+    .insert(variants)
+    .values({
+      contentItemId,
+      platform: "linkedin",
+      body: "LinkedIn variant mixed sched",
+      status: "ready",
+    })
+    .returning({ id: variants.id });
+
+  const scheduledId = await insertPublication({
+    publishingHistoryGroupId: groupId,
+    status: "scheduled",
+    scheduledFor: sharedTime,
+  });
+  const canceledId = await insertPublication({
+    variantId: variant2!.id,
+    connectedAccountId: account2!.id,
+    publishingHistoryGroupId: groupId,
+    status: "canceled",
+    scheduledFor: sharedTime,
+  });
+
+  try {
+    const rows = await getPublishingHistoryRows({
+      workspaceId,
+      status: "scheduled",
+      sort: "recent",
+      limit: 10,
+      offset: 0,
+      historyGroupPagination: true,
+    });
+
+    assert.deepEqual(
+      rows.map((row) => row.id).sort((a, b) => a - b),
+      [scheduledId, canceledId].sort((a, b) => a - b),
+    );
+  } finally {
+    await db.delete(publications).where(eq(publications.id, scheduledId));
+    await db.delete(publications).where(eq(publications.id, canceledId));
+    await db.delete(variants).where(eq(variants.id, variant2!.id));
+    await db.delete(connectedAccounts).where(eq(connectedAccounts.id, account2!.id));
+    await db.delete(providerAuthorizations).where(eq(providerAuthorizations.id, auth2!.id));
+  }
+});
+
 test("failed grouped history tab returns every delivery in a mixed-outcome group", async () => {
   const db = getDb();
   const sharedTime = new Date("2026-06-12T12:00:00.000Z");
