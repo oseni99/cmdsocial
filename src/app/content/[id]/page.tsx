@@ -17,6 +17,7 @@ import { RouteFeedbackToast } from "@/components/route-feedback-toast";
 import {
   addSourceImageToVariantSelection,
   approveWithNote,
+  requestChangesWithNote,
   moveVariantImage,
   removeContentImage,
   removeVariantImage,
@@ -1396,6 +1397,7 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
                         {!isReadOnly ? (
                           <AddReviewNoteForm
                             approveWithNote={approveWithNote}
+                            requestChangesWithNote={requestChangesWithNote}
                             canApprove={workspace.role === "owner"}
                             channelLabel={activePlatformLabel}
                             contentItemId={contentItem.id}

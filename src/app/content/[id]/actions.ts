@@ -40,7 +40,10 @@ import {
 import {
   createNote as createReviewNoteRecord,
 } from "@/lib/content/review-notes";
-import { approveVariantWithNote } from "@/lib/content/review-notes-approval";
+import {
+  approveVariantWithNote,
+  requestVariantChangesWithNote,
+} from "@/lib/content/review-notes-approval";
 import {
   buildScheduleAllPlatformPlan,
   getAutoCreatedPlatformVersionStatus,
@@ -78,7 +81,7 @@ type VariantStatus = ValidVariantStatus;
 type VariantMediaMode = ValidVariantMediaMode;
 type TikTokPhotoMusicMode = ValidTikTokPhotoMusicMode;
 type YouTubePrivacyStatus = ValidYouTubePrivacyStatus;
-const VARIANT_REVIEW_STATES = ["draft", "ready_for_review", "approved"] as const;
+const VARIANT_REVIEW_STATES = ["draft", "ready_for_review", "changes_requested", "approved"] as const;
 type SelectableConnectedAccount = {
   id: number;
   platform: string;
@@ -778,7 +781,8 @@ async function savePlatformVariant(params: {
   const finalSettings: VariantSettings = {
     ...(sanitizedSettings ?? {}),
     reviewState:
-      requestedReviewState === "approved" && params.actorRole !== "owner"
+      requestedReviewState === "changes_requested"
+      || (requestedReviewState === "approved" && params.actorRole !== "owner")
         ? existingReviewState
         : requestedReviewState,
   };
@@ -1314,6 +1318,25 @@ export async function approveWithNote(input: {
       updatedAt: result.note.updatedAt.toISOString(),
     },
   };
+}
+
+export async function requestChangesWithNote(input: {
+  contentItemId: number;
+  variantId: number;
+  body: string;
+}): Promise<ReviewNoteActionResult> {
+  if (!Number.isInteger(input.contentItemId) || input.contentItemId <= 0) return { status: "error", message: "That content item could not be found." };
+  if (!Number.isInteger(input.variantId) || input.variantId <= 0) return { status: "error", message: "Choose a channel version before requesting changes." };
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(input.contentItemId);
+  if (!contentItem) return { status: "error", message: "That content item is no longer available." };
+  if (workspace.role !== "owner") return { status: "error", message: "Only workspace admins can request changes." };
+  const result = await requestVariantChangesWithNote({ workspaceId: workspace.id, contentItemId: contentItem.id, variantId: input.variantId, authorUserId: workspace.currentUserId, body: input.body });
+  if (!result.ok) {
+    const messages = { empty_body: REVIEW_NOTE_ERROR_MESSAGES.empty_body, body_too_long: REVIEW_NOTE_ERROR_MESSAGES.body_too_long, variant_not_found: REVIEW_NOTE_ERROR_MESSAGES.variant_not_in_workspace, review_not_ready: "Send this channel version for review before requesting changes.", validation_failed: "That channel version could not be reviewed." } satisfies Record<typeof result.code, string>;
+    return { status: "error", message: messages[result.code] };
+  }
+  revalidateContentPaths(input.contentItemId);
+  return { status: "success", note: { id: result.note.id, variantId: input.variantId, authorUserId: workspace.currentUserId, authorDisplayName: null, body: result.note.body, createdAt: result.note.createdAt.toISOString(), updatedAt: result.note.updatedAt.toISOString() } };
 }
 
 export async function uploadContentImage(formData: FormData) {

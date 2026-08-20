@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 
 import type { VariantReviewState } from "@/lib/content/variant-settings";
 
@@ -27,7 +28,17 @@ type AddReviewNoteFormProps = {
   reviewState: VariantReviewState;
   canApprove: boolean;
   approveWithNote?: ApproveWithNoteAction;
+  requestChangesWithNote?: ApproveWithNoteAction;
 };
+
+type ReviewNoteActionKind = "add" | "approve_with_note" | "request_changes";
+
+export function shouldRefreshEditorAfterReviewNoteAction(
+  kind: ReviewNoteActionKind,
+  status: AddReviewNoteFormResult["status"],
+) {
+  return kind === "request_changes" && status === "success";
+}
 
 export function canApproveWithReviewNote({
   canApprove,
@@ -55,7 +66,9 @@ export function AddReviewNoteForm({
   reviewState,
   canApprove,
   approveWithNote,
+  requestChangesWithNote,
 }: AddReviewNoteFormProps) {
+  const router = useRouter();
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -65,6 +78,8 @@ export function AddReviewNoteForm({
 
   const showApproveWithNote =
     canApprove && effectiveReviewState === "ready_for_review" && Boolean(approveWithNote);
+  const showRequestChanges =
+    canApprove && effectiveReviewState === "ready_for_review" && Boolean(requestChangesWithNote);
   const approveWithNoteEnabled = canApproveWithReviewNote({
     canApprove,
     hasApproveAction: Boolean(approveWithNote),
@@ -74,12 +89,13 @@ export function AddReviewNoteForm({
   const trimmedBody = body.trim();
   const hasBody = trimmedBody.length > 0;
 
-  function runSubmit(kind: "add" | "approve_with_note") {
+  function runSubmit(kind: ReviewNoteActionKind) {
     setError(null);
     startTransition(async () => {
-      const action =
-        kind === "approve_with_note" && approveWithNote
-          ? approveWithNote
+      const action = kind === "approve_with_note" && approveWithNote
+        ? approveWithNote
+        : kind === "request_changes" && requestChangesWithNote
+          ? requestChangesWithNote
           : addReviewNote;
 
       const result = await action({
@@ -93,6 +109,9 @@ export function AddReviewNoteForm({
         return;
       }
       setBody("");
+      if (shouldRefreshEditorAfterReviewNoteAction(kind, result.status)) {
+        router.refresh();
+      }
     });
   }
 
@@ -133,6 +152,16 @@ export function AddReviewNoteForm({
             type="button"
           >
             {isPending ? "Approving..." : "Approve with note"}
+          </button>
+        ) : null}
+        {showRequestChanges ? (
+          <button
+            className="add-review-note-form__btn"
+            disabled={isPending || !hasBody || !approveWithNoteEnabled}
+            onClick={() => runSubmit("request_changes")}
+            type="button"
+          >
+            {isPending ? "Saving..." : "Request changes with note"}
           </button>
         ) : null}
       </div>

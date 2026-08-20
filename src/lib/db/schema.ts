@@ -127,6 +127,7 @@ export const workspaceActivityEventTypeEnum = pgEnum("workspace_activity_event_t
   "workspace_renamed",
   "workspace_deleted",
   "content_review_requested",
+  "content_review_changes_requested",
   "content_review_approved",
   "member_deactivated",
   "review_note_added",

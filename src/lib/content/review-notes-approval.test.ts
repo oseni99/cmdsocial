@@ -13,7 +13,10 @@ import {
   workspaces,
 } from "@/lib/db/schema";
 import { getVariantReviewState } from "./variant-settings";
-import { approveVariantWithNote } from "./review-notes-approval";
+import {
+  approveVariantWithNote,
+  requestVariantChangesWithNote,
+} from "./review-notes-approval";
 
 test.after(async () => {
   await globalThis.__cmdSocialSql?.end({ timeout: 0 });
@@ -88,6 +91,36 @@ test("approveVariantWithNote atomically approves, records the note, and emits ac
         eq(workspaceActivityEvents.eventType, "content_review_approved"),
       ),
     );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].metadata.reviewNoteId, result.note.id);
+});
+
+test("requestVariantChangesWithNote atomically requests changes, records the note, and emits activity", async () => {
+  const fx = await createFixture("request-changes-note");
+  const result = await requestVariantChangesWithNote({ ...fx, body: "Please tighten the opening." });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+
+  const db = getDb();
+  const [variant] = await db
+    .select({ settings: variants.settings })
+    .from(variants)
+    .where(eq(variants.id, fx.variantId));
+  assert.equal(getVariantReviewState(variant.settings), "changes_requested");
+
+  const notes = await db
+    .select({ id: contentReviewNotes.id, body: contentReviewNotes.body })
+    .from(contentReviewNotes)
+    .where(eq(contentReviewNotes.variantId, fx.variantId));
+  assert.deepEqual(notes, [{ id: result.note.id, body: "Please tighten the opening." }]);
+
+  const events = await db
+    .select({ metadata: workspaceActivityEvents.metadata })
+    .from(workspaceActivityEvents)
+    .where(and(
+      eq(workspaceActivityEvents.workspaceId, fx.workspaceId),
+      eq(workspaceActivityEvents.eventType, "content_review_changes_requested"),
+    ));
   assert.equal(events.length, 1);
   assert.equal(events[0].metadata.reviewNoteId, result.note.id);
 });
