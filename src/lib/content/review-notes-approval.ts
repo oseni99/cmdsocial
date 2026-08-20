@@ -132,3 +132,69 @@ export async function approveVariantWithNote(
     return { ok: true, note };
   });
 }
+
+export async function requestVariantChangesWithNote(
+  input: ApproveVariantWithNoteInput,
+): Promise<ApproveVariantWithNoteResult> {
+  const body = input.body.trim();
+  if (body.length === 0) return { ok: false, code: "empty_body" };
+  if (body.length > MAX_REVIEW_NOTE_BODY_LENGTH) return { ok: false, code: "body_too_long" };
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: variants.id,
+        contentItemId: variants.contentItemId,
+        workspaceId: contentItems.workspaceId,
+        platform: variants.platform,
+        settings: variants.settings,
+      })
+      .from(variants)
+      .innerJoin(contentItems, eq(contentItems.id, variants.contentItemId))
+      .where(eq(variants.id, input.variantId))
+      .limit(1)
+      .for("update", { of: variants });
+    const variant = rows[0];
+    if (!variant || variant.workspaceId !== input.workspaceId || variant.contentItemId !== input.contentItemId) {
+      return { ok: false, code: "variant_not_found" } as const;
+    }
+    const currentReviewState = getVariantReviewState(variant.settings);
+    if (currentReviewState !== "ready_for_review") {
+      return { ok: false, code: "review_not_ready" } as const;
+    }
+
+    await tx.update(variants).set({
+      settings: { ...(variant.settings as VariantSettings), reviewState: "changes_requested" },
+      updatedAt: new Date(),
+    }).where(eq(variants.id, variant.id));
+    const [note] = await tx.insert(contentReviewNotes).values({
+      workspaceId: input.workspaceId,
+      contentItemId: input.contentItemId,
+      variantId: variant.id,
+      authorUserId: input.authorUserId,
+      body,
+    }).returning({
+      id: contentReviewNotes.id,
+      body: contentReviewNotes.body,
+      createdAt: contentReviewNotes.createdAt,
+      updatedAt: contentReviewNotes.updatedAt,
+    });
+    await appendWorkspaceActivityEvent({
+      db: tx,
+      workspaceId: input.workspaceId,
+      eventType: "content_review_changes_requested",
+      actorUserId: input.authorUserId,
+      metadata: {
+        contentItemId: input.contentItemId,
+        variantId: variant.id,
+        platform: variant.platform,
+        fromReviewState: currentReviewState,
+        toReviewState: "changes_requested",
+        source: "editor",
+        reviewNoteId: note.id,
+      },
+    });
+    return { ok: true, note } as const;
+  });
+}

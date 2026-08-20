@@ -1,5 +1,5 @@
 export type YouTubePrivacyStatus = "private" | "unlisted" | "public";
-export type VariantReviewState = "draft" | "ready_for_review" | "approved";
+export type VariantReviewState = "draft" | "ready_for_review" | "changes_requested" | "approved";
 export type YouTubePlaylistSelection = {
   connectedAccountId: number;
   playlistId: string;
@@ -26,6 +26,7 @@ export function normalizeVariantSettings(
   if (
     settings.reviewState === "draft"
     || settings.reviewState === "ready_for_review"
+    || settings.reviewState === "changes_requested"
     || settings.reviewState === "approved"
   ) {
     normalized.reviewState = settings.reviewState;

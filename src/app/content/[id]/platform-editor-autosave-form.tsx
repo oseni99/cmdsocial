@@ -1146,7 +1146,9 @@ export function PlatformEditorAutosaveForm({
                     ? "approved"
                     : event.target.value === "ready_for_review"
                       ? "ready_for_review"
-                      : "draft";
+                      : event.target.value === "changes_requested"
+                        ? "changes_requested"
+                        : "draft";
                 setReviewState(nextReviewState);
                 updateDirtyState(
                   title,
@@ -1165,6 +1167,9 @@ export function PlatformEditorAutosaveForm({
             >
               <option value="draft">Draft</option>
               <option value="ready_for_review">Ready for review</option>
+              {reviewState === "changes_requested" ? (
+                <option disabled value="changes_requested">Changes requested</option>
+              ) : null}
               {canApprove || reviewState === "approved" ? (
                 <option disabled={!canApprove} value="approved">
                   Approved
