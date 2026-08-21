@@ -18,6 +18,8 @@ import {
   addSourceImageToVariantSelection,
   approveWithNote,
   requestChangesWithNote,
+  reopenReviewNote,
+  resolveReviewNote,
   moveVariantImage,
   removeContentImage,
   removeVariantImage,
@@ -753,6 +755,8 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
     : [];
   const activeReviewNotesThread = activeVariant ? (
     <ReviewNotesThread
+      canManageNotes={!isReadOnly}
+      contentItemId={contentItem.id}
       notes={activeVariantReviewNotes.map((note) => ({
         id: note.id,
         variantId: note.variantId,
@@ -761,7 +765,12 @@ export default async function ContentPage({ params, searchParams }: ContentPageP
         body: note.body,
         createdAt: note.createdAt.toISOString(),
         updatedAt: note.updatedAt.toISOString(),
+        resolvedAt: note.resolvedAt?.toISOString() ?? null,
+        resolvedByUserId: note.resolvedByUserId,
+        resolvedByDisplayName: note.resolvedByDisplayName,
       }))}
+      reopenReviewNote={reopenReviewNote}
+      resolveReviewNote={resolveReviewNote}
     />
   ) : null;
   const activeVariantMedia = activeVariant ? (mediaByVariantId.get(activeVariant.id) ?? []) : [];

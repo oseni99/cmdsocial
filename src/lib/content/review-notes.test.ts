@@ -14,6 +14,7 @@ import {
   createNote,
   listNotesForVariant,
   MAX_REVIEW_NOTE_BODY_LENGTH,
+  setReviewNoteResolution,
 } from "./review-notes";
 
 test.after(async () => {
@@ -42,7 +43,7 @@ async function createFixture(rawPrefix: string) {
       email: `${prefix}-other@example.com`,
       displayName: `${prefix} other`,
     })
-    .returning({ id: users.id });
+    .returning({ id: users.id, displayName: users.displayName });
 
   const [workspaceA] = await db
     .insert(workspaces)
@@ -101,6 +102,7 @@ async function createFixture(rawPrefix: string) {
     contentAId: contentA.id,
     contentBId: contentB.id,
     otherId: other.id,
+    otherName: other.displayName,
     workspaceAId: workspaceA.id,
     workspaceBId: workspaceB.id,
     variantAId: variantA.id,
@@ -235,4 +237,251 @@ test("deactivated note authors are presented as removed teammates", async () => 
     variantId: fx.variantAId,
   });
   assert.equal(notes[0].authorDisplayName, null);
+});
+
+test("a teammate can resolve a scoped Review Note without changing its text", async () => {
+  const fx = await createFixture(uniquePrefix("rn-resolve"));
+  const created = await createNote({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    authorUserId: fx.authorId,
+    body: "Keep this feedback intact.",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const result = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.otherId,
+    resolved: true,
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.note.body, "Keep this feedback intact.");
+  assert.equal(result.note.resolvedByUserId, fx.otherId);
+  assert.ok(result.note.resolvedAt instanceof Date);
+
+  const notes = await listNotesForVariant({
+    workspaceId: fx.workspaceAId,
+    variantId: fx.variantAId,
+  });
+  assert.equal(notes[0].body, "Keep this feedback intact.");
+  assert.equal(notes[0].resolvedByUserId, fx.otherId);
+  assert.equal(notes[0].resolvedByDisplayName, fx.otherName);
+  assert.ok(notes[0].resolvedAt instanceof Date);
+});
+
+test("resolving an already resolved Review Note keeps the first resolution", async () => {
+  const fx = await createFixture(uniquePrefix("rn-resolve-idempotent"));
+  const created = await createNote({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    authorUserId: fx.authorId,
+    body: "Resolve this once.",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const first = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.otherId,
+    resolved: true,
+  });
+  assert.equal(first.ok, true);
+  if (!first.ok) return;
+
+  const repeated = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.authorId,
+    resolved: true,
+  });
+  assert.equal(repeated.ok, true);
+  if (!repeated.ok) return;
+  assert.equal(repeated.note.resolvedByUserId, fx.otherId);
+  assert.equal(repeated.note.resolvedAt?.getTime(), first.note.resolvedAt?.getTime());
+});
+
+test("concurrent resolve requests keep one resolver and resolution time", async () => {
+  const fx = await createFixture(uniquePrefix("rn-resolve-race"));
+  const created = await createNote({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    authorUserId: fx.authorId,
+    body: "Resolve this once when requests race.",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const results = await Promise.all(
+    Array.from({ length: 20 }, (_, index) =>
+      setReviewNoteResolution({
+        workspaceId: fx.workspaceAId,
+        contentItemId: fx.contentAId,
+        variantId: fx.variantAId,
+        noteId: created.note.id,
+        actorUserId: index % 2 === 0 ? fx.authorId : fx.otherId,
+        resolved: true,
+      }),
+    ),
+  );
+
+  const accepted = results.filter((result) => result.ok);
+  assert.equal(accepted.length, 20);
+  const resolverIds = new Set(accepted.map((result) => result.note.resolvedByUserId));
+  const resolutionTimes = new Set(
+    accepted.map((result) => result.note.resolvedAt?.getTime()),
+  );
+  assert.equal(resolverIds.size, 1);
+  assert.equal(resolutionTimes.size, 1);
+});
+
+test("a teammate can reopen a resolved Review Note without changing its text", async () => {
+  const fx = await createFixture(uniquePrefix("rn-reopen"));
+  const created = await createNote({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    authorUserId: fx.authorId,
+    body: "Keep this note after reopening.",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const resolved = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.otherId,
+    resolved: true,
+  });
+  assert.equal(resolved.ok, true);
+
+  const reopened = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.authorId,
+    resolved: false,
+  });
+  assert.equal(reopened.ok, true);
+  if (!reopened.ok) return;
+  assert.equal(reopened.note.body, "Keep this note after reopening.");
+  assert.equal(reopened.note.resolvedAt, null);
+  assert.equal(reopened.note.resolvedByUserId, null);
+
+  const repeated = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.otherId,
+    resolved: false,
+  });
+  assert.equal(repeated.ok, true);
+  if (!repeated.ok) return;
+  assert.equal(repeated.note.updatedAt.getTime(), reopened.note.updatedAt.getTime());
+});
+
+test("concurrent reopen requests change the note once", async () => {
+  const fx = await createFixture(uniquePrefix("rn-reopen-race"));
+  const created = await createNote({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    authorUserId: fx.authorId,
+    body: "Reopen this once when requests race.",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const resolved = await setReviewNoteResolution({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    noteId: created.note.id,
+    actorUserId: fx.otherId,
+    resolved: true,
+  });
+  assert.equal(resolved.ok, true);
+
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      setReviewNoteResolution({
+        workspaceId: fx.workspaceAId,
+        contentItemId: fx.contentAId,
+        variantId: fx.variantAId,
+        noteId: created.note.id,
+        actorUserId: fx.authorId,
+        resolved: false,
+      }),
+    ),
+  );
+
+  const accepted = results.filter((result) => result.ok);
+  assert.equal(accepted.length, 20);
+  assert.ok(accepted.every((result) => result.note.resolvedAt === null));
+  const updateTimes = new Set(accepted.map((result) => result.note.updatedAt.getTime()));
+  assert.equal(updateTimes.size, 1);
+});
+
+test("resolution changes require the matching Workspace, Content Item, and Platform Version", async () => {
+  const fx = await createFixture(uniquePrefix("rn-resolution-scope"));
+  const created = await createNote({
+    workspaceId: fx.workspaceAId,
+    contentItemId: fx.contentAId,
+    variantId: fx.variantAId,
+    authorUserId: fx.authorId,
+    body: "Do not resolve this through another scope.",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const mismatchedInputs = [
+    {
+      workspaceId: fx.workspaceBId,
+      contentItemId: fx.contentAId,
+      variantId: fx.variantAId,
+    },
+    {
+      workspaceId: fx.workspaceAId,
+      contentItemId: fx.contentBId,
+      variantId: fx.variantAId,
+    },
+    {
+      workspaceId: fx.workspaceAId,
+      contentItemId: fx.contentAId,
+      variantId: fx.variantBId,
+    },
+  ];
+
+  for (const scope of mismatchedInputs) {
+    const result = await setReviewNoteResolution({
+      ...scope,
+      noteId: created.note.id,
+      actorUserId: fx.otherId,
+      resolved: true,
+    });
+    assert.deepEqual(result, { ok: false, code: "note_not_found" });
+  }
+
+  const notes = await listNotesForVariant({
+    workspaceId: fx.workspaceAId,
+    variantId: fx.variantAId,
+  });
+  assert.equal(notes[0].resolvedAt, null);
+  assert.equal(notes[0].resolvedByUserId, null);
 });

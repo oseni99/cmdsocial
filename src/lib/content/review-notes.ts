@@ -1,4 +1,5 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { aliasedTable } from "drizzle-orm/alias";
 
 import { getDb } from "@/lib/db/client";
 import {
@@ -16,6 +17,9 @@ export type ReviewNote = {
   authorUserId: number | null;
   authorDisplayName: string | null;
   body: string;
+  resolvedAt: Date | null;
+  resolvedByUserId: number | null;
+  resolvedByDisplayName: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -29,6 +33,8 @@ export type CreateReviewNoteInput = {
 };
 
 export const MAX_REVIEW_NOTE_BODY_LENGTH = 4000;
+
+const resolverUsers = aliasedTable(users, "review_note_resolver_users");
 
 export type CreateReviewNoteResult =
   | { ok: true; note: ReviewNote }
@@ -47,7 +53,7 @@ function normalizeBody(body: string): string {
 
 type ReviewNotesDbLike = Pick<
   ReturnType<typeof getDb>,
-  "select" | "insert"
+  "select" | "insert" | "update"
 >;
 
 function getAuthorDisplayName(row: {
@@ -81,11 +87,17 @@ export async function listNotesForVariant({
       authorEmail: users.email,
       authorDeactivatedAt: users.deactivatedAt,
       body: contentReviewNotes.body,
+      resolvedAt: contentReviewNotes.resolvedAt,
+      resolvedByUserId: contentReviewNotes.resolvedByUserId,
+      resolverDisplayName: resolverUsers.displayName,
+      resolverEmail: resolverUsers.email,
+      resolverDeactivatedAt: resolverUsers.deactivatedAt,
       createdAt: contentReviewNotes.createdAt,
       updatedAt: contentReviewNotes.updatedAt,
     })
     .from(contentReviewNotes)
     .leftJoin(users, eq(users.id, contentReviewNotes.authorUserId))
+    .leftJoin(resolverUsers, eq(resolverUsers.id, contentReviewNotes.resolvedByUserId))
     .where(
       and(
         eq(contentReviewNotes.workspaceId, workspaceId),
@@ -102,6 +114,13 @@ export async function listNotesForVariant({
     authorUserId: row.authorUserId,
     authorDisplayName: getAuthorDisplayName(row),
     body: row.body,
+    resolvedAt: row.resolvedAt,
+    resolvedByUserId: row.resolvedByUserId,
+    resolvedByDisplayName: getAuthorDisplayName({
+      authorDisplayName: row.resolverDisplayName,
+      authorEmail: row.resolverEmail,
+      authorDeactivatedAt: row.resolverDeactivatedAt,
+    }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }));
@@ -159,6 +178,72 @@ export async function createNote(
   return { ok: true, note };
 }
 
+export type SetReviewNoteResolutionInput = {
+  workspaceId: number;
+  contentItemId: number;
+  variantId: number;
+  noteId: number;
+  actorUserId: number;
+  resolved: boolean;
+};
+
+export type SetReviewNoteResolutionResult =
+  | { ok: true; note: ReviewNote }
+  | { ok: false; code: "note_not_found" };
+
+export async function setReviewNoteResolution(
+  input: SetReviewNoteResolutionInput,
+  db: ReviewNotesDbLike = getDb(),
+): Promise<SetReviewNoteResolutionResult> {
+  const rows = await db
+    .select({
+      id: contentReviewNotes.id,
+      resolvedAt: contentReviewNotes.resolvedAt,
+    })
+    .from(contentReviewNotes)
+    .where(and(
+      eq(contentReviewNotes.id, input.noteId),
+      eq(contentReviewNotes.workspaceId, input.workspaceId),
+      eq(contentReviewNotes.contentItemId, input.contentItemId),
+      eq(contentReviewNotes.variantId, input.variantId),
+    ))
+    .limit(1);
+  const note = rows[0];
+
+  if (!note) {
+    return { ok: false, code: "note_not_found" };
+  }
+
+  if (Boolean(note.resolvedAt) === input.resolved) {
+    const unchanged = await loadNoteById(note.id, db);
+    return unchanged
+      ? { ok: true, note: unchanged }
+      : { ok: false, code: "note_not_found" };
+  }
+
+  await db
+    .update(contentReviewNotes)
+    .set({
+      resolvedAt: input.resolved ? new Date() : null,
+      resolvedByUserId: input.resolved ? input.actorUserId : null,
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(contentReviewNotes.id, note.id),
+      eq(contentReviewNotes.workspaceId, input.workspaceId),
+      eq(contentReviewNotes.contentItemId, input.contentItemId),
+      eq(contentReviewNotes.variantId, input.variantId),
+      input.resolved
+        ? isNull(contentReviewNotes.resolvedAt)
+        : isNotNull(contentReviewNotes.resolvedAt),
+    ));
+
+  const updated = await loadNoteById(note.id, db);
+  return updated
+    ? { ok: true, note: updated }
+    : { ok: false, code: "note_not_found" };
+}
+
 async function loadNoteById(
   noteId: number,
   db: ReviewNotesDbLike = getDb(),
@@ -174,11 +259,17 @@ async function loadNoteById(
       authorEmail: users.email,
       authorDeactivatedAt: users.deactivatedAt,
       body: contentReviewNotes.body,
+      resolvedAt: contentReviewNotes.resolvedAt,
+      resolvedByUserId: contentReviewNotes.resolvedByUserId,
+      resolverDisplayName: resolverUsers.displayName,
+      resolverEmail: resolverUsers.email,
+      resolverDeactivatedAt: resolverUsers.deactivatedAt,
       createdAt: contentReviewNotes.createdAt,
       updatedAt: contentReviewNotes.updatedAt,
     })
     .from(contentReviewNotes)
     .leftJoin(users, eq(users.id, contentReviewNotes.authorUserId))
+    .leftJoin(resolverUsers, eq(resolverUsers.id, contentReviewNotes.resolvedByUserId))
     .where(eq(contentReviewNotes.id, noteId))
     .limit(1);
 
@@ -194,6 +285,13 @@ async function loadNoteById(
     authorUserId: row.authorUserId,
     authorDisplayName: getAuthorDisplayName(row),
     body: row.body,
+    resolvedAt: row.resolvedAt,
+    resolvedByUserId: row.resolvedByUserId,
+    resolvedByDisplayName: getAuthorDisplayName({
+      authorDisplayName: row.resolverDisplayName,
+      authorEmail: row.resolverEmail,
+      authorDeactivatedAt: row.resolverDeactivatedAt,
+    }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

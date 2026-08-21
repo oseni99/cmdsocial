@@ -491,6 +491,10 @@ export const contentReviewNotes = pgTable(
       onDelete: "set null",
     }),
     body: text("body").notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedByUserId: integer("resolved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -508,6 +512,10 @@ export const contentReviewNotes = pgTable(
     ),
     contentItemIdx: index("content_review_notes_content_item_idx").on(
       table.contentItemId,
+    ),
+    variantResolvedIdx: index("content_review_notes_variant_resolved_idx").on(
+      table.variantId,
+      table.resolvedAt,
     ),
   }),
 );
