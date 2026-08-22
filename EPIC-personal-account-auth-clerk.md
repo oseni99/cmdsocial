@@ -2,9 +2,11 @@
 
 ## Status
 
-This epic is planned.
+This epic is closed. Clerk is the sole runtime auth provider on `main`.
 
-Stop expanding the current custom auth system beyond fixes needed to keep local development and active product flows working. The next serious auth investment should be a controlled migration to Clerk.
+- PR #48 completed the sign-in, session, user-mapping, route, and legacy-auth cutover.
+- PR #93 hardened Clerk lifecycle webhook activity and replay handling.
+- PR #113 added Clerk-synced first and last names while keeping `display_name` under CMD Social control.
 
 ## Product Principle
 
@@ -18,23 +20,21 @@ CMD Social should prefer:
 - workspace membership and product permissions in CMD Social's database
 - restrained account settings that expose user-meaningful controls, not auth plumbing
 
-## Current Bridge State
+## Shipped State
 
-The app currently has temporary in-house auth scaffolding:
+The app now uses:
 
-- magic-link account creation and sign-in
-- Google OAuth sign-in
-- HTTP-only app sessions in `user_sessions`
-- local `users` records tied to workspace membership
-- password UI removed and password server actions removed from active runtime flows
+- Clerk components on `/login` and `/signup`
+- Clerk middleware and Clerk-backed sessions
+- a unique `users.clerk_user_id` mapping for each Clerk Identity
+- verified-email linking and first-sign-in provisioning for the CMD Social User Record
+- Clerk webhooks for user updates and deletions
+- CMD Social-owned workspace membership, roles, invitations, and active workspace state
+- migration `0048_remove_legacy_auth`, which removed app-owned sessions, magic links, Google auth storage, and password storage
 
-Treat this as a bridge, not the long-term auth platform.
+## Ownership Boundary
 
-## Target Direction
-
-Use Clerk as the production auth layer while keeping CMD Social's product model in the app database.
-
-Clerk should own:
+Clerk owns:
 
 - hosted/sign-in account entry
 - Google sign-in
@@ -43,7 +43,7 @@ Clerk should own:
 - auth security hardening
 - future MFA or account recovery needs
 
-CMD Social should continue to own:
+CMD Social owns:
 
 - local `users` product record
 - workspace membership and active workspace
@@ -59,43 +59,39 @@ CMD Social should continue to own:
 - Google sign-in resolves by verified email and should land in the same CMD Social account.
 - Do not expose Google connection management inside Settings just because the backend supports linking.
 - Account Settings should stay focused on display name, fixed email, sessions, and later meaningful preferences.
-- Do not build custom MFA, recovery, device management, or advanced session UX before the Clerk migration.
+- Do not build custom MFA, recovery, device management, or advanced session UX. Use Clerk when the product needs them.
 
-## Migration Plan
+## Completed Migration
 
 ### 1. Freeze Custom Auth Scope
 
-- Stop adding custom auth features beyond bridge fixes.
-- Keep current auth working until Clerk can replace it safely.
-- Avoid new dependencies on `password_hash`, custom magic-link tables, or custom Google OAuth routes.
+- Custom auth expansion stopped before the cutover.
+- No current runtime path depends on `password_hash`, app-owned magic links, or custom Google OAuth routes.
 
 ### 2. Clerk Integration Spike
 
-- Add Clerk configuration and middleware.
-- Replace Login and Signup entry with Clerk-managed sign-in.
-- Confirm Google plus magic-link/email-code support matches the desired product model.
-- Confirm local dev setup is easy enough for daily product work.
+- Clerk configuration and middleware are active.
+- Login and Signup use Clerk components inside CMD Social routes.
+- Clerk owns the configured Google and email sign-in methods.
 
 ### 3. User Mapping
 
-- Add a stable Clerk user identifier to local `users`.
-- On first Clerk-authenticated request, find or create the local product user by verified email.
-- Preserve the existing workspace provisioning behavior for new users.
-- Keep active workspace and memberships local.
+- `users.clerk_user_id` stores the stable Clerk user identifier.
+- The first signed-in request finds or creates the CMD Social User Record by verified email.
+- New users still receive the existing workspace provisioning flow.
+- Active workspace and memberships remain in CMD Social.
 
 ### 4. Route And Session Cutover
 
-- Replace `getCurrentSession` and `requireCurrentUser` internals with Clerk-backed identity lookup.
-- Keep call sites stable where possible so product routes do not churn.
-- Remove dependency on app-owned `user_sessions` after the cutover is verified.
-- Keep `/logout` and auth redirects aligned with Clerk behavior.
+- `getCurrentSession` and `requireCurrentUser` resolve Clerk identity while keeping product call sites stable.
+- App-owned `user_sessions` no longer exist.
+- Sign-out and auth redirects use Clerk behavior.
 
 ### 5. Cleanup
 
-- Remove custom magic-link routes/actions/tables after Clerk sign-in is live.
-- Remove custom Google OAuth auth routes after Clerk Google sign-in is live.
-- Remove legacy password helper/tests and `users.password_hash` with an explicit migration.
-- Trim Account Settings copy so it describes product identity, not implementation details.
+- Migration `0048_remove_legacy_auth` removed the custom auth tables and `users.password_hash`.
+- Legacy auth routes, actions, helpers, and tests no longer serve runtime auth.
+- Account Settings describes the Clerk-backed product identity boundary.
 
 ## Non-Goals
 
@@ -105,21 +101,21 @@ Do not spend this epic on:
 - adding password support
 - self-serve email changes
 - provider-linking controls in Settings
-- custom MFA or account recovery
-- per-device session metadata before Clerk is in place
+- custom MFA or account recovery outside Clerk
+- app-owned per-device session metadata without a clear product need
 - billing or organization plans
 
-## Open Questions
+## Resolved Decisions
 
-- Should Clerk's primary user id become the app's durable auth identifier, or should it be mapped through a separate nullable column first?
-- Should the product allow invitation acceptance before local user provisioning, or should provisioning happen immediately after Clerk sign-in?
-- Which Clerk sign-in surface best matches the desired minimal product feel: hosted Clerk pages or custom-styled Clerk components?
-- Do we need to migrate existing local demo users, or can dev seed reset once Clerk is installed?
+- Map the Clerk user ID through the unique `users.clerk_user_id` column instead of replacing CMD Social's numeric user ID.
+- Provision or link the CMD Social User Record on the first signed-in request, before product flows such as invite acceptance need it.
+- Use Clerk components inside CMD Social's `/login` and `/signup` pages.
+- Remove legacy auth storage after cutover; link any existing matching user by verified email.
 
 ## Decision Rule
 
 Before adding any auth work, ask:
 
-Will this still matter after Clerk owns sign-in and sessions?
+Does this belong to Clerk auth or to CMD Social's product identity and workspace model?
 
-If not, do not build it in custom auth.
+Keep sign-in, session security, recovery, and provider identity in Clerk. Keep product data and permissions in CMD Social.

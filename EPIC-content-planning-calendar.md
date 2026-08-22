@@ -2,7 +2,11 @@
 
 ## Status
 
-V1 is complete. V2 and V3 are planned.
+V1 is on `main`. V2 and V3 are planned.
+
+- Issues #51–53 shipped the scheduled-post read model, exact-time Publishing detail links, and the read-only week page.
+- Later fixes hardened week bounds, workspace-wall-date grouping, and link navigation.
+- V2 starts with month view and platform filtering; V3 adds scheduling changes from Calendar.
 
 CMD Social has the scheduling and publishing foundation needed to show users what is planned. This epic turns scheduled content into a Calendar surface so a creator or team can see upcoming posts without digging through individual content items or publishing history rows.
 
@@ -180,15 +184,17 @@ Do not spend this epic on:
 - drag-and-drop rescheduling before the read-only planning view exists
 - replacing Publishing History
 
-## First Implementation Slice
+## Shipped V1 Implementation
 
-Create a read-only Calendar page backed by scheduled publications.
+The read-only Calendar page and its three first issues are complete.
 
 ### Issue 1: Calendar Read Model
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/51
 
-Build and test the server-side read model:
+Status: Closed; shipped through PRs #62 and #70.
+
+The shipped server-side read model includes:
 
 - server-side query scoped to the active workspace
 - current-week date range in the active workspace's current timezone
@@ -206,7 +212,9 @@ Build and test the server-side read model:
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/53
 
-Build the user-facing Calendar surface:
+Status: Closed; shipped through PRs #64 and #75, with later navigation and date-boundary fixes.
+
+The shipped Calendar surface includes:
 
 - `/calendar` route
 - sidebar nav item between Content and Publishing
@@ -224,7 +232,9 @@ Build the user-facing Calendar surface:
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/52
 
-Extend the existing grouped publication detail flow:
+Status: Closed; shipped through PRs #63 and #74.
+
+The shipped grouped publication detail flow includes:
 
 - support exact `scheduledFor` query matching for Calendar links
 - preserve existing bucket query behavior for Publishing History

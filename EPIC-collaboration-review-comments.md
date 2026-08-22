@@ -2,7 +2,11 @@
 
 ## Status
 
-Review Notes V1 implemented locally; automated release gates pass. Manual multi-role browser smoke and focused commit remain before shipment.
+Review Notes V1 and Collaboration V2 handoff work are on `main`.
+
+- PR #195 shipped variant-scoped Review Notes, `Approve with note`, multi-role access, and focused tests.
+- PR #196 shipped owner-only `Request changes with note`, the `Changes requested` state, its activity event, and the editor-state refresh after a successful request.
+- PR #198 shipped durable Review Note resolution, resolver details, race-safe actions, and Resolve/Reopen controls for owners and members.
 
 This epic owns the next collaboration layer on top of the shipped review / approval workflow.
 
@@ -19,6 +23,10 @@ The first review / approval slice already shipped:
 - channel versions carry a review state in variant settings
 - members can send versions for review
 - admins can approve versions
+- owners can request changes with a required note
+- channel versions can move through `Changes requested` before returning to review
+- each channel version has an append-only Review Notes thread
+- owners can approve with a note in one transaction
 - strict workspaces can require approval before scheduling
 - Content has a lightweight `Needs review` queue
 - Notifications surface review work
@@ -55,7 +63,7 @@ Review notes live **inside the selected channel version**, below the Workflow st
 7. Actions: `Add note` and `Approve with note`
 8. Schedule section (gated by approval as before)
 
-## First Slice: Review Notes V1
+## Shipped: Review Notes V1
 
 ### Data Model
 
@@ -68,7 +76,7 @@ Review notes live **inside the selected channel version**, below the Workflow st
 - Store:
   - note body (plain text, V1)
   - created / updated timestamps
-- No resolved/unresolved state in V1.
+- V1 shipped without resolution state. Collaboration V2 adds it without changing note text.
 
 ### Product Surface
 
@@ -84,19 +92,25 @@ Review notes live **inside the selected channel version**, below the Workflow st
 - **Add note** — leave review feedback on the current channel version.
 - **Approve with note** — approve the version and attach an explanation in one action. This combines the existing approval flow with a review note.
 - Notes are append-only in V1 so approval audit context stays durable.
-- No separate `request changes` state in V1. Teammates use notes plus `Draft` to communicate what needs to change.
+- V1 did not include a separate `Request changes` state. PR #196 added it as the first V2 handoff slice.
 
 ## Resolved Decisions
 
 - **Comment scope**: Notes attach to the channel version (variant), not the content item. `variant_id` is required.
-- **`Request changes` state**: Deferred. V1 uses review notes plus `Draft` status to communicate requested changes.
+- **`Request changes` state**: Shipped. An owner can request changes only from `Ready for review`, must include a note, and moves the Platform Version to `Changes requested`. A member can revise it and send it back for review.
 - **Mandatory approval notes**: Not required. `Approve with note` is available but not enforced. Can revisit for strict-review workspaces later.
 - **Notifications**: Deferred until there is real beta feedback on review notes usage.
 
+## Shipped: Resolve and Reopen
+
+- Review Notes store the resolver and resolution time.
+- Owners and members can resolve or reopen notes without changing their text.
+- Viewers can see note state but cannot change it.
+- The selected Platform Version thread shows Open or Resolved state and the matching action.
+- Focused tests cover workspace, Content Item, and Platform Version scope, repeated actions, resolver details, and viewer controls.
+
 ## Later Slices
 
-- `Request changes` review state or transition.
-- Resolve / reopen note threads.
 - Mention teammates in notes.
 - Assign reviewer / owner.
 - Content library badges for unresolved review notes.
@@ -115,7 +129,7 @@ Review notes live **inside the selected channel version**, below the Workflow st
 - Replacing the existing approval policy or scheduling gates.
 - Threaded or nested replies in V1.
 
-## Acceptance Criteria
+## Shipped V1 Criteria
 
 - A teammate can leave a review note on a specific channel version.
 - Review notes are visible inside the channel version panel, in the same decision context as the workflow status and approval controls.
@@ -123,4 +137,4 @@ Review notes live **inside the selected channel version**, below the Workflow st
 - Notes are workspace-scoped and cannot leak across workspaces.
 - `Approve with note` creates both an approval and a review note in one action.
 - Approval and scheduling behavior remains compatible with the existing review policy.
-- The first slice ships with focused tests for permissions, workspace scoping, and the core note actions.
+- Focused tests cover permissions, workspace scoping, and the core note actions.
