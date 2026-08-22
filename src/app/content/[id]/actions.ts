@@ -39,6 +39,7 @@ import {
 } from "@/lib/content/variant-settings";
 import {
   createNote as createReviewNoteRecord,
+  setReviewNoteResolution,
 } from "@/lib/content/review-notes";
 import {
   approveVariantWithNote,
@@ -1253,6 +1254,64 @@ export async function addReviewNote(input: {
       updatedAt: result.note.updatedAt.toISOString(),
     },
   };
+}
+
+export type ReviewNoteResolutionActionResult =
+  | { status: "success" }
+  | { status: "error"; message: string };
+
+type ReviewNoteResolutionActionInput = {
+  contentItemId: number;
+  variantId: number;
+  noteId: number;
+};
+
+async function changeReviewNoteResolution(
+  input: ReviewNoteResolutionActionInput,
+  resolved: boolean,
+): Promise<ReviewNoteResolutionActionResult> {
+  if (!Number.isInteger(input.contentItemId) || input.contentItemId <= 0) {
+    return { status: "error", message: "That content item could not be found." };
+  }
+  if (!Number.isInteger(input.variantId) || input.variantId <= 0) {
+    return { status: "error", message: "That channel version could not be found." };
+  }
+  if (!Number.isInteger(input.noteId) || input.noteId <= 0) {
+    return { status: "error", message: "That review note could not be found." };
+  }
+
+  const { workspace, contentItem } = await ensureContentItemInWorkspace(input.contentItemId);
+  if (!contentItem) {
+    return { status: "error", message: "That content item is no longer available." };
+  }
+
+  const result = await setReviewNoteResolution({
+    workspaceId: workspace.id,
+    contentItemId: contentItem.id,
+    variantId: input.variantId,
+    noteId: input.noteId,
+    actorUserId: workspace.currentUserId,
+    resolved,
+  });
+
+  if (!result.ok) {
+    return { status: "error", message: "That review note is no longer available." };
+  }
+
+  revalidateContentPaths(input.contentItemId);
+  return { status: "success" };
+}
+
+export async function resolveReviewNote(
+  input: ReviewNoteResolutionActionInput,
+): Promise<ReviewNoteResolutionActionResult> {
+  return changeReviewNoteResolution(input, true);
+}
+
+export async function reopenReviewNote(
+  input: ReviewNoteResolutionActionInput,
+): Promise<ReviewNoteResolutionActionResult> {
+  return changeReviewNoteResolution(input, false);
 }
 
 export async function approveWithNote(input: {

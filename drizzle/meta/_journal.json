@@ -393,6 +393,13 @@
       "when": 1779321600000,
       "tag": "0055_activity_content_review_changes_requested",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1779408000000,
+      "tag": "0056_content_review_note_resolution",
+      "breakpoints": true
     }
   ]
 }
