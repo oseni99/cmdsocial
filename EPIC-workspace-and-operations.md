@@ -26,6 +26,9 @@ The final closeout pass is complete:
 - owned-workspace duplicate-name behavior is covered through the shared server-bound query path used by create and rename actions
 - high-risk publishing and scheduling actions have workspace/account context in the product surface
 - publication mutations continue to scope through the active workspace and connected-account joins
+- Clerk now owns auth while CMD Social keeps workspace membership and roles
+- Calendar V1, Review Notes V1, and Request changes have shipped as follow-up work
+- Publishing History now uses SQL filtering, grouped pagination, and durable group identity
 
 Keep future changes here to regression fixes only.
 
@@ -38,25 +41,17 @@ These questions are not blockers for closing this epic. Revisit them only when r
 - How much should viewers see before read-only access becomes frustrating?
 - Are there any new concrete publishing safeguards that prevent a real user mistake?
 
-## Move Out Of This Epic
+## Follow-up Epic Status
 
-These are valid product directions, but they should not keep expanding the workspace-and-operations epic.
+These directions moved out of workspace-and-operations. Their current state is below.
 
 ### Personal Account / Auth
 
-Moved to [EPIC-personal-account-auth-clerk.md](/Users/oluwatosin/cmd_soc/EPIC-personal-account-auth-clerk.md).
-
-Do not keep expanding custom auth from this workspace epic.
+Completed under [EPIC-personal-account-auth-clerk.md](./EPIC-personal-account-auth-clerk.md). Clerk owns sign-in and sessions; CMD Social keeps product users, memberships, and roles.
 
 ### Content Planning / Calendar
 
-Potential scope:
-
-- week or month planning view
-- scheduled posts grouped by date and time
-- platform/account badges on planned posts
-- links from calendar items into content or publishing detail
-- later drag/reschedule behavior if it proves useful
+Calendar V1 shipped its read-only week view. Month view and other V2/V3 work remain in [EPIC-content-planning-calendar.md](./EPIC-content-planning-calendar.md).
 
 ### AI Creation Assist
 
@@ -69,28 +64,15 @@ Potential scope:
 
 ### Collaboration V2
 
-Potential scope:
-
-- comments
-- assignments
-- request-changes workflow
-- richer review handoff context
+Review Notes V1, Request changes, and Resolve/Reopen shipped. Mentions, reviewer assignment, unresolved-note badges, and notifications remain later work in [EPIC-collaboration-review-comments.md](./EPIC-collaboration-review-comments.md).
 
 ### Publishing Provider Readiness
 
-Potential scope:
-
-- provider production approval and compliance work
-- provider-specific operational polish
-- TikTok and YouTube readiness items from GitHub issues #9, #10, #11, and #12
+TikTok publish options from issue #9 and YouTube control copy from issue #11 shipped. TikTok issue #10 and YouTube issue #12 remain open for production and audit readiness.
 
 ### Publishing Data Scale
 
-Potential scope:
-
-- move Publishing History filters/search/sort into SQL
-- add pagination when history volume warrants it
-- follow [tasks/issues/publishing-history-sql-filtering-follow-up.md](/Users/oluwatosin/cmd_soc/tasks/issues/publishing-history-sql-filtering-follow-up.md)
+The planned SQL filters, search, grouped pagination, and durable Publishing History Group identity have shipped. Start new scale work only when real volume exposes a new limit.
 
 ## Non-Goals For This Epic
 
