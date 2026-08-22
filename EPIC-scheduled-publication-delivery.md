@@ -2,7 +2,11 @@
 
 ## Status
 
-This epic is open.
+This epic is open and unshipped on `main`.
+
+GitHub issues #55–59 are closed, but their delivery modules did not reach `main`. PRs #65–69 merged through a stack of feature branches. PR #70 then merged only the Calendar read model into `main`. The current worker still keeps attempt handling, claim rules, preparation policy, and delivery lifecycle logic in `src/lib/publishing/queue-processor.ts`.
+
+Before implementation resumes, reopen or replace issues #55–59 against current `main`. Do not treat their closed state as proof that this epic shipped.
 
 CMD Social already has a Scheduling Intent module for creating scheduled publications. This epic covers the later worker-side lifecycle: claiming scheduled publications, safely preparing or publishing provider posts, recording attempts, retrying or stopping delivery, and reporting worker health.
 
@@ -18,9 +22,9 @@ CMD Social should prefer:
 - retry locality over scattered timing rules
 - worker health language that matches what the worker can actually claim
 
-## Why Now
+## Current Main State
 
-The worker currently concentrates several concepts in one large queue processor:
+The worker still concentrates several concepts in one large queue processor:
 
 - claim eligibility
 - retry cooldowns
@@ -81,13 +85,15 @@ Do not spend this epic on:
 - replacing the worker script runner
 - adding a new queue technology
 
-## Implementation Plan
+## Unshipped Implementation Plan
 
 Every issue in this epic must keep the existing queue processor tests passing. Each slice should add focused tests for the newly deepened module rather than relying only on end-to-end worker runs.
 
 ### Issue 1: Publish Attempt Ledger
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/55
+
+Tracker state: Closed, but not present on `main`.
 
 Extract attempt/idempotency behavior behind a deeper module.
 
@@ -121,6 +127,8 @@ The existing `getNextAttemptNumber` test seam should move from the queue process
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/56
 
+Tracker state: Closed, but not present on `main`.
+
 Move early media preparation eligibility behind a worker-side policy.
 
 The policy owns:
@@ -135,6 +143,8 @@ The policy should keep Claim Eligibility from knowing hardcoded provider lists s
 ### Issue 3: Claim Eligibility
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/57
+
+Tracker state: Closed, but not present on `main`.
 
 Extract claim eligibility and claiming into a deeper module.
 
@@ -161,6 +171,8 @@ Concurrency stays in `processDuePublications`.
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/58
 
+Tracker state: Closed, but not present on `main`.
+
 Extract post-claim delivery decisions into a deeper module.
 
 The module owns:
@@ -185,6 +197,8 @@ The first refactor should preserve current transient-attempt behavior: release-b
 ### Issue 5: Worker Health Alignment
 
 GitHub: https://github.com/oseni99/cmdsocial/issues/59
+
+Tracker state: Closed, but the planned Claim Eligibility basis is not present on `main`.
 
 Align worker health/read models with the same eligibility language after Claim Eligibility exists.
 
